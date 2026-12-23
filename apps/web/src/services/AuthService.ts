@@ -1,0 +1,145 @@
+import { NETWORK_CONSTANTS } from "@iron-drift/shared";
+
+export interface PlayerStatsDto {
+  readonly totalMatches: number;
+  readonly wins: number;
+  readonly losses: number;
+  readonly kills: number;
+  readonly deaths: number;
+  readonly assists: number;
+  readonly damageDealt: number;
+  readonly totalScore: number;
+  readonly winRate: number;
+}
+
+export interface RecentMatchSummary {
+  readonly matchUuid: string;
+  readonly mode: string;
+  readonly arena: string;
+  readonly vehicleId: string;
+  readonly team: string;
+  readonly score: number;
+  readonly kills: number;
+  readonly deaths: number;
+  readonly assists: number;
+  readonly damageDealt: number;
+  readonly placement: number;
+  readonly won: boolean;
+  readonly completedAt: string;
+}
+
+export interface PlayerProfile {
+  readonly id: string;
+  readonly displayName: string;
+  readonly isGuest: boolean;
+  readonly accountLevel: number;
+  readonly xp: number;
+  readonly stats: PlayerStatsDto;
+  readonly recentMatches: readonly RecentMatchSummary[];
+  readonly persistent: boolean;
+}
+
+const DEFAULT_HTTP_URL = `http://localhost:${NETWORK_CONSTANTS.DEFAULT_SERVER_PORT}`;
+
+/**
+ * Guest-first authentication client using server-managed HttpOnly SameSite cookies.
+ * Automatically restores existing guest identity across browser reloads, or creates
+ * a new guest account silently with zero registration friction.
+ * Gracefully degrades to an ephemeral label if PostgreSQL/server is offline.
+ */
+export class AuthService {
+  private readonly httpUrl: string;
+  private profile: PlayerProfile | null = null;
+
+  constructor(httpUrl?: string) {
+    this.httpUrl = httpUrl ?? import.meta.env.VITE_SERVER_HTTP_URL ?? DEFAULT_HTTP_URL;
+  }
+
+  get currentProfile(): PlayerProfile | null {
+    return this.profile;
+  }
+
+  async ensureGuestSession(): Promise<PlayerProfile> {
+    try {
+      const meRes = await fetch(`${this.httpUrl}/api/auth/me`, {
+        method: "GET",
+        credentials: "include"
+      });
+      if (meRes.ok) {
+        const data = (await meRes.json()) as { profile: Omit<PlayerProfile, "persistent"> };
+        this.profile = { ...data.profile, persistent: true };
+        return this.profile;
+      }
+
+      if (meRes.status === 401) {
+        const createRes = await fetch(`${this.httpUrl}/api/auth/guest`, {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({})
+        });
+        if (createRes.ok) {
+          const data = (await createRes.json()) as { profile: Omit<PlayerProfile, "persistent"> };
+          this.profile = { ...data.profile, persistent: true };
+          return this.profile;
+        }
+      }
+    } catch {
+      // Server or database unavailable; fall back to honest ephemeral guest label
+    }
+
+    const ephemeralName = `DRIVER-${Math.floor(100 + Math.random() * 899)}`;
+    this.profile = {
+      id: "",
+      displayName: ephemeralName,
+      isGuest: true,
+      accountLevel: 1,
+      xp: 0,
+      stats: {
+        totalMatches: 0,
+        wins: 0,
+        losses: 0,
+        kills: 0,
+        deaths: 0,
+        assists: 0,
+        damageDealt: 0,
+        totalScore: 0,
+        winRate: 0
+      },
+      recentMatches: [],
+      persistent: false
+    };
+    return this.profile;
+  }
+
+  async updateDisplayName(displayName: string): Promise<{ ok: boolean; error?: string; profile?: PlayerProfile }> {
+    try {
+      const res = await fetch(`${this.httpUrl}/api/profile`, {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ displayName })
+      });
+      const data = (await res.json()) as { profile?: Omit<PlayerProfile, "persistent">; error?: string };
+      if (!res.ok || !data.profile) {
+        return { ok: false, error: data.error ?? "Failed to update display name" };
+      }
+      this.profile = { ...data.profile, persistent: true };
+      return { ok: true, profile: this.profile };
+    } catch {
+      return { ok: false, error: "Server unavailable" };
+    }
+  }
+
+  async logout(): Promise<void> {
+    try {
+      await fetch(`${this.httpUrl}/api/auth/logout`, {
+        method: "POST",
+        credentials: "include"
+      });
+    } catch {
+      // ignore network failure
+    }
+    this.profile = null;
+  }
+}

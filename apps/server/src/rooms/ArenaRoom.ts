@@ -1,4 +1,6 @@
+import crypto from "node:crypto";
 import { Room, type Client } from "@colyseus/core";
+import type { MatchResultWriteInput } from "../persistence/types.js";
 import {
   BoostPadTracker,
   CollisionCooldownTracker,
@@ -62,8 +64,17 @@ const MAX_INPUT_MSG_PER_SEC = 65;
 const MAX_ACTION_MSG_PER_SEC = 20;
 const RECONNECT_GRACE_SECONDS = 20;
 
+export type MatchPersistenceHandler = (input: MatchResultWriteInput) => Promise<void>;
+
+let matchPersistenceHandler: MatchPersistenceHandler | null = null;
+
+export function setArenaMatchPersistenceHandler(handler: MatchPersistenceHandler | null): void {
+  matchPersistenceHandler = handler;
+}
+
 interface ServerPlayerRuntime {
   sessionId: string;
+  persistentPlayerId: string | null;
   displayName: string;
   config: VehicleDefinition;
   team: TeamId;
@@ -88,6 +99,7 @@ export interface ArenaJoinOptions {
   mode?: unknown;
   isPrivate?: unknown;
   roomCode?: unknown;
+  playerId?: unknown;
 }
 
 /**
@@ -120,6 +132,8 @@ export class ArenaRoom extends Room<ArenaState> {
   private simTime = 0;
   private tickCount = 0;
   private playerCounter = 1;
+  private currentMatchUuid = crypto.randomUUID();
+  private matchStartedAt = new Date();
 
   override onCreate(options?: ArenaJoinOptions): void {
     this.mode = validateGameMode(options?.mode);
@@ -208,8 +222,14 @@ export class ArenaRoom extends Room<ArenaState> {
     const combat = createCombatState(client.sessionId, config.maxHp);
     combat.invulnTimer = MATCH_CONSTANTS.SPAWN_INVULNERABILITY_SECONDS;
 
+    const persistentPlayerId =
+      typeof options?.playerId === "string" && options.playerId.trim().length >= 6
+        ? options.playerId.trim().slice(0, 64)
+        : null;
+
     const runtime: ServerPlayerRuntime = {
       sessionId: client.sessionId,
+      persistentPlayerId,
       displayName,
       config,
       team,
@@ -369,6 +389,8 @@ export class ArenaRoom extends Room<ArenaState> {
 
   private beginCountdown(): void {
     if (!this.lifecycle.transitionTo("COUNTDOWN")) return;
+    this.currentMatchUuid = crypto.randomUUID();
+    this.matchStartedAt = new Date();
     this.prepareMatchEntities();
   }
 
@@ -536,6 +558,50 @@ export class ArenaRoom extends Room<ArenaState> {
       this.state.winnerName = lifecycleEvt.results.winnerName;
       this.state.winnerTeam = lifecycleEvt.results.winnerTeam;
       this.broadcast(NET_MESSAGES.MATCH_RESULTS, lifecycleEvt.results);
+
+      // Persist completed match transactionally for players with persistent guest IDs
+      if (matchPersistenceHandler) {
+        const res = lifecycleEvt.results;
+        const participants = res.standings
+          .map((st, idx) => {
+            const rt = this.playersRuntime.get(st.sessionId);
+            if (!rt?.persistentPlayerId) return null;
+            const won =
+              res.mode === "tdm"
+                ? st.team !== "none" && st.team === res.winnerTeam
+                : st.sessionId === res.winnerId;
+            return {
+              playerId: rt.persistentPlayerId,
+              vehicleId: st.vehicleId,
+              team: st.team,
+              score: st.score,
+              kills: st.kills,
+              deaths: st.deaths,
+              assists: st.assists,
+              damageDealt: st.damageDealt,
+              placement: idx + 1,
+              won
+            };
+          })
+          .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
+
+        if (participants.length > 0) {
+          void matchPersistenceHandler({
+            matchUuid: this.currentMatchUuid,
+            mode: res.mode,
+            arena: this.state.arena,
+            winnerId: res.winnerId,
+            winnerTeam: res.winnerTeam,
+            teamAlphaScore: res.teamAlphaScore,
+            teamBravoScore: res.teamBravoScore,
+            endedInOvertime: res.endedInOvertime,
+            durationSeconds: res.durationSeconds,
+            startedAt: this.matchStartedAt,
+            completedAt: new Date(),
+            participants
+          });
+        }
+      }
     }
 
     const canMove = this.lifecycle.movementEnabled;

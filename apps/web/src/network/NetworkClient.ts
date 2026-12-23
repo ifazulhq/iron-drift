@@ -161,6 +161,7 @@ export interface ConnectOptions {
   readonly mode: GameMode;
   readonly isPrivate?: boolean;
   readonly roomCode?: string;
+  readonly playerId?: string;
 }
 
 const DEFAULT_WS_URL = `ws://localhost:${NETWORK_CONSTANTS.DEFAULT_SERVER_PORT}`;
@@ -221,7 +222,8 @@ export class NetworkClient {
         vehicleId: opts.vehicleId,
         mode: opts.mode,
         isPrivate: Boolean(opts.isPrivate),
-        roomCode: opts.roomCode?.trim().toUpperCase() ?? ""
+        roomCode: opts.roomCode?.trim().toUpperCase() ?? "",
+        playerId: opts.playerId ?? ""
       };
       const room = opts.isPrivate && !opts.roomCode
         ? await this.client.create<RawArenaState>("arena", payload)
