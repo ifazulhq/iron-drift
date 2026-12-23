@@ -1,0 +1,41 @@
+{
+  "name": "iron-drift",
+  "version": "0.1.0",
+  "private": true,
+  "description": "IRON DRIFT — Realistic 3D multiplayer vehicular arena combat game",
+  "type": "module",
+  "packageManager": "pnpm@12.21.0",
+  "engines": {
+    "node": ">=20.11.0"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel --filter @iron-drift/shared --filter @iron-drift/server --filter @iron-drift/web run dev",
+    "dev:web": "pnpm --filter @iron-drift/web run dev",
+    "dev:server": "pnpm --filter @iron-drift/server run dev",
+    "build": "pnpm --filter @iron-drift/shared run build && pnpm --filter @iron-drift/ui run build && pnpm --filter @iron-drift/assets run build && pnpm --filter @iron-drift/server run build && pnpm --filter @iron-drift/web run build",
+    "build:packages": "pnpm --filter @iron-drift/shared run build && pnpm --filter @iron-drift/ui run build && pnpm --filter @iron-drift/assets run build",
+    "build:web": "pnpm --filter @iron-drift/web run build",
+    "build:server": "pnpm --filter @iron-drift/server run build",
+    "typecheck": "pnpm --filter @iron-drift/shared run build && pnpm --filter @iron-drift/ui run build && pnpm --filter @iron-drift/assets run build && pnpm -r run typecheck",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "db:validate": "prisma validate --schema=database/prisma/schema.prisma",
+    "db:generate": "prisma generate --schema=database/prisma/schema.prisma",
+    "db:migrate:dev": "prisma migrate dev --schema=database/prisma/schema.prisma",
+    "db:migrate:deploy": "prisma migrate deploy --schema=database/prisma/schema.prisma",
+    "db:studio": "prisma studio --schema=database/prisma/schema.prisma"
+  },
+  "dependencies": {
+    "@prisma/client": "6.19.3"
+  },
+  "devDependencies": {
+    "@eslint/js": "9.39.5",
+    "@types/node": "24.19.5",
+    "eslint": "9.39.5",
+    "prisma": "6.19.3",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.77.0",
+    "vitest": "3.2.7"
+  }
+}

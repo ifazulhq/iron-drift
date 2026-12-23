@@ -1,0 +1,25 @@
+// IRON DRIFT — Prisma Schema (Phase 0 Foundation)
+// Full player identity, inventory, match history, and progression models
+// will be added in Phase 7 (Guest Accounts and Persistence) and Phase 9.
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "./generated/client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/// Minimal foundational player record for Phase 0 schema validation.
+/// Expanded in Phase 7 with sessions, vehicles, cosmetics, stats, and matches.
+model Player {
+  id          String   @id @default(cuid())
+  displayName String   @db.VarChar(32)
+  isGuest     Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("players")
+}

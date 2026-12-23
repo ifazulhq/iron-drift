@@ -1,0 +1,96 @@
+:root {
+  color-scheme: dark;
+  --id-bg: #101214;
+  --id-surface: #1b2024;
+  --id-primary: #e87532;
+  --id-secondary: #39b9d8;
+  --id-danger: #e44949;
+  --id-success: #53b77b;
+  --id-text-main: #f2f2ef;
+  --id-text-secondary: #969da3;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background-color: var(--id-bg);
+  color: var(--id-text-main);
+  font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+#game-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+#ui-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+
+.status-badge {
+  background: rgba(27, 32, 36, 0.88);
+  border: 1px solid rgba(232, 117, 50, 0.45);
+  border-left: 3px solid var(--id-primary);
+  padding: 12px 16px;
+  min-width: 260px;
+}
+
+.brand-title {
+  font-family: "Barlow Condensed", "Oswald", "Arial Narrow", sans-serif;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  line-height: 1.05;
+  color: var(--id-text-main);
+}
+
+.brand-tagline {
+  margin-top: 2px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
+  color: var(--id-primary);
+}
+
+.meta-grid {
+  margin-top: 10px;
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 4px 12px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--id-text-secondary);
+}
+
+.meta-grid .value {
+  color: var(--id-text-main);
+  text-align: right;
+  font-weight: 600;
+}
+
+.meta-grid .ok {
+  color: var(--id-success);
+}
+
+.meta-grid .warn {
+  color: var(--id-primary);
+}

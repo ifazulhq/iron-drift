@@ -1,0 +1,22 @@
+{
+  "name": "@iron-drift/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@iron-drift/assets": "workspace:*",
+    "@iron-drift/shared": "workspace:*",
+    "@iron-drift/ui": "workspace:*",
+    "colyseus.js": "0.16.22",
+    "playcanvas": "2.25.0"
+  },
+  "devDependencies": {
+    "vite": "6.4.6"
+  }
+}
