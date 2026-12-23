@@ -408,7 +408,11 @@ function bootstrap(): void {
     if (boostBarEl) boostBarEl.style.width = `${Math.max(0, Math.min(100, t.boost))}%`;
     if (boostValEl) boostValEl.textContent = String(Math.round(t.boost));
     const hpPct = t.maxHp > 0 ? (t.hp / t.maxHp) * 100 : 0;
-    if (hpBarEl) hpBarEl.style.width = `${Math.max(0, Math.min(100, hpPct))}%`;
+    if (hpBarEl) {
+      hpBarEl.style.width = `${Math.max(0, Math.min(100, hpPct))}%`;
+      hpBarEl.classList.toggle("warn", hpPct <= 60 && hpPct > 30);
+      hpBarEl.classList.toggle("crit", hpPct <= 30);
+    }
     if (hpValEl) hpValEl.textContent = String(Math.round(t.hp));
     if (vehicleMetaEl) vehicleMetaEl.textContent = `${t.displayName} · ${t.vehicleId.toUpperCase()}`;
     if (badgeDriftEl) badgeDriftEl.classList.toggle("active", t.isDrifting);
@@ -486,7 +490,11 @@ function bootstrap(): void {
     if (boostBarEl) boostBarEl.style.width = `${Math.max(0, Math.min(100, t.boost))}%`;
     if (boostValEl) boostValEl.textContent = String(Math.round(t.boost));
     const hpPct = t.maxHp > 0 ? (t.hp / t.maxHp) * 100 : 0;
-    if (hpBarEl) hpBarEl.style.width = `${Math.max(0, Math.min(100, hpPct))}%`;
+    if (hpBarEl) {
+      hpBarEl.style.width = `${Math.max(0, Math.min(100, hpPct))}%`;
+      hpBarEl.classList.toggle("warn", hpPct <= 60 && hpPct > 30);
+      hpBarEl.classList.toggle("crit", hpPct <= 30);
+    }
     if (hpValEl) hpValEl.textContent = String(Math.round(t.hp));
     if (vehicleMetaEl) vehicleMetaEl.textContent = `${t.displayName} · ${t.role}`;
     if (badgeDriftEl) badgeDriftEl.classList.toggle("active", t.isDrifting);

@@ -66,21 +66,44 @@ export class TouchControls {
     this.buttonsWrap = document.createElement("div");
     this.buttonsWrap.className = "touch-buttons";
 
-    const btnFire = this.makeHoldButton("FIRE", "touch-btn fire", this.fireTouches, () => {
-      this.callbacks.onPrimaryFireChange(this.fireTouches.size > 0);
-    });
-    const btnSpecial = this.makeTapButton("SPEC", "touch-btn special", () => {
-      this.callbacks.onFireSpecial();
-    });
-    const btnAbility = this.makeTapButton("ABIL", "touch-btn ability", () => {
-      this.callbacks.onUseAbility();
-    });
-    const btnBoost = this.makeHoldButton("BOOST", "touch-btn boost", this.boostTouches, () => {
-      this.emitDriveState();
-    });
-    const btnDrift = this.makeHoldButton("DRIFT", "touch-btn drift", this.driftTouches, () => {
-      this.emitDriveState();
-    });
+    const btnFire = this.makeHoldButton(
+      `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="7"/><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/></svg><span>FIRE</span>`,
+      "touch-btn fire",
+      this.fireTouches,
+      () => {
+        this.callbacks.onPrimaryFireChange(this.fireTouches.size > 0);
+      }
+    );
+    const btnSpecial = this.makeTapButton(
+      `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M4 20 14 10"/><path d="m14 4 6 6-4 4-6-6z"/></svg><span>SPEC</span>`,
+      "touch-btn special",
+      () => {
+        this.callbacks.onFireSpecial();
+      }
+    );
+    const btnAbility = this.makeTapButton(
+      `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg><span>ABIL</span>`,
+      "touch-btn ability",
+      () => {
+        this.callbacks.onUseAbility();
+      }
+    );
+    const btnBoost = this.makeHoldButton(
+      `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M12 2c2 4 5 6 5 10a5 5 0 0 1-10 0c0-2 1-4 2-5 0 2 1 3 2 3-1-3 0-6 1-8z"/></svg><span>BST</span>`,
+      "touch-btn boost",
+      this.boostTouches,
+      () => {
+        this.emitDriveState();
+      }
+    );
+    const btnDrift = this.makeHoldButton(
+      `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M5 17c2-6 8-6 10-12"/><path d="M11 19c2-6 6-6 8-12"/></svg><span>DRFT</span>`,
+      "touch-btn drift",
+      this.driftTouches,
+      () => {
+        this.emitDriveState();
+      }
+    );
 
     this.buttonsWrap.append(btnAbility, btnSpecial, btnDrift, btnBoost, btnFire);
     this.root.append(this.joyZone, this.buttonsWrap);
@@ -91,7 +114,7 @@ export class TouchControls {
   }
 
   private makeHoldButton(
-    label: string,
+    html: string,
     className: string,
     tracker: Set<number>,
     onChange: () => void
@@ -99,7 +122,7 @@ export class TouchControls {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = className;
-    btn.textContent = label;
+    btn.innerHTML = html;
 
     const add = (e: TouchEvent): void => {
       e.preventDefault();
@@ -127,14 +150,14 @@ export class TouchControls {
   }
 
   private makeTapButton(
-    label: string,
+    html: string,
     className: string,
     onTap: () => void
   ): HTMLButtonElement {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = className;
-    btn.textContent = label;
+    btn.innerHTML = html;
 
     btn.addEventListener(
       "touchstart",

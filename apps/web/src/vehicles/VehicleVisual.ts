@@ -143,7 +143,10 @@ export class VehicleVisual {
     const headlightMat = makePbrMaterial("#FFF4DE", 0.1, 0.8, "#FFE9BF", 2.0);
     const brakeMat = makePbrMaterial("#8A1515", 0.2, 0.6, "#FF2626", 0.55);
     const tireMat = makePbrMaterial("#17191C", 0.08, 0.16);
-    const flameMat = makePbrMaterial("#39B9D8", 0.0, 0.9, "#FF9A3C", 3.2);
+    const flameMat = makePbrMaterial("#39B9D8", 0.0, 0.9, "#FF9A3C", 3.4);
+    flameMat.blendType = pc.BLEND_ADDITIVEALPHA;
+    flameMat.depthWrite = false;
+    flameMat.update();
 
     this.bodyMat = bodyMat;
     this.wheelRimMat = metalMat;

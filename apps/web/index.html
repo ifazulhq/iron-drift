@@ -13,33 +13,49 @@
   <body>
     <canvas id="game-canvas" aria-label="IRON DRIFT 3D Viewport"></canvas>
     <div id="damage-vignette" aria-hidden="true"></div>
-    <div id="reticle" aria-hidden="true"><span class="hit-x" id="hit-marker"></span></div>
+    <div id="reticle" aria-hidden="true">
+      <span class="ret-tick ret-t"></span>
+      <span class="ret-tick ret-b"></span>
+      <span class="ret-tick ret-l"></span>
+      <span class="ret-tick ret-r"></span>
+      <span class="ret-dot"></span>
+      <span class="hit-x" id="hit-marker"></span>
+    </div>
 
     <div id="ui-overlay" aria-live="polite">
       <div class="hud-top">
-        <div class="brand-panel">
-          <div class="brand-title">IRON DRIFT</div>
-          <div class="brand-sub" id="hud-score">SCORE 0 · K 0 / D 0 / A 0</div>
+        <div class="hud-cluster hud-left">
+          <div class="brand-panel">
+            <div class="brand-title">IRON DRIFT</div>
+            <div class="brand-sub" id="hud-score">SCORE 0 · K 0 / D 0 / A 0</div>
+          </div>
         </div>
-        <div class="match-timer-pill" id="hud-timer">WAITING</div>
-        <div class="team-score-pill hidden" id="hud-team-score">ALPHA 0 : 0 BRAVO</div>
-        <div class="net-pill" id="hud-net">CONNECTING...</div>
-        <div class="furnace-pill" id="hud-furnace">FURNACE IDLE · --s</div>
-        <div class="vehicle-switcher" role="group" aria-label="Vehicle selection">
-          <button type="button" data-vehicle="viper">1 VIPER</button>
-          <button type="button" data-vehicle="bruiser" class="active">2 BRUISER</button>
-          <button type="button" data-vehicle="titan">3 TITAN</button>
+
+        <div class="hud-cluster hud-center">
+          <div class="match-timer-pill" id="hud-timer">WAITING</div>
+          <div class="team-score-pill hidden" id="hud-team-score">ALPHA 0 : 0 BRAVO</div>
+          <div class="furnace-pill" id="hud-furnace">FURNACE IDLE · --s</div>
         </div>
-        <div class="utility-actions">
+
+        <div class="hud-cluster hud-right">
+          <div class="net-pill" id="hud-net">CONNECTING...</div>
           <span class="fps-pill" id="hud-fps">-- FPS</span>
-          <button type="button" id="btn-home">MENU</button>
-          <button type="button" id="btn-mode">SOLO PRACTICE</button>
-          <button type="button" id="btn-settings" aria-label="Open settings">SETTINGS</button>
-          <button type="button" id="btn-fullscreen" aria-label="Toggle fullscreen">FULL</button>
-          <button type="button" id="btn-pause" aria-label="Pause menu">PAUSE</button>
-          <button type="button" id="btn-mute">SFX ON</button>
-          <button type="button" id="btn-reconnect">RETRY</button>
+          <div class="utility-actions">
+            <button type="button" id="btn-home" title="Main Menu">MENU</button>
+            <button type="button" id="btn-mode" title="Switch Solo / Live">SOLO</button>
+            <button type="button" id="btn-settings" aria-label="Open settings" title="Settings">⚙</button>
+            <button type="button" id="btn-fullscreen" aria-label="Toggle fullscreen" title="Fullscreen">⛶</button>
+            <button type="button" id="btn-pause" aria-label="Pause menu" title="Pause">❚❚</button>
+            <button type="button" id="btn-mute" title="Toggle Audio">SFX ON</button>
+            <button type="button" id="btn-reconnect">RETRY</button>
+          </div>
         </div>
+      </div>
+
+      <div class="vehicle-switcher hud-quick-switch" role="group" aria-label="Vehicle selection">
+        <button type="button" data-vehicle="viper">1 VIPER</button>
+        <button type="button" data-vehicle="bruiser" class="active">2 BRUISER</button>
+        <button type="button" data-vehicle="titan">3 TITAN</button>
       </div>
 
       <div class="kill-feed-stack" id="hud-killfeed"></div>
