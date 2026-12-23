@@ -87,6 +87,9 @@ export class ArenaState extends Schema {
   @type("string") roomCode: string = "";
   @type("string") hostId: string = "";
   @type("string") arena: string = GAME_IDENTITY.ARENA_NAME;
+  @type("string") arenaId: string = "foundry_pit";
+  @type("string") dynamicEventType: string = "none";
+  @type("string") dynamicEventLabel: string = "STABLE";
   @type("number") maxPlayers: number = MATCH_CONSTANTS.MAX_PLAYERS;
   @type("number") matchTimeRemaining: number = 0;
   @type("number") teamAlphaScore: number = 0;

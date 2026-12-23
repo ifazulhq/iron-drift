@@ -5,10 +5,13 @@ import {
   BoostPadTracker,
   COMPETITIVE_CONSTANTS,
   CollisionCooldownTracker,
+  CoreControlTracker,
+  DynamicEventController,
   FOUNDRY_PIT_LAYOUT,
   FurnaceStateMachine,
   MATCH_CONSTANTS,
   MatchLifecycleController,
+  MatchReplayRecorder,
   MessageRateLimiter,
   NET_MESSAGES,
   NETWORK_CONSTANTS,
@@ -18,6 +21,7 @@ import {
   activateSignatureAbility,
   applyDamage,
   assignBalancedTeam,
+  buildMatchResults,
   calculateRamDamage,
   computeTeamScores,
   createCombatState,
@@ -25,6 +29,8 @@ import {
   createSimulationScratch,
   createVehicleState,
   generateRoomCode,
+  getArenaConfig,
+  getModeRuleset,
   getVehicleConfig,
   resetCombatState,
   resetVehicleState,
@@ -35,13 +41,16 @@ import {
   stepCombatTimers,
   stepVehicleSimulation,
   sanitizeDisplayName,
+  validateArenaId,
   validateClientInput,
   validateGameMode,
   validateVehicleId,
+  type ArenaId,
   type CombatActor,
   type ExplosionEvent,
   type GameMode,
   type MatchParticipantSummary,
+  type MatchReplayData,
   type NetEliminationEvent,
   type NetExplosionEvent,
   type NetHitEvent,
@@ -108,15 +117,33 @@ export interface ActiveRoomSummary {
 }
 
 const activeRooms = new Map<string, ActiveRoomSummary>();
+const completedReplays: MatchReplayData[] = [];
+const MAX_STORED_REPLAYS = 20;
 
 export function getActiveRoomSummaries(): ActiveRoomSummary[] {
   return Array.from(activeRooms.values());
+}
+
+export function getStoredReplaySummaries() {
+  return completedReplays.map((r) => ({
+    matchUuid: r.matchUuid,
+    mode: r.mode,
+    arenaId: r.arenaId,
+    durationSec: r.durationSec,
+    eventCount: r.events.length,
+    keyframeCount: r.keyframes.length
+  }));
+}
+
+export function getStoredReplayById(matchUuid: string): MatchReplayData | null {
+  return completedReplays.find((r) => r.matchUuid === matchUuid) ?? null;
 }
 
 export interface ArenaJoinOptions {
   displayName?: unknown;
   vehicleId?: unknown;
   mode?: unknown;
+  arenaId?: unknown;
   isPrivate?: unknown;
   isRanked?: unknown;
   spectator?: unknown;
@@ -141,11 +168,15 @@ export class ArenaRoom extends Room<ArenaState> {
   override patchRate = Math.round(1000 / NETWORK_CONSTANTS.STATE_SYNC_HZ);
 
   private mode: GameMode = "ffa";
+  private arenaId: ArenaId = "foundry_pit";
   private isPrivate = false;
   private isRanked = false;
   private roomCode = "";
   private hostId = "";
   private lifecycle = new MatchLifecycleController("ffa");
+  private dynamicEvents = new DynamicEventController("foundry_pit");
+  private readonly coreControl = new CoreControlTracker();
+  private readonly replay = new MatchReplayRecorder();
 
   private readonly playersRuntime = new Map<string, ServerPlayerRuntime>();
   private readonly spectators = new Set<string>();
@@ -167,6 +198,7 @@ export class ArenaRoom extends Room<ArenaState> {
 
   override onCreate(options?: ArenaJoinOptions): void {
     this.mode = validateGameMode(options?.mode);
+    this.arenaId = validateArenaId(options?.arenaId);
     this.isRanked = Boolean(options?.isRanked) && !options?.isPrivate;
     this.isPrivate = Boolean(options?.isPrivate);
     if (this.isPrivate) {
@@ -178,10 +210,15 @@ export class ArenaRoom extends Room<ArenaState> {
     }
 
     this.lifecycle = new MatchLifecycleController(this.mode);
+    this.dynamicEvents = new DynamicEventController(this.arenaId);
+    this.coreControl.reset();
+    const arenaCfg = getArenaConfig(this.arenaId);
 
     const state = new ArenaState();
     state.phase = this.lifecycle.phase;
     state.mode = this.mode;
+    state.arenaId = this.arenaId;
+    state.arena = arenaCfg.name;
     state.isPrivate = this.isPrivate;
     state.isRanked = this.isRanked;
     state.spectatorCount = 0;
@@ -462,7 +499,7 @@ export class ArenaRoom extends Room<ArenaState> {
   }
 
   private areFriendly(idA: string | null, idB: string | null): boolean {
-    if (this.mode !== "tdm" || !idA || !idB || idA === idB) return false;
+    if (!getModeRuleset(this.mode).teamBased || !idA || !idB || idA === idB) return false;
     const a = this.playersRuntime.get(idA);
     const b = this.playersRuntime.get(idB);
     if (!a || !b) return false;
@@ -504,6 +541,9 @@ export class ArenaRoom extends Room<ArenaState> {
     if (!this.lifecycle.transitionTo("COUNTDOWN")) return;
     this.currentMatchUuid = crypto.randomUUID();
     this.matchStartedAt = new Date();
+    this.dynamicEvents.reset();
+    this.coreControl.reset();
+    this.replay.start(this.currentMatchUuid, this.mode, this.arenaId);
     this.prepareMatchEntities();
   }
 
@@ -670,6 +710,10 @@ export class ArenaRoom extends Room<ArenaState> {
     const lifecycleEvt = this.lifecycle.step(clockDt, this.buildParticipants());
 
     if (lifecycleEvt.transitioned && lifecycleEvt.to === "RESULTS" && lifecycleEvt.results) {
+      const builtReplay = this.replay.build(lifecycleEvt.results.durationSeconds);
+      completedReplays.unshift(builtReplay);
+      if (completedReplays.length > MAX_STORED_REPLAYS) completedReplays.pop();
+
       this.state.winnerId = lifecycleEvt.results.winnerId ?? "";
       this.state.winnerName = lifecycleEvt.results.winnerName;
       this.state.winnerTeam = lifecycleEvt.results.winnerTeam;
@@ -728,8 +772,26 @@ export class ArenaRoom extends Room<ArenaState> {
     const canMove = this.lifecycle.movementEnabled;
     const canFight = this.lifecycle.combatEnabled;
     const canRespawn = this.lifecycle.respawnsAllowed;
+    const modeRules = getModeRuleset(this.mode);
+    const dynamicSnap = canMove ? this.dynamicEvents.step(dt) : this.dynamicEvents.getSnapshot();
+    const useExpansionWeapons =
+      this.arenaId !== "foundry_pit" ||
+      this.mode === "chaos_rush" ||
+      this.mode === "core_control" ||
+      this.mode === "last_car_standing";
 
     if (canMove) {
+      this.replay.sampleKeyframe(
+        this.lifecycle.elapsedActiveSeconds,
+        players.map((p) => ({
+          id: p.sessionId,
+          x: p.physics.x,
+          y: p.physics.y,
+          z: p.physics.z,
+          yaw: p.physics.yaw,
+          alive: p.combat.alive
+        }))
+      );
       for (let i = 0; i < players.length; i++) {
         const p = players[i];
         if (!p) continue;
@@ -774,8 +836,24 @@ export class ArenaRoom extends Room<ArenaState> {
           this.broadcast(NET_MESSAGES.BOOST_PAD, { playerId: p.sessionId, padId: pad.id });
         }
 
-        const picked = this.pickups.tryCollect(p.physics, p.combat);
+        const picked = this.pickups.tryCollect(
+          p.physics,
+          p.combat,
+          undefined,
+          modeRules.pickupRespawnSec,
+          useExpansionWeapons
+        );
         if (picked) {
+          this.replay.recordEvent({
+            timeSec: this.lifecycle.elapsedActiveSeconds,
+            kind: "pickup",
+            actorId: p.sessionId,
+            targetId: null,
+            label: `${p.displayName} picked up ${p.combat.specialWeapon ?? "pickup"}`,
+            x: picked.x,
+            y: picked.y,
+            z: picked.z
+          });
           this.broadcast(NET_MESSAGES.PICKUP, {
             playerId: p.sessionId,
             pickupId: picked.id,
@@ -854,6 +932,48 @@ export class ArenaRoom extends Room<ArenaState> {
         const weaponRes = this.weapons.step(dt, this.buildActorList(), this.simTime);
         this.broadcastExplosions(weaponRes.explosions);
         this.processHits(weaponRes.hits);
+
+        // Dynamic arena hazard zones (Phase 11.5)
+        for (const z of dynamicSnap.hazardZones) {
+          const rSq = z.radius * z.radius;
+          for (const p of players) {
+            if (!p.combat.alive) continue;
+            const dx = p.physics.x - z.x;
+            const dz = p.physics.z - z.z;
+            if (dx * dx + dz * dz <= rSq) {
+              const r = applyDamage(p.combat, z.dps * dt, "furnace", null, this.simTime);
+              p.physics.hp = p.combat.hp;
+              if (r.applied > 0 || r.eliminated) {
+                this.processSingleResult("furnace", null, p.sessionId, r.applied, r.eliminated, r.killerId, r.assistIds, p.physics.x, p.physics.y + 1, p.physics.z);
+              }
+            }
+          }
+        }
+
+        // Core Control zone scoring (Phase 11.4)
+        if (this.mode === "core_control") {
+          const core = this.coreControl.step(
+            dt,
+            players.map((p) => ({
+              x: p.physics.x,
+              z: p.physics.z,
+              alive: p.combat.alive,
+              team: p.team
+            }))
+          );
+          if (core.reachedLimit && this.lifecycle.transitionTo("RESULTS")) {
+            const results = buildMatchResults(
+              this.mode,
+              this.buildParticipants(),
+              false,
+              this.lifecycle.elapsedActiveSeconds
+            );
+            this.state.winnerId = results.winnerId ?? "";
+            this.state.winnerName = results.winnerName;
+            this.state.winnerTeam = core.alphaScore >= core.bravoScore ? "alpha" : "bravo";
+            this.broadcast(NET_MESSAGES.MATCH_RESULTS, results);
+          }
+        }
       }
     }
 
@@ -861,9 +981,17 @@ export class ArenaRoom extends Room<ArenaState> {
     const teamScores = computeTeamScores(this.buildParticipants());
     const fStatus = this.furnace.getStatus();
     this.state.phase = this.lifecycle.phase;
+    this.state.dynamicEventType = dynamicSnap.eventType;
+    this.state.dynamicEventLabel = dynamicSnap.label;
     this.state.matchTimeRemaining = this.lifecycle.timeRemaining;
-    this.state.teamAlphaScore = teamScores.alpha;
-    this.state.teamBravoScore = teamScores.bravo;
+    this.state.teamAlphaScore =
+      this.mode === "core_control"
+        ? Math.max(teamScores.alpha, this.coreControl.step(0, []).alphaScore)
+        : teamScores.alpha;
+    this.state.teamBravoScore =
+      this.mode === "core_control"
+        ? Math.max(teamScores.bravo, this.coreControl.step(0, []).bravoScore)
+        : teamScores.bravo;
     this.state.tick = this.tickCount;
     this.state.serverTimeMs = Date.now();
     this.state.furnacePhase = fStatus.phase;
@@ -941,10 +1069,11 @@ export class ArenaRoom extends Room<ArenaState> {
       victim.respawnTimer = MATCH_CONSTANTS.RESPAWN_DELAY_SECONDS;
     }
 
+    const scoreMult = getModeRuleset(this.mode).killScoreMultiplier;
     const killer = killerId ? this.playersRuntime.get(killerId) : undefined;
     if (killer && killer.sessionId !== targetId) {
       killer.kills++;
-      killer.score += MATCH_CONSTANTS.KILL_SCORE;
+      killer.score += Math.round(MATCH_CONSTANTS.KILL_SCORE * scoreMult);
     }
 
     const assistNames: string[] = [];
@@ -952,10 +1081,21 @@ export class ArenaRoom extends Room<ArenaState> {
       const helper = this.playersRuntime.get(aId);
       if (helper) {
         helper.assists++;
-        helper.score += MATCH_CONSTANTS.ASSIST_SCORE;
+        helper.score += Math.round(MATCH_CONSTANTS.ASSIST_SCORE * scoreMult);
         assistNames.push(helper.displayName);
       }
     }
+
+    this.replay.recordEvent({
+      timeSec: this.lifecycle.elapsedActiveSeconds,
+      kind: "elimination",
+      actorId: killerId,
+      targetId,
+      label: `${killer?.displayName ?? "ARENA"} → ${victim?.displayName ?? targetId}`,
+      x,
+      y,
+      z
+    });
 
     const elimMsg: NetEliminationEvent = {
       victimId: targetId,

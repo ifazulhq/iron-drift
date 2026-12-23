@@ -4,9 +4,13 @@ import cors from "cors";
 import { Server } from "@colyseus/core";
 import { WebSocketTransport } from "@colyseus/ws-transport";
 import {
+  ARENA_IDS,
   GAME_IDENTITY,
+  GAME_MODES,
+  LIMITED_TIME_EVENTS,
   NETWORK_CONSTANTS,
   VEHICLE_IDS,
+  extractReplayHighlights,
   validateLeaderboardQuery,
   type ServerHealthResponse
 } from "@iron-drift/shared";
@@ -15,6 +19,8 @@ import { FoundationRoom } from "./rooms/FoundationRoom.js";
 import {
   ArenaRoom,
   getActiveRoomSummaries,
+  getStoredReplayById,
+  getStoredReplaySummaries,
   setArenaMatchPersistenceHandler
 } from "./rooms/ArenaRoom.js";
 import { PrismaPersistenceStore } from "./persistence/prismaStore.js";
@@ -92,8 +98,28 @@ app.get("/api/meta", (_req, res) => {
     game: GAME_IDENTITY.NAME,
     tagline: GAME_IDENTITY.TAGLINE,
     arena: GAME_IDENTITY.ARENA_NAME,
+    arenas: ARENA_IDS,
+    modes: GAME_MODES,
     vehicles: VEHICLE_IDS,
+    limitedTimeEvents: LIMITED_TIME_EVENTS,
     databaseConfigured: Boolean(config.databaseUrl)
+  });
+});
+
+// Phase 11.6 — Match Replay list & reconstruction endpoint
+app.get("/api/replays", (_req, res) => {
+  res.status(200).json({ replays: getStoredReplaySummaries() });
+});
+
+app.get("/api/replays/:matchUuid", (req, res) => {
+  const replay = getStoredReplayById(req.params.matchUuid);
+  if (!replay) {
+    res.status(404).json({ error: "Replay not found" });
+    return;
+  }
+  res.status(200).json({
+    replay,
+    highlights: extractReplayHighlights(replay)
   });
 });
 

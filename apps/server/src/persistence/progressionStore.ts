@@ -6,6 +6,7 @@ import {
   BODY_KIT_OPTIONS,
   DECAL_OPTIONS,
   EXHAUST_OPTIONS,
+  LAUNCH_VEHICLE_IDS,
   MASTERY_REWARDS,
   PAINT_OPTIONS,
   SEASON_CHALLENGES,
@@ -149,10 +150,11 @@ export class ProgressionStore {
 
     for (const id of VEHICLE_IDS) {
       const cfg = getVehicleConfig(id);
+      const isLaunch = (LAUNCH_VEHICLE_IDS as readonly string[]).includes(id);
       await db.vehicle.upsert({
         where: { id },
-        create: { id, displayName: cfg.displayName, role: cfg.role, isLaunch: true },
-        update: { displayName: cfg.displayName, role: cfg.role }
+        create: { id, displayName: cfg.displayName, role: cfg.role, isLaunch },
+        update: { displayName: cfg.displayName, role: cfg.role, isLaunch }
       });
     }
 
@@ -217,8 +219,9 @@ export class ProgressionStore {
 
     for (const p of input.participants) {
       const matchXp = computeMatchXp(p.kills, p.assists, p.damageDealt, p.won);
-      const vehicleId: VehicleId =
-        p.vehicleId === "viper" || p.vehicleId === "titan" ? p.vehicleId : "bruiser";
+      const vehicleId: VehicleId = (VEHICLE_IDS as readonly string[]).includes(p.vehicleId)
+        ? (p.vehicleId as VehicleId)
+        : "bruiser";
 
       const existingPlayer = await db.player.findUnique({
         where: { id: p.playerId },
