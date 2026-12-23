@@ -4,6 +4,7 @@
 **Project:** IRON DRIFT  
 **Product Specification:** MASTER_SPEC.md  
 **Development Roadmap:** DEVELOPMENT_ROADMAP.md  
+**Repository:** https://github.com/ifazulhq/iron-drift  
 **Status File:** PROJECT_STATUS.md
 
 ---
@@ -12,11 +13,11 @@
 
 Project: IRON DRIFT
 
-Current development stage: PHASE 0 IMPLEMENTED — PENDING VISUAL BROWSER VERIFICATION & USER APPROVAL.
+Current development stage: PHASE 1 IMPLEMENTED — ALL AUTOMATED TESTS PASS / PENDING LIVE BROWSER PLAYTEST & USER APPROVAL.
 
-Current phase: PHASE 0 — FOUNDATION AND ARCHITECTURE.
+Current phase: PHASE 1 — VEHICLE PHYSICS AND DRIVING.
 
-Overall project status: PHASE 0 PENDING VERIFICATION (browser remote debugging unavailable) / READY FOR REVIEW.
+Overall project status: Phase 0 pushed to GitHub; Phase 1 implemented, unit-tested (14/14 passing), linted, built, and pushed per subphase.
 
 Development strategy: Sequential, phase-based implementation.
 
@@ -32,29 +33,28 @@ Future packaging: Capacitor.
 
 ## Active Phase
 
-PHASE 0 — FOUNDATION AND ARCHITECTURE.
+PHASE 1 — VEHICLE PHYSICS AND DRIVING.
 
 ## Current Task
 
-Phase 0 complete except live Chrome DevTools visual verification (`DevToolsActivePort` unavailable) and GitHub remote repository creation (`gh` CLI not installed).
+All Phase 1 subphases (1.1–1.12) implemented, automated checks passed, and committed/pushed. Awaiting live browser driving check and user approval to begin Phase 2.
 
 ## Last Verified Milestone
 
-Phase 0 build, typecheck, ESLint, Vitest unit tests, Prisma schema validate/generate, HTTP `/health` & `/api/meta`, CORS check, and Colyseus 0.16 WebSocket room state sync (`foundation` room).
+Phase 1 vehicle physics & driving prototype: shared deterministic simulation (`@iron-drift/shared`), PlayCanvas proving ground scene with procedural Viper/Bruiser/Titan vehicles, spring-arm chase camera, skid mark pool, Web Audio engine/drift/boost/impact SFX, driving HUD, and 11 physics unit tests (14 total passing).
 
 ## Current Blockers
 
-1. **Browser visual verification:** Chrome remote debugging is not active (`ENOENT` on `AppData\Local\Google\Chrome\User Data\DevToolsActivePort`). PlayCanvas WebGL2 canvas rendering and overlay badge must be visually confirmed once Chrome debugging is enabled or by opening `http://localhost:5173`.
-2. **GitHub remote repo creation:** `gh` CLI is not installed on this machine. Local git repository is initialized on `main` and Phase 0 is committed locally; remote creation and push await `gh` / GitHub plugin setup or a provided remote URL.
-3. **PostgreSQL live connection:** Not yet tested against a running PostgreSQL instance (`databaseConfigured: false` expected when `.env` is absent). Schema validation and Prisma Client generation both passed.
+1. **Browser visual/playtest verification (BLK-001):** Live Chrome DevTools verification remains unavailable until Chrome remote debugging is enabled (`chrome://inspect/#remote-debugging`). You can playtest locally right now via `corepack pnpm --filter @iron-drift/web run dev` and open `http://localhost:5173`.
+2. **PostgreSQL live connection:** Deferred to Phase 7 (schema validation & Prisma Client generation already verified in Phase 0).
 
 ## Known Bugs
 
-None open. (One Phase 0 issue discovered and fixed during smoke testing — see Section 8.)
+None open. (All resolved issues recorded in Section 8.)
 
 ## Pending User Approval
 
-Approval to mark Phase 0 complete (after browser visual verification) and begin Phase 1 — Vehicle Physics and Driving.
+Approval of Phase 1 completion to proceed to **Phase 2 — The Foundry Pit Arena**.
 
 ---
 
@@ -62,8 +62,8 @@ Approval to mark Phase 0 complete (after browser visual verification) and begin 
 
 | Phase | Name | Status |
 |---|---|---|
-| 0 | Foundation and Architecture | PENDING VERIFICATION |
-| 1 | Vehicle Physics and Driving | BLOCKED |
+| 0 | Foundation and Architecture | COMPLETED (pushed to GitHub; visual check pending) |
+| 1 | Vehicle Physics and Driving | PENDING VERIFICATION |
 | 2 | The Foundry Pit Arena | BLOCKED |
 | 3 | Combat and Weapon Systems | BLOCKED |
 | 4 | Authoritative Multiplayer | BLOCKED |
@@ -80,68 +80,54 @@ Approval to mark Phase 0 complete (after browser visual verification) and begin 
 
 # 4. CURRENT PHASE TASK TRACKER
 
-## PHASE 0 — FOUNDATION AND ARCHITECTURE
+## PHASE 1 — VEHICLE PHYSICS AND DRIVING
 
 | Task | Description | Status |
 |---|---|---|
-| 0.1 | Workspace inspection | COMPLETED |
-| 0.2 | Monorepo initialization | COMPLETED |
-| 0.3 | TypeScript configuration | COMPLETED |
-| 0.4 | PlayCanvas client initialization | PENDING VERIFICATION |
-| 0.5 | Colyseus server initialization | COMPLETED |
-| 0.6 | Shared package configuration | COMPLETED |
-| 0.7 | PostgreSQL and Prisma foundation | COMPLETED |
-| 0.8 | Environment configuration | COMPLETED |
-| 0.9 | Development scripts | COMPLETED |
-| 0.10 | Documentation | COMPLETED |
+| 1.1 | Vehicle entity foundation | COMPLETED |
+| 1.2 | Vehicle classes (Viper, Bruiser, Titan) | COMPLETED |
+| 1.3 | Input system abstraction | COMPLETED |
+| 1.4 | Acceleration and braking | COMPLETED |
+| 1.5 | Steering | COMPLETED |
+| 1.6 | Arcade grip | COMPLETED |
+| 1.7 | Drift | COMPLETED |
+| 1.8 | Boost | COMPLETED |
+| 1.9 | Collision foundation | COMPLETED |
+| 1.10 | Chase camera | COMPLETED |
+| 1.11 | Vehicle visual & audio feedback | PENDING VERIFICATION |
+| 1.12 | Physics unit testing | COMPLETED |
 
-*(Task 0.4 builds cleanly and serves `#game-canvas` with HTTP 200; marked `PENDING VERIFICATION` solely because live Chrome visual inspection was blocked by missing `DevToolsActivePort`.)*
+*(Task 1.11 builds cleanly with zero TS/ESLint errors; marked `PENDING VERIFICATION` solely until live browser driving check is confirmed.)*
 
 ---
 
 # 5. COMPLETED WORK
 
-- **Phase 0 / 0.1** (2026-12-23): Inspected workspace (`docs/MASTER_SPEC.md`, `docs/DEVELOPMENT_ROADMAP.md`, `docs/PROJECT_STATUS.md`). Confirmed tools: Node.js `v24.18.0`, npm `11.16.0`, Corepack `0.35.0` (pnpm `12.21.0` cached), git `2.55.0.windows.2`, Docker CLI present; `pnpm` not on global PATH (accessible via `corepack pnpm`), `gh` CLI not installed.
-- **Phase 0 / 0.2** (2026-12-23): Initialized git repository (`main` branch) and pnpm workspace monorepo (`apps/web`, `apps/server`, `packages/shared`, `packages/ui`, `packages/assets`, `database/prisma/migrations`, `tests/{unit,integration,multiplayer,performance}`).
-- **Phase 0 / 0.3** (2026-12-23): Configured strict TypeScript (`tsconfig.base.json`, root `tsconfig.json`, per-package `tsconfig.json`), ESLint 9 flat config (`eslint.config.mjs`), and Vitest (`vitest.config.ts`). Added `useDefineForClassFields: false` in `apps/server/tsconfig.json` for `@colyseus/schema` decorators.
-- **Phase 0 / 0.4** (2026-12-23): Installed `playcanvas@2.25.0`, `colyseus.js@0.16.22`, and `vite@6.4.6` in `apps/web`. Built PlayCanvas WebGL 2 foundation scene (`apps/web/src/engine/bootstrap.ts`), HTML shell (`apps/web/index.html`), industrial CSS overlay (`apps/web/src/styles.css`), and health-check integration (`apps/web/src/main.ts`). Production Vite build succeeded (`dist/assets/index-BAxILipx.js`, 555.19 kB gzip).
-- **Phase 0 / 0.5** (2026-12-23): Installed `@colyseus/core@0.16.26`, `@colyseus/ws-transport@0.16.5`, `@colyseus/schema@3.0.76`, `express@4.22.3`, `cors@2.8.6`, and `dotenv@16.6.1` in `apps/server`. Implemented `FoundationRoom`, `/health`, `/api/meta`, and graceful shutdown in `apps/server/src/index.ts`. Verified HTTP endpoints, CORS headers, and Colyseus 0.16 WebSocket state sync.
-- **Phase 0 / 0.6** (2026-12-23): Built `@iron-drift/shared` with `VEHICLE_CONFIGS` (Viper, Bruiser, Titan), `MATCH_CONSTANTS`, `NETWORK_CONSTANTS`, `PHYSICS_CONSTANTS`, `ARENA_CONSTANTS`, `COLOR_PALETTE`, and TypeScript types. Wired imports into `@iron-drift/ui`, `@iron-drift/web`, and `@iron-drift/server`. Unit tests pass (`tests/unit/shared.test.ts`).
-- **Phase 0 / 0.7** (2026-12-23): Configured Prisma `6.19.3` (`database/prisma/schema.prisma`) with minimal `Player` seed model. Both `prisma validate` and `prisma generate` succeeded cleanly (output: `database/prisma/generated/client`, gitignored).
-- **Phase 0 / 0.8** (2026-12-23): Created `.env.example` clearly separating server-only (`DATABASE_URL`, `SESSION_SECRET`, `SERVER_*`) and client-safe (`VITE_*`) variables, and `.gitignore` protecting `.env` and build artifacts.
-- **Phase 0 / 0.9** (2026-12-23): Added root scripts for `dev`, `dev:web`, `dev:server`, `build`, `build:packages`, `build:web`, `build:server`, `typecheck`, `lint`, `test`, `test:watch`, and Prisma `db:*` commands.
-- **Phase 0 / 0.10** (2026-12-23): Created `README.md`, `docs/ARCHITECTURE.md`, `docs/GAME_DESIGN.md`, `docs/NETWORK_PROTOCOL.md`, `docs/DATABASE_SCHEMA.md`, `docs/ROADMAP.md`, and updated `docs/PROJECT_STATUS.md`.
+### Phase 0 (2026-12-23)
+- Monorepo, strict TS, ESLint 9, Vitest, PlayCanvas `2.25.0`, Colyseus `0.16.x`, Prisma `6.19.3`, shared package, env template, scripts, docs, and public GitHub repository `https://github.com/ifazulhq/iron-drift` created and pushed (`6ec5b1a`).
+
+### Phase 1 (2026-12-23)
+- **1.1–1.2** (`3f4f912`): Expanded `packages/shared/src/vehicles/index.ts` with exact physical dimensions, mass/handling params, chassis/accent colors, and weapon/camera attachment points for Viper, Bruiser, and Titan; created `packages/shared/src/physics/types.ts`.
+- **1.3** (`82f6221`): Added `packages/shared/src/physics/input.ts` (`createEmptyInput`, `sanitizeVehicleInput`, `copyVehicleInput`) and `apps/web/src/controls/InputManager.ts` (keyboard + gamepad + external touch-ready injection).
+- **1.4–1.8** (`49e279e`): Implemented zero-allocation fixed-timestep simulation in `packages/shared/src/physics/vehicleSimulation.ts` covering acceleration curve, braking/reverse, speed-sensitive steering, arcade grip (`6.0` vs `1.4`), drift (`1.35x` yaw, `±20°` rear visual yaw, `+25/s` boost strictly above `15 m/s`), and boost (`-35/s`, `1.8x` accel, boost speed cap).
+- **1.9** (`e4df04d`): Implemented `packages/shared/src/physics/collision.ts` (`resolveArenaBounds`, `resolveStaticObstacle`, `resolveVehicleCollision` with inverse-mass knockback, `CollisionCooldownTracker`, and `calculateRamDamage` helper ready for Phase 3).
+- **1.10–1.11** (`9ab0e59` + scene commit): Built `ChaseCamera.ts` (spring-arm, dynamic `60° → 72°` boost FOV, obstacle/wall pullback avoidance, decaying impact shake), `VehicleVisual.ts` (procedural Viper, Bruiser, Titan PBR hierarchies, articulated wheels, attachment nodes, exhaust flames, brake lights, underglow), `SkidMarkPool.ts` (180-slot ring buffer pool), `VehicleAudio.ts` (procedural Web Audio engine, drift screech, boost turbine, impact thud), `DrivingTestScene.ts` (proving ground with 4 pillars, barrier, walls, 2 parked dummy vehicles for ram/knockback testing), and driving HUD (`index.html`, `styles.css`, `main.ts`).
+- **1.12**: Added `tests/unit/vehiclePhysics.test.ts` (11 tests covering all physics & collision invariants, including 10,000-step stability). All 14 workspace unit tests pass.
 
 ---
 
 # 6. CURRENT IMPLEMENTATION DETAILS
 
 ## Client (`apps/web`)
-- Status: Initialized and production build passing; live browser visual inspection pending.
-- Framework: PlayCanvas `2.25.0` (WebGL 2 baseline, WebGPU disabled by default).
-- Build system: Vite `6.4.6`.
-- Network SDK: `colyseus.js@0.16.22`.
+- PlayCanvas `2.25.0` driving `DrivingTestScene` with decoupled `1/60s` fixed-step physics accumulator.
+- Active vehicle hot-swap (`1` Viper, `2` Bruiser, `3` Titan), Reset (`R`), Mute (`M`).
+- Note: `apps/web/src/engine/bootstrap.ts` remains from Phase 0 (unused by `main.ts`, superseded by `DrivingTestScene`).
 
 ## Server (`apps/server`)
-- Status: Initialized, verified HTTP + WebSocket room state sync.
-- Framework: `@colyseus/core@0.16.26`, `@colyseus/ws-transport@0.16.5`, `@colyseus/schema@3.0.76`.
-- HTTP: Express `4.22.3`, CORS `2.8.6`, dotenv `16.6.1`.
-- Runtime: Node.js `v24.18.0`.
+- Unchanged in Phase 1; verified Colyseus `0.16` server ready to import `@iron-drift/shared` physics in Phase 4.
 
 ## Shared Package (`packages/shared`)
-- Status: Built and imported by `@iron-drift/ui`, `@iron-drift/web`, and `@iron-drift/server`.
-
-## UI & Assets (`packages/ui`, `packages/assets`)
-- Status: Foundational theme tokens and asset manifest interface built.
-
-## Database (`database/prisma`)
-- Status: Foundation schema valid; Prisma Client `6.19.3` generated. No migrations applied yet (requires live PostgreSQL).
-
-## PWA
-- Status: Not started (scheduled in later phase).
-
-## Deployment
-- Status: Not configured (scheduled for Phase 12).
+- Exports deterministic vehicle configs, input sanitization, fixed-step simulation, and collision resolution used directly by client (and ready for server authority in Phase 4).
 
 ---
 
@@ -149,75 +135,61 @@ Approval to mark Phase 0 complete (after browser visual verification) and begin 
 
 | Test | Status | Result |
 |---|---|---|
-| Client Vite build | PASS | `vite build` transformed 1437 modules, built in 8.40s |
-| Client dev HTTP check | PASS | `GET http://localhost:5173/` → `200`, contains `game-canvas` |
-| Server build | PASS | `tsc -b` succeeded with 0 errors |
-| Server `/health` endpoint | PASS | `200` JSON: `status: "ok"`, `simulationHz: 30`, `stateSyncHz: 20` |
-| Server `/api/meta` endpoint | PASS | `200` JSON: `arena: "THE FOUNDRY PIT"`, `vehicles: ["viper","bruiser","titan"]` |
-| Server CORS header check | PASS | `Access-Control-Allow-Origin: http://localhost:5173` |
-| Colyseus 0.16 WS room sync | PASS (after fix) | Joined `foundation` room; received `{ phase: 'WAITING', arena: 'THE FOUNDRY PIT', maxPlayers: 6 }` |
-| Shared imports & builds | PASS | `shared`, `ui`, `assets` built and imported across client/server |
-| TypeScript check (`-r typecheck`) | PASS | All 5 workspace projects passed with 0 errors |
+| Phase 0 checks (all) | PASS | See Phase 0 history (`6ec5b1a`) |
+| `shared` build & typecheck | PASS | 0 errors |
+| `web` Vite build | PASS | 1,447 modules, `2,173.22 kB` raw / `565.23 kB` gzip (8.88s) |
+| Workspace typecheck (`-r typecheck`) | PASS | 5/5 projects passed, 0 errors |
 | ESLint (`eslint .`) | PASS | 0 errors, 0 warnings |
-| Unit tests (`vitest run`) | PASS | 1 file passed, 3/3 tests passed (`tests/unit/shared.test.ts`) |
-| Prisma schema validate | PASS | Schema valid |
-| Prisma client generate | PASS | Generated v6.19.3 in 193ms to `database/prisma/generated/client` |
-| Browser visual verification | BLOCKED | Chrome `DevToolsActivePort` not found; remote debugging not enabled |
+| Unit tests (`tests/unit/shared.test.ts`) | PASS | 3/3 passed (6ms) |
+| Unit tests (`tests/unit/vehiclePhysics.test.ts`) | PASS | 11/11 passed (42ms) |
+| Live browser playtest | PENDING | Requires local browser open or Chrome remote debugging enabled |
 
 ---
 
 # 8. KNOWN ISSUES AND BUGS
 
 ### Resolved Issues
-- **ISSUE-001 (Resolved):** `pnpm install` failed with `ERR_PNPM_EXOTIC_SUBDEP` (`uWebSockets.js` via git repo) due to umbrella `colyseus@0.16.5` peer dependency `@colyseus/uwebsockets-transport`.
-  - **Fix:** Removed unused umbrella `colyseus` package from `apps/server/package.json` and kept explicit `@colyseus/core@0.16.26`, `@colyseus/ws-transport@0.16.5`, and `@colyseus/schema@3.0.76`.
-  - **Verification:** `corepack pnpm install` succeeded cleanly with 312 packages.
-- **ISSUE-002 (Resolved):** `colyseus.js@0.16.22` joined `foundation` room but received `{ phase: undefined, arena: undefined, maxPlayers: undefined }` (`toJSON()` returned `{}`).
-  - **Root cause:** `tsconfig.base.json` sets `"target": "ES2022"`, which defaults `useDefineForClassFields` to `true`, interfering with `@colyseus/schema` `@type` decorators.
-  - **Fix:** Added `"useDefineForClassFields": false` to `apps/server/tsconfig.json`.
-  - **Verification:** Rebuilt server and re-ran WebSocket smoke test; received `{ phase: 'WAITING', arena: 'THE FOUNDRY PIT', maxPlayers: 6 }`.
-- **ISSUE-003 (Resolved):** `prisma generate` attempted to execute `pnpm add @prisma/client@6.19.3` because `@prisma/client` was only installed in `apps/server`, not visible from `database/prisma/schema.prisma`.
-  - **Fix:** Added pinned `"@prisma/client": "6.19.3"` to root `package.json` dependencies.
-  - **Verification:** `corepack pnpm run db:generate` succeeded cleanly in 193ms.
+- **ISSUE-001 (Phase 0):** Umbrella `colyseus@0.16.5` pulled exotic `uWebSockets.js` — resolved by using `@colyseus/core`, `@colyseus/ws-transport`, and `@colyseus/schema` directly.
+- **ISSUE-002 (Phase 0):** `@colyseus/schema` empty state under `ES2022` — resolved with `useDefineForClassFields: false` in `apps/server/tsconfig.json`.
+- **ISSUE-003 (Phase 0):** `prisma generate` root `@prisma/client` lookup — resolved by adding pinned `@prisma/client@6.19.3` to root `package.json`.
+- **ISSUE-004 (Phase 1):** ESLint `prefer-const` on `dx`/`dz` in `packages/shared/src/physics/collision.ts` — changed to `const`, re-verified lint cleanly (0 errors).
 
 ### Open Blockers / Limitations
-- **BLK-001:** Live Chrome browser visual check could not run because `DevToolsActivePort` was missing.
-- **BLK-002:** GitHub CLI (`gh`) is not installed; remote repo creation and push are pending.
-- **Note:** On machines where `pnpm` is not installed globally on `PATH`, run commands via `corepack pnpm` instead of bare `pnpm` inside chained root scripts (or install/enable `pnpm` globally).
+- **BLK-001:** Automated Chrome visual inspection pending (`DevToolsActivePort` missing).
 
 ---
 
 # 9. ARCHITECTURAL DECISIONS
 
-- **ADR-001 (2026-12-23):** Use `@colyseus/core@0.16.26`, `@colyseus/ws-transport@0.16.5`, `@colyseus/schema@3.0.76`, and `colyseus.js@0.16.22` directly instead of umbrella `colyseus@0.16.5`. Reason: avoids exotic git subdependency `uWebSockets.js` blocked by pnpm 12 supply-chain policy and improves Windows compatibility.
-- **ADR-002 (2026-12-23):** Set `"useDefineForClassFields": false` in `apps/server/tsconfig.json`. Reason: required for `@colyseus/schema` v3 `@type` property decorators when targeting `ES2022`.
-- **ADR-003 (2026-12-23):** Keep `database/prisma/schema.prisma` minimal in Phase 0 (`Player` seed model) and defer full progression/match models to Phase 7 & 9 as specified in `DEVELOPMENT_ROADMAP.md`.
-- **ADR-004 (2026-12-23):** Pin all dependency versions strictly and commit `pnpm-lock.yaml`.
-- **ADR-005 (2026-12-23):** Maintain `docs/PROJECT_STATUS.md` as the single authoritative status tracker (avoiding a duplicate root file that could drift out of sync).
+- **ADR-001..005:** Recorded in Phase 0.
+- **ADR-006 (2026-12-23):** Standardize PlayCanvas Y-up vehicle basis (`yaw = 0` faces `-Z`, `+yaw` turns left CCW around `+Y`) across `@iron-drift/shared`, `VehicleVisual`, and `ChaseCamera`.
+- **ADR-007 (2026-12-23):** Isolate all vehicle physics & collision math in zero-allocation pure TypeScript modules inside `packages/shared/src/physics/` so Phase 4 server-authoritative simulation and client prediction execute identical code.
+- **ADR-008 (2026-12-23):** Use fixed-size entity pooling (`SkidMarkPool`) for skid marks and preallocated `SimulationScratch` / `pc.Vec3` objects in update loops to eliminate GC spikes.
 
 ---
 
 # 10. PERFORMANCE RECORD
 
-No runtime frame-time or load benchmarks measured yet (scheduled starting Phase 1 / Phase 12).
-- Client production bundle (Phase 0 smoke scene): `2,140.30 kB` raw (`555.19 kB` gzip) due to PlayCanvas engine baseline.
+- Client production bundle (Phase 1 proving ground): `2,173.22 kB` raw (`565.23 kB` gzip).
+- Runtime FPS benchmarking pending interactive browser session.
 
 ---
 
 # 11. DEVELOPMENT HISTORY
 
-- **2026-12-23 — Phase 0 (Foundation and Architecture):** Inspected workspace and environment, initialized git + pnpm monorepo, configured strict TypeScript/ESLint/Vitest, pinned and installed PlayCanvas `2.25.0`, Colyseus `0.16.x`, Prisma `6.19.3`, built `@iron-drift/shared`, `@iron-drift/ui`, `@iron-drift/assets`, `apps/web`, and `apps/server`, validated Prisma schema + generated client, resolved Colyseus `uWebSockets.js` and `useDefineForClassFields` issues, verified builds/typecheck/lint/unit tests/HTTP health/CORS/WS state sync, wrote Phase 0 docs, and prepared initial commit.
+- **2026-12-23 — Phase 0:** Foundation, monorepo, PlayCanvas, Colyseus 0.16, Prisma, docs, GitHub repo created & pushed (`6ec5b1a`).
+- **2026-12-23 — Phase 1:** Vehicle physics & driving prototype implemented across subphases 1.1–1.12 with per-subphase commits and pushes to `origin/main`.
 
 ---
 
 # 12. PHASE COMPLETION RECORD
 
-- **Phase 0 — Foundation and Architecture:** Implementation complete; automated build, typecheck, lint, unit tests, Prisma validate/generate, HTTP health/meta/CORS, and Colyseus 0.16 WS state sync all **PASS**. Pending live browser visual inspection (BLK-001), GitHub remote creation (BLK-002), and explicit user approval before starting Phase 1.
+- **Phase 0:** Verified (except automated browser screenshot) and pushed to `origin/main`.
+- **Phase 1:** Automated build, typecheck, ESLint, and 14/14 unit tests **PASS**. Ready for user playtest and approval to start Phase 2.
 
 ---
 
 # 13. NEXT ACTION
 
-1. Visually confirm the PlayCanvas foundation scene at `http://localhost:5173` (with `apps/server` running on `2567`).
-2. Connect GitHub (`gh` CLI or GitHub plugin) so the repository can be created and pushed.
-3. Approve Phase 0 completion to begin **Phase 1 — Vehicle Physics and Driving**.
+1. Playtest Phase 1 locally (`corepack pnpm --filter @iron-drift/web run dev` → `http://localhost:5173`) and try driving, drifting, boosting, switching classes (`1`/`2`/`3`), and ramming the dummy vehicles.
+2. Approve Phase 1 to begin **Phase 2 — The Foundry Pit Arena**.
