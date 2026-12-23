@@ -1,0 +1,82 @@
+import type { SignatureAbilityId } from "../types/index.js";
+import type { VehicleSimState } from "../physics/types.js";
+import type { VehicleCombatState } from "./types.js";
+
+export interface AbilitySpec {
+  readonly id: SignatureAbilityId;
+  readonly displayName: string;
+  readonly cooldownSec: number;
+  readonly durationSec: number;
+}
+
+export const ABILITY_CONFIGS: Readonly<Record<SignatureAbilityId, AbilitySpec>> = {
+  phase_dash: {
+    id: "phase_dash",
+    displayName: "PHASE DASH",
+    cooldownSec: 6.0,
+    durationSec: 0.35
+  },
+  shock_ram: {
+    id: "shock_ram",
+    displayName: "SHOCK RAM",
+    cooldownSec: 8.0,
+    durationSec: 2.0
+  },
+  fortress_mode: {
+    id: "fortress_mode",
+    displayName: "FORTRESS MODE",
+    cooldownSec: 10.0,
+    durationSec: 3.5
+  }
+} as const;
+
+export const SHOCK_RAM_DAMAGE_MULTIPLIER = 1.5;
+
+/**
+ * Validates and activates a vehicle's signature ability on the authoritative state.
+ */
+export function activateSignatureAbility(
+  abilityId: SignatureAbilityId,
+  physics: VehicleSimState,
+  combat: VehicleCombatState,
+  maxBoostSpeed: number
+): boolean {
+  if (!combat.alive || combat.abilityCooldown > 0) {
+    return false;
+  }
+
+  const spec = ABILITY_CONFIGS[abilityId];
+  combat.abilityCooldown = spec.cooldownSec;
+  combat.abilityActiveTimer = spec.durationSec;
+
+  const sinY = Math.sin(physics.yaw);
+  const cosY = Math.cos(physics.yaw);
+  const fwdX = -sinY;
+  const fwdZ = -cosY;
+
+  if (abilityId === "phase_dash") {
+    combat.phaseDashActive = true;
+    combat.invulnTimer = Math.max(combat.invulnTimer, spec.durationSec);
+    const dashSpeed = Math.min(maxBoostSpeed * 1.25, physics.speed + 26);
+    physics.vx = fwdX * dashSpeed;
+    physics.vz = fwdZ * dashSpeed;
+    physics.speed = dashSpeed;
+    return true;
+  }
+
+  if (abilityId === "shock_ram") {
+    combat.shockRamActive = true;
+    const lungeSpeed = Math.min(maxBoostSpeed * 1.1, Math.max(physics.speed + 14, 28));
+    physics.vx = fwdX * lungeSpeed;
+    physics.vz = fwdZ * lungeSpeed;
+    physics.speed = lungeSpeed;
+    return true;
+  }
+
+  if (abilityId === "fortress_mode") {
+    combat.fortressActive = true;
+    return true;
+  }
+
+  return false;
+}
