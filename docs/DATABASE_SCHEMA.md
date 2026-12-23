@@ -2,32 +2,29 @@
 
 ## Stack
 
-- **Engine:** PostgreSQL
+- **Engine:** PostgreSQL 16 (`docker-compose.yml` provided for local dev)
 - **ORM:** Prisma `6.19.3`
 - **Schema Path:** `database/prisma/schema.prisma`
-- **Migrations Path:** `database/prisma/migrations/`
+- **Generated Client:** `database/prisma/generated/client` (gitignored)
 
-## Phase 0 Foundation
+## Implemented Models (Phase 7)
 
-Only the minimal `Player` seed model (`players` table) is defined in Phase 0 so Prisma validation, client generation, and migration workflows are ready without prematurely locking in later-phase models.
+| Model | Table | Key Columns & Constraints |
+| --- | --- | --- |
+| `Player` | `players` | `id`, `displayName`, `isGuest`, `accountLevel`, `xp`, `createdAt`, `updatedAt` |
+| `PlayerSession` | `player_sessions` | `tokenHash` **@unique** (SHA-256 hex, raw token never stored), `expiresAt`, `revokedAt`, `lastSeenAt` |
+| `Match` | `matches` | `matchUuid` **@unique** (idempotency guard against duplicate results), `mode`, `arena`, `winnerId`, `winnerTeam`, team scores, `endedInOvertime`, `durationSeconds` |
+| `MatchParticipant` | `match_participants` | `@@unique([matchId, playerId])`, `vehicleId`, `team`, `score`, `kills`, `deaths`, `assists`, `damageDealt`, `placement`, `won` |
+| `PlayerStats` | `player_stats` | `playerId` **@id**, `totalMatches`, `wins`, `losses`, `kills`, `deaths`, `assists`, `damageDealt`, `totalScore` |
 
-| Model | Table | Phase | Notes |
-| --- | --- | --- | --- |
-| `Player` | `players` | 0 (seed) | `id`, `displayName`, `isGuest`, `createdAt`, `updatedAt` |
+## Session Security
 
-## Planned Models (Phase 7 & Phase 9)
+- Raw cookie tokens are 32-byte CSPRNG `base64url` strings.
+- Only SHA-256 hex digests are stored in `player_sessions.tokenHash`.
+- Cookies use `HttpOnly; SameSite=Lax; Path=/` (plus `Secure` in production) with 30-day TTL.
+- Completed match persistence executes inside `prisma.$transaction(...)` and ignores duplicate `matchUuid` writes cleanly (`P2002`).
 
-- `PlayerSession`
-- `Vehicle`
-- `PlayerVehicle`
-- `Cosmetic`
-- `PlayerInventory`
-- `Match`
-- `MatchParticipant`
-- `PlayerStats`
-- `Achievement`
-- `PlayerAchievement`
-- `Season`
-- `LeaderboardEntry`
+## Planned Models (Phases 8–10)
 
-All completed match persistence will execute inside database transactions. Live simulation ticks are never written to PostgreSQL.
+- `Vehicle`, `PlayerVehicle`, `Cosmetic`, `PlayerInventory`
+- `Achievement`, `PlayerAchievement`, `Season`, `LeaderboardEntry`
