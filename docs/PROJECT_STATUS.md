@@ -13,11 +13,11 @@
 
 Project: IRON DRIFT
 
-Current development stage: PHASE 3 IMPLEMENTED — ALL AUTOMATED TESTS PASS (29/29) / PENDING LIVE BROWSER PLAYTEST & USER APPROVAL.
+Current development stage: PHASE 4 IMPLEMENTED — ALL 32/32 TESTS PASS (INCLUDING REAL 6-CLIENT COLYSEUS MULTIPLAYER) / PENDING LIVE BROWSER MULTI-TAB CHECK & USER APPROVAL.
 
-Current phase: PHASE 3 — COMBAT AND WEAPON SYSTEMS.
+Current phase: PHASE 4 — AUTHORITATIVE MULTIPLAYER.
 
-Overall project status: Phases 0–2 approved & pushed to GitHub; Phase 3 implemented across all subphases (3.1–3.12), verified by unit tests/typecheck/lint/build, and pushed per subphase.
+Overall project status: Phases 0–3 approved & pushed; Phase 4 implemented across all subphases (4.1–4.11), verified by real 6-client WebSocket integration tests, and pushed per subphase.
 
 Development strategy: Sequential, phase-based implementation.
 
@@ -33,19 +33,19 @@ Future packaging: Capacitor.
 
 ## Active Phase
 
-PHASE 3 — COMBAT AND WEAPON SYSTEMS.
+PHASE 4 — AUTHORITATIVE MULTIPLAYER.
 
 ## Current Task
 
-All Phase 3 subphases (3.1–3.12) implemented, automated checks passing (29/29 tests), and committed/pushed to `origin/main`. Awaiting live playtest and user approval to begin Phase 4 (Authoritative Multiplayer).
+All Phase 4 subphases (4.1–4.11) implemented, verified (`32/32` tests passing, 0 lint/TS errors), and committed/pushed to `origin/main`. Awaiting live multi-tab browser playtest and user approval to begin **Phase 5 — Match Lifecycle and Game Modes**.
 
 ## Last Verified Milestone
 
-Complete local combat prototype inside THE FOUNDRY PIT: health/damage/assist (`6s` window) system, autocannon (`5 rps`, `6` dmg), homing rocket (`35°` cone, `1.5 rad/s`, `45` splash / `5m`), proximity mine (`1.0s` arm, `4.5m` trigger, `55` dmg + knock-up), EMP (`10m`, `20` dmg, boost drain, `40%` slow `2.5s`), nano-repair (`+50 HP`, debuff cleanse), signature abilities (Phase Dash, Shock Ram, Fortress Mode), 12s pickup manager, pooled VFX/explosions, combat Web Audio SFX, hit markers, damage vignette, hit-stop, kill feed, wreckage/respawns, and 8 new combat unit tests (29/29 passing total).
+Real 6-player server-authoritative Colyseus `0.16` `ArenaRoom` (`30 Hz` fixed sim / `20 Hz` state patches), strict protocol validation + rate limiter, client-side prediction & reconciliation (`lastAckSeq`), Hermite + Quaternion SLERP remote interpolation (`100ms` buffer), combat/pickup/furnace network sync, `20s` unexpected disconnect reconnection, live multiplayer scene with zero fake bots + solo practice toggle, and 3 real WebSocket integration tests (`tests/multiplayer/arenaRoom.test.ts`).
 
 ## Current Blockers
 
-1. **Browser visual/playtest verification (BLK-001):** Automated Chrome inspection remains unavailable until Chrome remote debugging is enabled (`chrome://inspect/#remote-debugging`). Playtest locally via `corepack pnpm --filter @iron-drift/web run dev` (`http://localhost:5173`).
+1. **Browser visual/multi-tab playtest (BLK-001):** Automated Chrome inspection remains unavailable until Chrome remote debugging is enabled (`chrome://inspect/#remote-debugging`). You can test live multiplayer locally right now by starting both server & client and opening multiple tabs at `http://localhost:5173`.
 2. **PostgreSQL live connection:** Deferred to Phase 7.
 
 ## Known Bugs
@@ -54,7 +54,7 @@ None open. (All resolved issues recorded in Section 8.)
 
 ## Pending User Approval
 
-Approval of Phase 3 completion to begin **Phase 4 — Authoritative Multiplayer**.
+Approval of Phase 4 completion to begin **Phase 5 — Match Lifecycle and Game Modes**.
 
 ---
 
@@ -65,8 +65,8 @@ Approval of Phase 3 completion to begin **Phase 4 — Authoritative Multiplayer*
 | 0 | Foundation and Architecture | COMPLETED (pushed to GitHub) |
 | 1 | Vehicle Physics and Driving | COMPLETED (approved by user, pushed) |
 | 2 | The Foundry Pit Arena | COMPLETED (approved by user, pushed) |
-| 3 | Combat and Weapon Systems | PENDING VERIFICATION |
-| 4 | Authoritative Multiplayer | BLOCKED |
+| 3 | Combat and Weapon Systems | COMPLETED (approved by user, pushed) |
+| 4 | Authoritative Multiplayer | PENDING VERIFICATION |
 | 5 | Match Lifecycle and Game Modes | BLOCKED |
 | 6 | Desktop and Mobile Interface | BLOCKED |
 | 7 | Guest Accounts and Persistence | BLOCKED |
@@ -80,50 +80,46 @@ Approval of Phase 3 completion to begin **Phase 4 — Authoritative Multiplayer*
 
 # 4. CURRENT PHASE TASK TRACKER
 
-## PHASE 3 — COMBAT AND WEAPON SYSTEMS
+## PHASE 4 — AUTHORITATIVE MULTIPLAYER
 
 | Task | Description | Status |
 |---|---|---|
-| 3.1 | Health system (HP, maxHP, heal, death) | COMPLETED |
-| 3.2 | Damage attribution, last-damager, 6s assists | COMPLETED |
-| 3.3 | Autocannon (5 rps, 6 dmg, cooldown) | COMPLETED |
-| 3.4 | Homing Rocket (35° cone, 45 splash, 5m) | COMPLETED |
-| 3.5 | Proximity Mine (1s arm, 4.5m, 55 dmg, knock-up) | COMPLETED |
-| 3.6 | EMP (10m, 20 dmg, boost drain, 40% slow 2.5s) | COMPLETED |
-| 3.7 | Nano-Repair (+50 HP, debuff cleanse) | COMPLETED |
-| 3.8 | Signature abilities (Phase Dash, Shock Ram, Fortress) | COMPLETED |
-| 3.9 | Pickup system (replacement, 12s respawn) | COMPLETED |
-| 3.10 | Destruction, explosion & safe respawn | COMPLETED |
-| 3.11 | Combat feedback (hit markers, vignette, SFX, hit-stop) | PENDING VERIFICATION |
-| 3.12 | Combat unit testing | COMPLETED |
+| 4.1 | Colyseus `ArenaRoom` (max 6 players, lifecycle) | COMPLETED |
+| 4.2 | Network schemas (`ArenaState`, `Player`, `Projectile`, `Mine`, `Pickup`) | COMPLETED |
+| 4.3 | Player joining, identity, safest spawn | COMPLETED |
+| 4.4 | Input protocol, sequence numbers, validation, rate limiting | COMPLETED |
+| 4.5 | Server 30 Hz fixed simulation using `@iron-drift/shared` | COMPLETED |
+| 4.6 | 20 Hz state sync & entity spawn/remove | COMPLETED |
+| 4.7 | Client prediction, ack handling & reconciliation | COMPLETED |
+| 4.8 | Remote Hermite + Quaternion SLERP interpolation (`100ms`) | COMPLETED |
+| 4.9 | Authoritative combat, projectile, pickup & score sync | COMPLETED |
+| 4.10 | Disconnect handling, `20s` reconnect & room cleanup | COMPLETED |
+| 4.11 | Real 2/6-client multiplayer integration tests | COMPLETED |
 
 ---
 
 # 5. COMPLETED WORK
 
-### Phases 0–2 (2026-12-23)
-- Foundation, GitHub repo, physics prototype, and Foundry Pit Arena all implemented, verified, and pushed to `origin/main` (`6ec5b1a`..`502129d`).
+### Phases 0–3 (2026-12-23)
+- Foundation, GitHub repo, physics prototype, Foundry Pit Arena, and full combat/weapon systems pushed (`6ec5b1a`..`c9db039`).
 
-### Phase 3 (2026-12-23)
-- **3.1–3.2** (`6c7a1a7`): `packages/shared/src/combat/{types,healthDamage}.ts` — health, damage validation, invulnerability/Fortress DR, last-damager tracking, 6s assist window, healing + debuff cleansing, and timer stepping.
-- **3.3–3.7** (`73699ea`): `packages/shared/src/weapons/{configs,weaponSystem}.ts` — autocannon, homing rocket (`35°` lock cone + `1.5 rad/s` turn), proximity mine (`1s` arm + knock-up impulse), EMP shockwave, and nano-repair.
-- **3.8–3.9** (`21731b6`): `packages/shared/src/combat/abilities.ts` (Phase Dash, Shock Ram, Fortress Mode) and `packages/shared/src/weapons/pickups.ts` (`PickupManager` with 8 Foundry Pit pads, replacement policy, `12s` respawn).
-- **3.10–3.11** (`69f8cf9` + scene commit): `CombatVfxPool.ts` (pooled bolts, rockets, mines, pickup icons, explosions/EMP rings), `CombatAudio.ts`, weapon bindings in `InputManager.ts` (`LMB/J`, `RMB/E`, `Q`), `FoundryCombatScene.ts` (2 target bots, starter rocket, ram damage, vertical knock-up gravity, `40ms` hit-stop, kill feed, `3s` safe respawn), and upgraded HUD (`index.html`, `styles.css`, `main.ts`).
-- **3.12**: `tests/unit/combatWeapons.test.ts` (8 tests covering every weapon, ability, assist window, and pickup respawn). All 29 workspace unit tests pass.
+### Phase 4 (2026-12-23)
+- **4.1–4.2** (`8805aff`): Added `packages/shared/src/validation/protocol.ts` (`NET_MESSAGES`, `validateClientInput`, `validateVehicleId`, `sanitizeDisplayName`, `MessageRateLimiter`) and `apps/server/src/schemas/ArenaState.ts` (`PlayerSchema`, `ProjectileSchema`, `MineSchema`, `PickupSchema`, `ArenaState`).
+- **4.3–4.6, 4.9–4.10** (`9de67e4`): Implemented authoritative `apps/server/src/rooms/ArenaRoom.ts` (`30 Hz` sim, `20 Hz` patchRate, max 6 clients, strict validation, rate limiting, combat/ram/furnace/pickup sync, kill/assist scoring, `20s` unexpected-disconnect reconnection, clean disposal) and registered `"arena"` in `apps/server/src/index.ts`.
+- **4.7–4.8** (`b84f0a6`): Added `apps/web/src/network/SnapshotInterpolator.ts` (`100ms` buffer, cubic Hermite position, `pc.Quat.slerp` yaw, `150ms` bounded extrapolation) and `apps/web/src/network/NetworkClient.ts` (Colyseus `0.16`, live RTT ping, reconnect token storage, sequenced pending inputs).
+- **Scene integration & tests:** Built `apps/web/src/scenes/MultiplayerArenaScene.ts` (zero fake bots, prediction/reconciliation, remote interpolation, live scoreboard/ping/status), updated `index.html`, `styles.css`, and `main.ts` with `SOLO PRACTICE` toggle, and verified real 6-client WebSocket multiplayer + overflow + invalid input rejection + reconnection in `tests/multiplayer/arenaRoom.test.ts` (32/32 tests passing).
 
 ---
 
 # 6. CURRENT IMPLEMENTATION DETAILS
 
 ## Client (`apps/web`)
-- Entry scene is `FoundryCombatScene` inside **THE FOUNDRY PIT**.
-- Controls: `WASD`/Arrows drive, `SPACE` drift, `SHIFT` boost, `LMB`/`J` autocannon, `RMB`/`E` special weapon, `Q` signature ability, `1`/`2`/`3` class, `F` furnace warning, `R` reset, `M` mute.
+- Defaults to `MultiplayerArenaScene` connecting to `ws://localhost:2567` room `"arena"`.
+- Clean toggle button switches to offline `FoundryCombatScene` (`SOLO PRACTICE`) when server isn't running. Zero fake multiplayer bots.
 
 ## Server (`apps/server`)
-- Ready for Phase 4 authoritative multiplayer integration using `@iron-drift/shared` physics, arena, combat, weapons, abilities, and pickups directly.
-
-## Shared Package (`packages/shared`)
-- Single source of truth for vehicles, physics, collisions, Foundry Pit arena, hazards, combat/health/assists, abilities, weapons, and pickups.
+- Exposes `foundation` (Phase 0 smoke room) and `arena` (`ArenaRoom`, max 6 players, `30 Hz` sim / `20 Hz` sync).
+- HTTP companion endpoints: `/health` and `/api/meta`.
 
 ---
 
@@ -131,26 +127,25 @@ Approval of Phase 3 completion to begin **Phase 4 — Authoritative Multiplayer*
 
 | Test | Status | Result |
 |---|---|---|
-| Phases 0–2 checks | PASS | 21/21 unit tests, builds, lint, typecheck |
-| `shared` build & typecheck | PASS | 0 errors |
-| `web` Vite build | PASS | 1,461 modules, `2,215.59 kB` raw / `578.04 kB` gzip (10.17s) |
+| Phases 0–3 unit suites (4 files) | PASS | 29/29 passed |
+| `tests/multiplayer/arenaRoom.test.ts` | PASS | 3/3 passed (6 real clients + 7th overflow, auth movement/seq/invalid rejection/ping, unexpected disconnect reconnect) |
+| `server` build & typecheck | PASS | 0 errors |
+| `web` Vite build | PASS | 1,516 modules, `2,364.86 kB` raw / `624.30 kB` gzip (6.70s) |
 | Workspace typecheck (`-r typecheck`) | PASS | 5/5 projects passed, 0 errors |
 | ESLint (`eslint .`) | PASS | 0 errors, 0 warnings |
-| Unit tests (`shared.test.ts`) | PASS | 3/3 passed (5ms) |
-| Unit tests (`foundryArena.test.ts`) | PASS | 7/7 passed (10ms) |
-| Unit tests (`combatWeapons.test.ts`) | PASS | 8/8 passed (13ms) |
-| Unit tests (`vehiclePhysics.test.ts`) | PASS | 11/11 passed (47ms) |
-| Live browser playtest | PENDING | Local check ready at `http://localhost:5173` |
+| Multi-tab browser playtest | PENDING | Ready locally at `http://localhost:5173` + server `2567` |
 
 ---
 
 # 8. KNOWN ISSUES AND BUGS
 
 ### Resolved Issues
-- **ISSUE-001..005:** Recorded in Phases 0–2.
-- **ISSUE-006 (Phase 3):** Proximity mine splash detonation damaged its own parked owner inside the splash radius during unit testing (`expected 2 to be 1`).
-  - **Fix:** Extended owner immunity in `detonateSplash` (`packages/shared/src/weapons/weaponSystem.ts`) so owners never take accidental self-damage from their own rockets or proximity mines.
-  - **Verification:** Rebuilt `@iron-drift/shared` and re-ran `corepack pnpm test` — 29/29 passed.
+- **ISSUE-001..006:** Recorded in Phases 0–3.
+- **ISSUE-007 (Phase 4):** `tests/multiplayer/arenaRoom.test.ts` initially imported `@colyseus/core` directly from root `tests/`, which pnpm strict isolation blocked.
+  - **Fix:** Spawned the real compiled production server (`apps/server/dist/index.js`) on test port `2699` and resolved `colyseus.js` from `apps/web` via `createRequire`.
+- **ISSUE-008 (Phase 4):** Reconnection test closed the socket with code `4000`, which is Colyseus's `CloseCode.CONSENTED` (triggering immediate removal instead of `allowReconnection`).
+  - **Fix:** Simulated non-consented network drop with close code `4001`.
+  - **Verification:** Reconnection test passed cleanly (`826ms`), restoring exact `sessionId` and setting `connected: true`.
 
 ### Open Blockers / Limitations
 - **BLK-001:** Automated Chrome visual inspection pending (`DevToolsActivePort` missing).
@@ -159,16 +154,16 @@ Approval of Phase 3 completion to begin **Phase 4 — Authoritative Multiplayer*
 
 # 9. ARCHITECTURAL DECISIONS
 
-- **ADR-001..010:** Recorded in Phases 0–2.
-- **ADR-011 (2026-12-23):** Keep all weapon firing, splash damage, mine arming, EMP effects, signature abilities, pickup timers, and damage/assist attribution in pure TypeScript inside `packages/shared/` so Phase 4 Colyseus rooms stay strictly server-authoritative with zero duplicated logic.
-- **ADR-012 (2026-12-23):** Consistent single-slot special weapon replacement policy on pickups; Nano-Repair is carried in slot like offensive pickups so players choose when to trigger it.
+- **ADR-001..012:** Recorded in Phases 0–3.
+- **ADR-013 (2026-12-23):** Multiplayer integration tests boot the exact compiled `apps/server/dist/index.js` binary over real WebSockets instead of mocking Colyseus internals.
+- **ADR-014 (2026-12-23):** Client never fabricates opponents in multiplayer mode; solo offline practice is explicitly separated via the `SOLO PRACTICE` toggle.
 
 ---
 
 # 10. PERFORMANCE RECORD
 
-- Client production bundle (Phase 3 combat prototype): `2,215.59 kB` raw (`578.04 kB` gzip).
-- All bolts (48), rockets (12), mines (16), pickup icons (8), and explosion spheres (18) are preallocated in `CombatVfxPool`.
+- Client production bundle (Phase 4 multiplayer): `2,364.86 kB` raw (`624.30 kB` gzip).
+- Server tick budget: 30 Hz (`33.33ms`), patchRate: 20 Hz (`50ms`).
 
 ---
 
@@ -177,18 +172,19 @@ Approval of Phase 3 completion to begin **Phase 4 — Authoritative Multiplayer*
 - **2026-12-23 — Phase 0:** Foundation & GitHub repo created (`6ec5b1a`).
 - **2026-12-23 — Phase 1:** Vehicle physics & driving prototype (`3f4f912`..`647ec43`).
 - **2026-12-23 — Phase 2:** The Foundry Pit Arena (`25f542c`..`502129d`).
-- **2026-12-23 — Phase 3:** Combat & weapon systems (`6c7a1a7`..latest).
+- **2026-12-23 — Phase 3:** Combat & weapon systems (`6c7a1a7`..`c9db039`).
+- **2026-12-23 — Phase 4:** Authoritative 6-player Colyseus multiplayer (`8805aff`..latest).
 
 ---
 
 # 12. PHASE COMPLETION RECORD
 
-- **Phases 0–2:** Completed and pushed to `origin/main`.
-- **Phase 3:** Automated build, typecheck, ESLint, and 29/29 unit tests **PASS**. Ready for user playtest and approval to begin Phase 4.
+- **Phases 0–3:** Completed and pushed to `origin/main`.
+- **Phase 4:** Automated build, typecheck, ESLint, 29/29 unit tests, and 3/3 real 6-client multiplayer tests **PASS**. Ready for multi-tab playtest and approval to begin Phase 5.
 
 ---
 
 # 13. NEXT ACTION
 
-1. Playtest combat locally (`corepack pnpm --filter @iron-drift/web run dev` → `http://localhost:5173`): fire autocannon (`LMB`/`J`), launch starter Homing Rocket (`RMB`/`E`), collect pickups (Mine / EMP / Nano-Repair / Rocket), trigger signature ability (`Q`), ram bots at high speed, and verify eliminations/respawns.
-2. Approve Phase 3 to begin **Phase 4 — Authoritative Multiplayer**.
+1. Start both server (`corepack pnpm --filter @iron-drift/server run start`) and client (`corepack pnpm --filter @iron-drift/web run dev`), open 2+ browser tabs at `http://localhost:5173`, and test live multiplayer driving, drifting, weapons, pickups, and scoreboard sync.
+2. Approve Phase 4 to begin **Phase 5 — Match Lifecycle and Game Modes** (FFA & 3v3 TDM, matchmaking queues, private room codes, countdown, overtime, results).
