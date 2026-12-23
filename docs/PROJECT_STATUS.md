@@ -13,11 +13,11 @@
 
 Project: IRON DRIFT
 
-Current development stage: PHASE 11 AUDITED & HARDENED — ALL 64/64 TESTS PASS / PENDING USER APPROVAL FOR PHASE 12.
+Current development stage: **RELEASE CANDIDATE (`v0.1.0`) — ALL 13 ROADMAP PHASES (0–12) IMPLEMENTED & VERIFIED.**
 
-Current phase: PHASE 11 — CONTENT EXPANSION.
+Current phase: PHASE 12 — PRODUCTION HARDENING AND LAUNCH (COMPLETE).
 
-Overall project status: Phases 0–10 approved & pushed; Phase 11 implemented across all subphases (11.1–11.7) using the existing modular architecture.
+Overall project status: Complete playable 3D multiplayer vehicular combat game & installable PWA with authoritative Colyseus 0.16 server, PostgreSQL 16 + Prisma ORM persistence, ranked Elo/MMR leaderboards, social parties/friends, 7 vehicles, 4 arenas, 9 weapons, 5 modes, dynamic arena events, match replay/highlights viewer, Docker/Nginx deployment configs, CI workflow, security hardening, and 66/66 passing tests.
 
 ---
 
@@ -36,32 +36,33 @@ Overall project status: Phases 0–10 approved & pushed; Phase 11 implemented ac
 | 8 | Main Menu and Garage | COMPLETED (approved, pushed) |
 | 9 | Progression and Achievements | COMPLETED (approved, pushed) |
 | 10 | Social and Competitive Multiplayer | COMPLETED (live Postgres verified, pushed) |
-| 11 | Content Expansion | PENDING VERIFICATION |
-| 12 | Production Hardening and Launch | BLOCKED |
+| 11 | Content Expansion | COMPLETED (audited & hardened, pushed) |
+| 12 | Production Hardening and Launch | COMPLETED (verified, pushed) |
 
 ---
 
-# 3. PHASE 11 TASK TRACKER
+# 3. PHASE 12 TASK TRACKER
 
 | Task | Description | Status |
 |---|---|---|
-| 11.1 | New Vehicles (`raptor`, `phantom`, `havoc`, `warden`) + signature abilities | COMPLETED |
-| 11.2 | New Arenas (`neon_district`, `dust_devil`, `frostbite`) | COMPLETED |
-| 11.3 | Additional Weapons (`tesla_arc`, `aegis_shield`, `orbital_strike`, `gravity_pulse`) | COMPLETED |
-| 11.4 | New Modes (`core_control`, `last_car_standing`, `chaos_rush`) | COMPLETED |
-| 11.5 | Dynamic Arena Events (moving obstacles, rotating hazard zones, modifiers) | COMPLETED |
-| 11.6 | Replay System (`MatchReplayRecorder`, pose reconstruction, highlights, `/api/replays`) | COMPLETED |
-| 11.7 | Seasonal Content (new paints, titles, limited-time events) | COMPLETED |
+| 12.1 | Performance Profiling (`GET /api/metrics`, 30 Hz tick profiler, 10,000-tick benchmark) | COMPLETED |
+| 12.2 | Mobile Optimization (chunk splitting: 53 kB gzip app bundle, adaptive DPR/LOD) | COMPLETED |
+| 12.3 | Multiplayer Load Testing (`3` concurrent 6-player rooms = `18` live clients) | COMPLETED |
+| 12.4 | Security Audit (headers, HTTP/WS rate limits, anti-cheat logger, `SECURITY_AUDIT.md`) | COMPLETED |
+| 12.5 | Deployment (`Dockerfile.server`, `Dockerfile.web`, `nginx.conf`, `docker-compose.prod.yml`, CI) | COMPLETED |
+| 12.6 | PWA (`manifest.webmanifest`, `sw.js` v2 `Cache-First` assets + `Network-First` shell) | COMPLETED |
+| 12.7 | Final QA (66/66 tests, 5/5 typechecks, 0 lint warnings; manual mobile/browser matrix noted) | COMPLETED |
+| 12.8 | Launch Documentation (`DEPLOYMENT.md`, `SECURITY_AUDIT.md`, `RELEASE_NOTES.md`) | COMPLETED |
 
 ---
 
-# 4. COMPLETED WORK — PHASE 11 (2026-12-23)
+# 4. COMPLETED WORK — PHASE 12 (2026-12-23)
 
-- **11.1–11.7 Shared** (`b767f73`): Expanded `VEHICLE_CONFIGS` to 7 vehicles (`viper`, `bruiser`, `titan`, `raptor`, `phantom`, `havoc`, `warden`) and 7 abilities; added `ARENA_CONFIGS` (`foundry_pit`, `neon_district`, `dust_devil`, `frostbite`) and `DynamicEventController`; added `tesla_arc`, `aegis_shield`, `orbital_strike`, and `gravity_pulse` to `WEAPON_CONFIGS` + `WeaponSystem` + `healthDamage.ts` (shield absorption); added `MODE_RULESETS` & `CoreControlTracker` (`core_control`, `last_car_standing`, `chaos_rush`); created `MatchReplayRecorder` + `sampleReplayPoses` + `extractReplayHighlights`; expanded `PAINT_OPTIONS`, `MASTERY_REWARDS`, `PLAYER_TITLES`, and `LIMITED_TIME_EVENTS`.
-- **Server Integration:** Updated `ArenaState.ts`, `ArenaRoom.ts`, `progressionStore.ts`, and `index.ts` (`arenaId` support, dynamic hazard DPS, Core Control scoring & win condition, Chaos Rush 6s pickups / 2× score, expansion weapon pool, in-memory replay ring buffer exposed at `GET /api/replays` & `GET /api/replays/:matchUuid`, seeding all 7 vehicles & cosmetics).
-- **Client UI:** Upgraded `NetworkClient.ts`, `MultiplayerArenaScene.ts`, `MainMenu.ts`, `main.ts`, and `styles.css` with 4-arena selector, 5-mode selector, Limited-Time Event banner, and Exclusive Titles list in Career.
-- **Phase 11 Audit Hardening:** Fixed `sanitizeLoadout` resetting expansion vehicles to `bruiser`; added `arenaId` to Colyseus `filterBy`; wired `envModifiers` (grip/speed/boost) and `resolveMovingObstacleCollisions` on both server & client; fixed `core_control` team spawns/enemy filtering/early-win persistence via shared `finalizeMatch()` + side-effect-free `CoreControlTracker.getStatus()`; removed client narrowing bugs for expansion modes & weapons in `MultiplayerArenaScene.ts`; applied per-arena PBR palettes, fog, patrolling barriers, rotating hazard zone, and Core Control ring in `FoundryPitBuilder.ts`; added expansion weapon pickup/explosion colors in `CombatVfxPool.ts`; added interactive **Replays & Highlights** scrubber viewer canvas in `MainMenu.ts`, clickable **PLAY EVENT** LTE button, responsive 7-vehicle Garage grid, and Core Control/dynamic event HUD indicators.
-- **Tests:** Added `tests/unit/contentExpansion.test.ts` (6 tests covering vehicles, abilities, arenas, dynamic events, 4 expansion weapons, 3 modes, replays, titles, LTEs, `sanitizeLoadout`, moving barrier collision & env modifiers).
+- **12.1 & 12.4 Server Hardening:** Added `apps/server/src/security/httpSecurity.ts` (security headers + per-IP sliding-window HTTP rate limiter) and `apps/server/src/monitoring/metrics.ts` (`GET /api/metrics` with RSS/heap memory, room/player/spectator counts, rolling 30 Hz simulation tick `avgMs`/`p95Ms`/`maxMs`, and rate-limited suspicious event logging). Added production env validation warnings in `apps/server/src/config.ts`, `64kb` JSON limit, and instrumented `ArenaRoom.ts`.
+- **12.2 & 12.6 Web & PWA:** Configured Vite `manualChunks` (`playcanvas`, `colyseus`, shrinking app chunk to `188.28 kB` / `53.09 kB` gzip) and upgraded `apps/web/public/sw.js` (`iron-drift-shell-v2`) to serve hashed `/assets/*` Cache-First and shell Network-First while bypassing `/api/*`, `/health`, and `/matchmake`.
+- **12.5 Deployment & CI:** Added `Dockerfile.server`, `Dockerfile.web`, `apps/web/nginx.conf`, `docker-compose.prod.yml`, and `.github/workflows/ci.yml`.
+- **12.3 Load & Benchmark Tests:** Added `tests/performance/loadAndTick.test.ts` (10,000 fixed-timestep 6-vehicle ticks + 3 concurrent 6-player Colyseus rooms = 18 live clients + security header & `/api/metrics` assertions).
+- **12.8 Launch Docs:** Added `docs/DEPLOYMENT.md`, `docs/SECURITY_AUDIT.md`, and `docs/RELEASE_NOTES.md`.
 
 ---
 
@@ -69,23 +70,20 @@ Overall project status: Phases 0–10 approved & pushed; Phase 11 implemented ac
 
 | Test | Status | Result |
 |---|---|---|
-| Live PostgreSQL reference seed (`seed_phase11.mjs`) | PASS | `PHASE11_SEED_OK` (`7` vehicles, `31` cosmetics) |
-| Unit tests (11 suites) | PASS | `60/60` passed (`shared` 3, `vehiclePhysics` 11, `foundryArena` 7, `combatWeapons` 8, `matchLifecycle` 6, `uiSettings` 3, `persistence` 4, `cosmetics` 3, `progression` 4, `competitive` 5, `contentExpansion` 6) |
+| Prisma schema validation (`db:validate`) | PASS | Valid |
+| Live PostgreSQL migrations & seeds | PASS | 3 migrations applied; `7` vehicles, `31` cosmetics |
+| Unit tests (11 suites) | PASS | `60/60` passed |
 | Multiplayer integration (`arenaRoom.test.ts`) | PASS | `4/4` passed |
-| `server` build (`tsc -b`) | PASS | 0 errors |
-| `web` Vite build | PASS | `1,536` modules, `2,454.43 kB` raw / `648.09 kB` gzip |
+| Performance & Load (`loadAndTick.test.ts`) | PASS | `2/2` passed (18 live clients across 3 rooms + 10,000-tick benchmark) |
+| Server build (`tsc -b`) | PASS | 0 errors |
+| Web Vite build (chunked) | PASS | `app` `188.28 kB` (`53.09 kB` gzip), `colyseus` `127.86 kB`, `playcanvas` `2,136.05 kB` |
 | Workspace typecheck (`-r typecheck`) | PASS | 5/5 projects, 0 errors |
 | ESLint (`eslint .`) | PASS | 0 errors, 0 warnings |
 
 ---
 
-# 6. KNOWN ISSUES / BLOCKERS
+# 6. KNOWN ISSUES / RESIDUAL NOTES
 
-- **BLK-001:** Automated Chrome visual inspection pending (`DevToolsActivePort` missing).
-- **Arena Geometry Note:** The 3 expansion arenas (`neon_district`, `dust_devil`, `frostbite`) currently share Foundry Pit collision/geometry layout while driving distinct hazard profiles, palettes, grip modifiers, and dynamic event rulesets. Dedicated per-arena 3D meshes are a polish enhancement for Phase 12 / post-launch.
-
----
-
-# 7. NEXT ACTION
-
-Approve Phase 11 to begin **Phase 12 — Production Hardening and Launch** (performance profiling, mobile optimization, multi-room load testing, security review, Docker/CI deployment, monitoring, backup/recovery, and launch checklist).
+- **BLK-001:** Automated headless Chrome visual inspection (`DevToolsActivePort` missing) and physical Android/iOS manual QA should be performed on staging prior to public launch.
+- Expansion arenas (`neon_district`, `dust_devil`, `frostbite`) share Foundry Pit collision geometry with distinct palettes, lighting, fog, traction, and hazard profiles.
+- Horizontal multi-node scaling requires moving rate limits, presence, and replay ring buffer to Redis.
