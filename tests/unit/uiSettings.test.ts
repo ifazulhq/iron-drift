@@ -1,0 +1,65 @@
+import { describe, expect, it } from "vitest";
+import {
+  DEFAULT_CONTROL_SETTINGS,
+  computeJoystickAxes,
+  graphicsPresetPixelRatio,
+  sanitizeControlSettings
+} from "../../packages/ui/src/index.js";
+
+describe("Phase 6 — Desktop & Mobile UI Settings and Joystick Math", () => {
+  it("sanitizes control settings safely within allowed bounds", () => {
+    const clean = sanitizeControlSettings({
+      controlSensitivity: 99,
+      buttonScale: 0.1,
+      buttonOpacity: Number.NaN,
+      leftHanded: true,
+      autoAccelerate: true,
+      touchControlsMode: "on",
+      graphicsPreset: "low",
+      masterVolume: -2,
+      muted: true
+    });
+
+    expect(clean.controlSensitivity).toBe(1.8);
+    expect(clean.buttonScale).toBe(0.75);
+    expect(clean.buttonOpacity).toBe(DEFAULT_CONTROL_SETTINGS.buttonOpacity);
+    expect(clean.leftHanded).toBe(true);
+    expect(clean.autoAccelerate).toBe(true);
+    expect(clean.touchControlsMode).toBe("on");
+    expect(clean.graphicsPreset).toBe("low");
+    expect(clean.masterVolume).toBe(0);
+    expect(clean.muted).toBe(true);
+  });
+
+  it("caps pixel ratio correctly per graphics preset", () => {
+    expect(graphicsPresetPixelRatio("low", 3)).toBe(1.0);
+    expect(graphicsPresetPixelRatio("medium", 3)).toBe(1.5);
+    expect(graphicsPresetPixelRatio("high", 3)).toBe(2.0);
+    expect(graphicsPresetPixelRatio("high", 1.25)).toBe(1.25);
+  });
+
+  it("maps floating joystick vectors with deadzone, steering polarity, clamping, and auto-accel", () => {
+    // Inside deadzone -> neutral
+    const neutral = computeJoystickAxes(2, 2, 58, 1.0, false);
+    expect(neutral.throttle).toBe(0);
+    expect(neutral.brake).toBe(0);
+    expect(neutral.steer).toBe(0);
+
+    // Push straight up -> full throttle
+    const up = computeJoystickAxes(0, -100, 58, 1.0, false);
+    expect(up.throttle).toBeCloseTo(1, 6);
+    expect(up.brake).toBe(0);
+    expect(Math.hypot(up.clampedDx, up.clampedDy)).toBeCloseTo(58, 2);
+
+    // Push left -> positive yaw steer (+1), push right -> negative yaw steer (-1)
+    expect(computeJoystickAxes(-58, 0, 58, 1.0, false).steer).toBeCloseTo(1, 6);
+    expect(computeJoystickAxes(58, 0, 58, 1.0, false).steer).toBeCloseTo(-1, 6);
+
+    // Auto-accelerate active: neutral holds throttle=1; pulling down brakes and cancels throttle
+    const autoIdle = computeJoystickAxes(0, 0, 58, 1.0, true);
+    expect(autoIdle.throttle).toBe(1);
+    const autoBrake = computeJoystickAxes(0, 58, 58, 1.0, true);
+    expect(autoBrake.brake).toBeCloseTo(1, 6);
+    expect(autoBrake.throttle).toBe(0);
+  });
+});
