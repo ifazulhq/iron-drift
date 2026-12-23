@@ -75,6 +75,65 @@ export interface AssetValidationResult {
   readonly errors: readonly string[];
 }
 
+function vinishVehicleEntry(
+  id: string,
+  displayName: string,
+  sourceSlug: string,
+  fileSizeBytes: number,
+  triangleCount: number,
+  materialCount: number
+): AssetManifestEntry {
+  return {
+    id: `vehicle-${id}-glb`,
+    displayName,
+    category: "vehicle",
+    format: "glb",
+    path: `/models/vehicles/${id}.glb`,
+    fileSizeBytes,
+    triangleCount,
+    materialCount,
+    qualityTier: "high",
+    approvalStatus: "approved",
+    version: "1",
+    license: {
+      source: `https://vinish.dev/models/${sourceSlug}`,
+      author: "vinish.dev",
+      license: "CC BY 4.0",
+      licenseUrl: "https://creativecommons.org/licenses/by/4.0/",
+      attributionRequired: true,
+      commercialUseAllowed: true,
+      modifications:
+        "Runtime 180 deg Y alignment, wheel/steer rig wrappers, PlayCanvas clearcoat PBR, paint/rim/decal tinting, headlight/brake-light emission"
+    }
+  };
+}
+
+function polyHavenGarageTexture(
+  name: string,
+  mapKind: "Diffuse" | "nor_gl" | "Rough",
+  slug: string
+): AssetManifestEntry {
+  return {
+    id: `tex-garage-${name}-${mapKind.toLowerCase()}`,
+    displayName: `Garage ${name} (${mapKind})`,
+    category: "texture",
+    format: "jpg",
+    path: `/textures/garage/${name}_${mapKind}.jpg`,
+    textureDimensions: "1024x1024",
+    qualityTier: "shared",
+    approvalStatus: "approved",
+    version: "1",
+    license: {
+      source: `https://polyhaven.com/a/${slug}`,
+      author: "Poly Haven",
+      license: "CC0 1.0",
+      licenseUrl: "https://creativecommons.org/publicdomain/zero/1.0/",
+      attributionRequired: false,
+      commercialUseAllowed: true
+    }
+  };
+}
+
 /**
  * Authoritative runtime asset manifest matching assets/manifests/asset-manifest.json.
  * Only assets ACTUALLY present in the repository are listed here.
@@ -121,29 +180,13 @@ export const ASSET_MANIFEST: readonly AssetManifestEntry[] = [
       modifications: "Self-hosted Latin weights 400, 600, and 700 bundled via Vite"
     }
   },
-  {
-    id: "vehicle-bruiser-glb",
-    displayName: "Bruiser — Supercharged Street Machine (Pilot GLB)",
-    category: "vehicle",
-    format: "glb",
-    path: "/models/vehicles/bruiser.glb",
-    fileSizeBytes: 3763180,
-    triangleCount: 125119,
-    materialCount: 54,
-    qualityTier: "high",
-    approvalStatus: "approved",
-    version: "1",
-    license: {
-      source: "https://vinish.dev/models/muscle-cars#supercharged-street-machine",
-      author: "vinish.dev",
-      license: "CC BY 4.0",
-      licenseUrl: "https://creativecommons.org/licenses/by/4.0/",
-      attributionRequired: true,
-      commercialUseAllowed: true,
-      modifications:
-        "Runtime 180 deg Y alignment, wheel/steer rig wrappers, PlayCanvas clearcoat PBR, paint tinting, headlight/brake-light emission"
-    }
-  },
+  vinishVehicleEntry("viper", "Viper — GT Race Supercar", "supercars/#gt-race-supercar", 3970140, 108003, 59),
+  vinishVehicleEntry("bruiser", "Bruiser — Supercharged Street Machine", "muscle-cars/#supercharged-street-machine", 3763180, 125119, 54),
+  vinishVehicleEntry("titan", "Titan — Tractor Unit", "trucks/#tractor-unit", 4502268, 109172, 63),
+  vinishVehicleEntry("raptor", "Raptor — Widebody Drift Coupe", "sports-cars/#widebody-drift-coupe", 3868768, 109504, 61),
+  vinishVehicleEntry("phantom", "Phantom — Electric Hypercar", "supercars/#electric-hypercar", 3974016, 108820, 59),
+  vinishVehicleEntry("havoc", "Havoc — Trail Pickup", "pickups/#trail-pickup", 4818220, 133955, 65),
+  vinishVehicleEntry("warden", "Warden — Rugged SUV", "pickups/#rugged-suv", 4627384, 132094, 63),
   {
     id: "hdri-garage-studio",
     displayName: "Auto Service 1K HDRI (envAtlas)",
@@ -165,7 +208,19 @@ export const ASSET_MANIFEST: readonly AssetManifestEntry[] = [
       modifications:
         "Converted at runtime to PlayCanvas PMREM envAtlas via EnvLighting.generateAtlas()"
     }
-  }
+  },
+  polyHavenGarageTexture("brushed_concrete", "Diffuse", "brushed_concrete"),
+  polyHavenGarageTexture("brushed_concrete", "nor_gl", "brushed_concrete"),
+  polyHavenGarageTexture("brushed_concrete", "Rough", "brushed_concrete"),
+  polyHavenGarageTexture("corrugated_iron", "Diffuse", "corrugated_iron"),
+  polyHavenGarageTexture("corrugated_iron", "nor_gl", "corrugated_iron"),
+  polyHavenGarageTexture("corrugated_iron", "Rough", "corrugated_iron"),
+  polyHavenGarageTexture("brick_4", "Diffuse", "brick_4"),
+  polyHavenGarageTexture("brick_4", "nor_gl", "brick_4"),
+  polyHavenGarageTexture("brick_4", "Rough", "brick_4"),
+  polyHavenGarageTexture("metal_plate_02", "Diffuse", "metal_plate_02"),
+  polyHavenGarageTexture("metal_plate_02", "nor_gl", "metal_plate_02"),
+  polyHavenGarageTexture("metal_plate_02", "Rough", "metal_plate_02")
 ];
 
 export function getAssetById(

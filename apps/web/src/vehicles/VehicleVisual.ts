@@ -108,6 +108,7 @@ export class VehicleVisual {
   private readonly tempSteerQuat = new pc.Quat();
   private readonly tempFinalQuat = new pc.Quat();
   private readonly glbPaintMats: pc.StandardMaterial[] = [];
+  private readonly glbAccentMats: pc.StandardMaterial[] = [];
   private readonly glbBrakeMats: pc.StandardMaterial[] = [];
   private readonly glbRimMats: pc.StandardMaterial[] = [];
   private readonly glbClonedMats: pc.StandardMaterial[] = [];
@@ -343,6 +344,11 @@ export class VehicleVisual {
       // GLB faces +Z forward; rotate 180 deg around Y to match IRON DRIFT -Z forward
       model.setLocalEulerAngles(0, 180, 0);
       model.setLocalPosition(0, 0, 0);
+      // Scale oversized semi-tractor slightly so Titan fits garage & arena clearance cleanly
+      const modelScale = this.config.id === "titan" ? 0.84 : 1.0;
+      if (modelScale !== 1.0) {
+        model.setLocalScale(modelScale, modelScale, modelScale);
+      }
       this.chassisPivot.addChild(model);
 
       // Disable procedural box hull & wheels once real GLB is attached
@@ -362,12 +368,24 @@ export class VehicleVisual {
           if (!(orig instanceof pc.StandardMaterial)) continue;
 
           const name = orig.name ?? "";
-          const isPaint = name.startsWith("Paint_Oxblood") || name.startsWith("Paint_Body");
-          const isBrake = name === "Lens_Red" || name === "Lamp_RedDark";
-          const isHeadlight = name === "Lamp_Glass" || name === "Reflector_Chrome";
-          const isRim = name === "Alloy_Dark";
+          const isAccentPaint = name === "Paint_Race_Blue";
+          const isPaint =
+            !isAccentPaint && name.startsWith("Paint_") && name !== "Paint_Black";
+          const isBrake =
+            name === "Lens_Red" || name === "Lamp_RedDark" || name === "Lamp_Red";
+          const isHeadlight =
+            name === "Lamp_Glass" ||
+            name === "Reflector_Chrome" ||
+            name === "Lamp_Chrome" ||
+            name === "Lens";
+          const isRim =
+            name === "Alloy_Dark" ||
+            name === "Alloy_Black" ||
+            name === "Alloy_Gun" ||
+            name === "Alloy" ||
+            name === "Rim";
 
-          if (!isPaint && !isBrake && !isHeadlight && !isRim) {
+          if (!isPaint && !isAccentPaint && !isBrake && !isHeadlight && !isRim) {
             continue;
           }
 
@@ -387,6 +405,11 @@ export class VehicleVisual {
               }
               cloned.update();
               this.glbPaintMats.push(cloned);
+            } else if (isAccentPaint) {
+              cloned.clearCoat = this.clearCoatEnabled ? 1.0 : 0.0;
+              cloned.clearCoatGloss = 0.92;
+              cloned.update();
+              this.glbAccentMats.push(cloned);
             } else if (isBrake) {
               cloned.emissive.set(1.0, 0.08, 0.05);
               cloned.emissiveIntensity = 0.45;
@@ -394,7 +417,7 @@ export class VehicleVisual {
               this.glbBrakeMats.push(cloned);
             } else if (isHeadlight) {
               cloned.emissive.set(1.0, 0.92, 0.76);
-              cloned.emissiveIntensity = 1.35;
+              cloned.emissiveIntensity = 1.15;
               cloned.update();
             } else if (isRim) {
               this.glbRimMats.push(cloned);
@@ -404,26 +427,31 @@ export class VehicleVisual {
         }
       }
 
-      // Wrap wheel nodes in steerPivot -> spinPivot preserving exact mesh rotations
-      const wheelDefs: ReadonlyArray<{ nodeName: string; isFront: boolean }> = [
-        { nodeName: "Wheel_FL", isFront: true },
-        { nodeName: "Wheel_FR", isFront: true },
-        { nodeName: "Wheel_RL", isFront: false },
-        { nodeName: "Wheel_RR", isFront: false }
+      // Wrap wheel nodes in steerPivot -> spinPivot preserving exact mesh rotations.
+      // Supports both passenger cars (Wheel_FL/FR/RL/RR) and heavy truck (Wheel_1/2_Left/Right).
+      const wheelDefs: ReadonlyArray<{ names: readonly string[]; isFront: boolean }> = [
+        { names: ["Wheel_FL", "Wheel_1_Left"], isFront: true },
+        { names: ["Wheel_FR", "Wheel_1_Right"], isFront: true },
+        { names: ["Wheel_RL", "Wheel_2_Left"], isFront: false },
+        { names: ["Wheel_RR", "Wheel_2_Right"], isFront: false }
       ];
 
       for (const wd of wheelDefs) {
-        const node = model.findByName(wd.nodeName) as pc.Entity | null;
+        let node: pc.Entity | null = null;
+        for (const candidate of wd.names) {
+          node = model.findByName(candidate) as pc.Entity | null;
+          if (node) break;
+        }
         if (!node || !node.parent) continue;
         const parent = node.parent;
         const localPos = node.getLocalPosition().clone();
         const localRot = node.getLocalRotation().clone();
 
-        const steerPivot = new pc.Entity(`${wd.nodeName}-steer-pivot`);
+        const steerPivot = new pc.Entity(`${node.name}-steer-pivot`);
         steerPivot.setLocalPosition(localPos);
         parent.addChild(steerPivot);
 
-        const spinPivot = new pc.Entity(`${wd.nodeName}-spin-pivot`);
+        const spinPivot = new pc.Entity(`${node.name}-spin-pivot`);
         steerPivot.addChild(spinPivot);
 
         node.reparent(spinPivot);
@@ -454,6 +482,10 @@ export class VehicleVisual {
     const cfg = getGraphicsPresetConfig(preset);
     this.clearCoatEnabled = cfg.useClearCoat;
     for (const mat of this.glbPaintMats) {
+      mat.clearCoat = cfg.useClearCoat ? 1.0 : 0.0;
+      mat.update();
+    }
+    for (const mat of this.glbAccentMats) {
       mat.clearCoat = cfg.useClearCoat ? 1.0 : 0.0;
       mat.update();
     }
@@ -573,6 +605,12 @@ export class VehicleVisual {
     this.accentMat.emissive.fromString(decalHex);
     this.accentMat.emissiveIntensity = loadout.decal === "minimal" ? 0.04 : 0.55;
     this.accentMat.update();
+
+    for (const mat of this.glbAccentMats) {
+      mat.diffuse.fromString(decalHex);
+      mat.clearCoat = this.clearCoatEnabled ? 1.0 : 0.0;
+      mat.update();
+    }
 
     const kitHex = findCosmeticHex(BODY_KIT_OPTIONS, loadout.bodyKit, "#15171A");
     this.trimMat.diffuse.fromString(kitHex);

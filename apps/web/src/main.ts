@@ -195,6 +195,9 @@ function bootstrap(): void {
     onUpdateLoadout: (patch) => {
       loadoutService.update(patch);
     },
+    onSelectGarageCamera: (preset) => {
+      garageScene?.setCameraPreset(preset);
+    },
     onToggleExhaustPreview: (active) => {
       garageScene?.setExhaustPreview(active);
     },

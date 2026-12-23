@@ -8,32 +8,33 @@ No paid or external 3D asset may be downloaded, purchased, or integrated without
 
 | Asset ID | Name | Category | Source | License | Commercial Use | Attribution | Status |
 |---|---|---|---|---|---|---|---|
-| `font-barlow-condensed` | Barlow Condensed (700, 800) | Typography | `@fontsource/barlow-condensed` | SIL OFL 1.1 | Yes | Not required (license bundled in package) | Approved & Integrated (Step 1) |
-| `font-inter` | Inter (400, 600, 700) | Typography | `@fontsource/inter` | SIL OFL 1.1 | Yes | Not required (license bundled in package) | Approved & Integrated (Step 1) |
-| `vehicle-bruiser-glb` | Supercharged Street Machine (Bruiser Pilot) | Vehicle (GLB) | [vinish.dev Free 3D Models](https://vinish.dev/models/muscle-cars#supercharged-street-machine) | **CC BY 4.0** | Yes | **Required:** `"Supercharged Street Machine" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0` (modified at runtime: rotated 180°, clearcoat PBR, paint tinting, brake-light emission) | Approved & Integrated (Step 2 Pilot) |
+| `font-barlow-condensed` | Barlow Condensed (700, 800) | Typography | `@fontsource/barlow-condensed` | SIL OFL 1.1 | Yes | Not required | Approved & Integrated (Step 1) |
+| `font-inter` | Inter (400, 600, 700) | Typography | `@fontsource/inter` | SIL OFL 1.1 | Yes | Not required | Approved & Integrated (Step 1) |
+| `vehicle-viper-glb` | GT Race Supercar (`viper.glb`, 3.79 MB, 108,003 tris) | Vehicle (GLB) | [vinish.dev Supercars](https://vinish.dev/models/supercars/) | **CC BY 4.0** | Yes | **Required:** `"GT Race Supercar" by vinish.dev, CC BY 4.0` | Approved & Integrated |
+| `vehicle-bruiser-glb` | Supercharged Street Machine (`bruiser.glb`, 3.59 MB, 125,119 tris) | Vehicle (GLB) | [vinish.dev Muscle Cars](https://vinish.dev/models/muscle-cars/) | **CC BY 4.0** | Yes | **Required:** `"Supercharged Street Machine" by vinish.dev, CC BY 4.0` | Approved & Integrated (Step 2) |
+| `vehicle-titan-glb` | Tractor Unit (`titan.glb`, 4.29 MB, 109,172 tris) | Vehicle (GLB) | [vinish.dev Trucks](https://vinish.dev/models/trucks/) | **CC BY 4.0** | Yes | **Required:** `"Tractor Unit" by vinish.dev, CC BY 4.0` | Approved & Integrated |
+| `vehicle-raptor-glb` | Widebody Drift Coupe (`raptor.glb`, 3.69 MB, 109,504 tris) | Vehicle (GLB) | [vinish.dev Sports Cars](https://vinish.dev/models/sports-cars/) | **CC BY 4.0** | Yes | **Required:** `"Widebody Drift Coupe" by vinish.dev, CC BY 4.0` | Approved & Integrated |
+| `vehicle-phantom-glb` | Electric Hypercar (`phantom.glb`, 3.79 MB, 108,820 tris) | Vehicle (GLB) | [vinish.dev Supercars](https://vinish.dev/models/supercars/) | **CC BY 4.0** | Yes | **Required:** `"Electric Hypercar" by vinish.dev, CC BY 4.0` | Approved & Integrated |
+| `vehicle-havoc-glb` | Trail Pickup (`havoc.glb`, 4.59 MB, 133,955 tris) | Vehicle (GLB) | [vinish.dev Pickups](https://vinish.dev/models/pickups/) | **CC BY 4.0** | Yes | **Required:** `"Trail Pickup" by vinish.dev, CC BY 4.0` | Approved & Integrated |
+| `vehicle-warden-glb` | Rugged SUV (`warden.glb`, 4.41 MB, 132,094 tris) | Vehicle (GLB) | [vinish.dev Pickups](https://vinish.dev/models/pickups/) | **CC BY 4.0** | Yes | **Required:** `"Rugged SUV" by vinish.dev, CC BY 4.0` | Approved & Integrated |
 | `hdri-garage-studio` | Auto Service 1K HDRI (`envAtlas`) | Lighting / HDRI | [Poly Haven — Auto Service](https://polyhaven.com/a/auto_service) | **CC0 1.0** | Yes | Not required | Approved & Integrated (Step 2) |
+| `tex-garage-brushed_concrete-*` | Brushed Concrete 1K (`Diffuse`, `nor_gl`, `Rough`) | Texture | [Poly Haven](https://polyhaven.com/a/brushed_concrete) | **CC0 1.0** | Yes | Not required | Approved & Integrated (Step 3) |
+| `tex-garage-corrugated_iron-*` | Corrugated Iron 1K (`Diffuse`, `nor_gl`, `Rough`) | Texture | [Poly Haven](https://polyhaven.com/a/corrugated_iron) | **CC0 1.0** | Yes | Not required | Approved & Integrated (Step 3) |
+| `tex-garage-brick_4-*` | Brick Wall 1K (`Diffuse`, `nor_gl`, `Rough`) | Texture | [Poly Haven](https://polyhaven.com/a/brick_4) | **CC0 1.0** | Yes | Not required | Approved & Integrated (Step 3) |
+| `tex-garage-metal_plate_02-*` | Metal Plate 1K (`Diffuse`, `nor_gl`, `Rough`) | Texture | [Poly Haven](https://polyhaven.com/a/metal_plate_02) | **CC0 1.0** | Yes | Not required | Approved & Integrated (Step 3) |
 
 ### CC BY 4.0 Attribution Notice
 
-> `"Supercharged Street Machine" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0` — adapted in IRON DRIFT (runtime orientation alignment, PlayCanvas clearcoat PBR enhancement, selectable paint tinting, brake-light emissive response, wheel/steering rigging). Embedded `asset.copyright` preserved inside the GLB binary.
+All seven vehicle GLB base models are by **vinish.dev** (`https://vinish.dev/free-3d-models/`), licensed under **CC BY 4.0** — adapted in IRON DRIFT (runtime 180° Y alignment, `titan` scale fit `0.84`, wheel/steering rig wrappers, PlayCanvas clearcoat PBR enhancement, selectable paint/rim/decal tinting, headlight/brake-light emission). Embedded `asset.copyright` headers are preserved inside every GLB binary.
 
-## Notes on Pilot `BRUISER` Mesh
+## Optimization Note
 
-- File: `apps/web/public/models/vehicles/bruiser.glb` (source copy in `assets/vehicles/bruiser/source/supercharged-street-machine.glb`)
-- Size: `3,763,180` bytes (`3.59 MB`)
-- Triangles: `125,119` (single `LOD0` mesh — future decimation to `LOD1`/`LOD2` recommended once Blender or `@gltf-transform/cli` is installed)
-- Materials: `54` | Embedded Textures: `20` | Dimensions: `2.036 × 1.732 × 4.968 m` (body height ~`1.38 m` above wheels at `y = 0`)
-- Known minor cosmetic seam: slight pinch on front fender outer lip visible in close-up wireframe; acceptable for \$0 pipeline validation pilot, swappable later if upgraded to a commercial hero model.
+All 7 vehicle GLBs are currently single `LOD0` meshes (`~108k–134k` tris each, `3.6–4.6 MB`). Generating `LOD1`/`LOD2` meshes + Draco/KTX2 compression is recommended in Step 8 (Phase 12 optimization pass) once Blender or `@gltf-transform/cli` is installed.
 
 ## Planned / Pending Acquisition (NOT YET PRESENT)
 
 | Planned ID | Target Scope | Recommended Source Type | Status |
 |---|---|---|---|
-| `vehicle-viper-glb` | Launch interceptor GT | CC-BY-4.0 / Licensed GLB or Blender | **PENDING ACQUISITION** (Step 4) |
-| `vehicle-titan-glb` | Launch heavy armored rig | CC-BY-4.0 / Licensed GLB or Blender | **PENDING ACQUISITION** (Step 4) |
-| `env-garage-workshop` | Enclosed automotive workshop + exterior vista | Modular Blender/licensed GLB + CC0 PBR | **PENDING ACQUISITION** (Step 3) |
 | `env-foundry-pit` | Modular industrial arena kit + furnace housing | Modular Blender/licensed GLB + CC0 PBR/HDRI | **PENDING ACQUISITION** (Step 5) |
 | `hdri-foundry-industrial` | Dedicated Foundry Pit IBL `envAtlas` | Poly Haven (CC0) | **PENDING ACQUISITION** (Step 5) |
-| `pbr-shared-materials` | Asphalt, concrete, brick, steel, rubber, grates | AmbientCG / Poly Haven (CC0) | **PENDING ACQUISITION** (Steps 3–5) |
-| `vehicles-expansion-4` | `raptor`, `phantom`, `havoc`, `warden` GLBs | Licensed GLB or Blender | **PENDING ACQUISITION** (Phase 11 Visual) |
 | `arenas-expansion-3` | `neon_district`, `dust_devil`, `frostbite` kits | Modular GLB + CC0 PBR/HDRI | **PENDING ACQUISITION** (Phase 11 Visual) |

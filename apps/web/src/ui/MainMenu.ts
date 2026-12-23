@@ -39,6 +39,8 @@ export type MenuTab =
   | "leaderboard"
   | "social";
 
+export type GarageViewPreset = "hero" | "front" | "side" | "rear" | "interior" | "top";
+
 export interface MainMenuCallbacks {
   onLaunchMatch: (opts: {
     mode: GameMode;
@@ -50,6 +52,7 @@ export interface MainMenuCallbacks {
   onLaunchSpectate: (roomId: string, mode: GameMode) => void;
   onLaunchSolo: () => void;
   onUpdateLoadout: (patch: Partial<VehicleLoadout>) => void;
+  onSelectGarageCamera?: (preset: GarageViewPreset) => void;
   onToggleExhaustPreview: (active: boolean) => void;
   onOpenSettings: () => void;
   onSaveDisplayName: (name: string) => Promise<{ ok: boolean; error?: string }>;
@@ -408,13 +411,31 @@ export class MainMenu {
           <div class="cosmetic-group"><div class="panel-label">BODY KIT</div><div class="swatch-grid">${renderSwatches("bodyKit", BODY_KIT_OPTIONS, this.loadout.bodyKit)}</div></div>
           <div class="cosmetic-group"><div class="panel-label">UNDERGLOW</div><div class="swatch-grid">${renderSwatches("underglow", UNDERGLOW_OPTIONS, this.loadout.underglow)}</div></div>
           <div class="cosmetic-group"><div class="panel-label">EXHAUST</div><div class="swatch-grid">${renderSwatches("exhaust", EXHAUST_OPTIONS, this.loadout.exhaust)}</div></div>
+          <div class="cosmetic-group">
+            <div class="panel-label">CAMERA VIEW</div>
+            <div class="cam-preset-row">
+              <button type="button" class="mini-btn" data-cam-preset="hero">3/4</button>
+              <button type="button" class="mini-btn" data-cam-preset="front">FRONT</button>
+              <button type="button" class="mini-btn" data-cam-preset="side">SIDE</button>
+              <button type="button" class="mini-btn" data-cam-preset="rear">REAR</button>
+              <button type="button" class="mini-btn" data-cam-preset="interior">CABIN</button>
+              <button type="button" class="mini-btn" data-cam-preset="top">TOP</button>
+            </div>
+          </div>
           <div class="garage-footer">
             <button type="button" id="btn-exhaust-preview" class="${this.exhaustPreview ? "active" : ""}">${this.exhaustPreview ? "STOP FLAME PREVIEW" : "PREVIEW EXHAUST"}</button>
             <button type="button" id="garage-deploy" class="primary-btn">DEPLOY</button>
           </div>
-          ${cfg.id === "bruiser" ? `<div class="empty-note" style="margin-top:8px;font-size:10px;opacity:0.75">Model credit: &ldquo;Supercharged Street Machine&rdquo; by vinish.dev (CC BY 4.0) &middot; IBL: Poly Haven (CC0)</div>` : ""}
+          <div class="empty-note" style="margin-top:8px;font-size:10px;opacity:0.75">Vehicle base models: vinish.dev (CC BY 4.0) &middot; PBR &amp; IBL: Poly Haven (CC0)</div>
         </section>
       `;
+
+      for (const b of this.bodyEl.querySelectorAll<HTMLButtonElement>("[data-cam-preset]")) {
+        b.addEventListener("click", () => {
+          const p = b.dataset.camPreset as GarageViewPreset | undefined;
+          if (p) this.callbacks.onSelectGarageCamera?.(p);
+        });
+      }
 
       for (const b of this.bodyEl.querySelectorAll<HTMLButtonElement>("[data-select-class]")) {
         b.addEventListener("click", () => {

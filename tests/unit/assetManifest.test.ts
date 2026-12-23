@@ -8,7 +8,7 @@ import {
 
 describe("Visual Foundation — Asset Manifest & Licensing Schema", () => {
   it("contains only valid, commercially licensed entries", () => {
-    expect(ASSET_MANIFEST.length).toBe(4);
+    expect(ASSET_MANIFEST.length).toBe(22);
     for (const entry of ASSET_MANIFEST) {
       const res = validateAssetManifestEntry(entry);
       expect(res.errors).toEqual([]);
@@ -16,20 +16,21 @@ describe("Visual Foundation — Asset Manifest & Licensing Schema", () => {
     }
   });
 
-  it("supports lookup by id and category for integrated Bruiser pilot & HDRI", () => {
-    expect(getAssetById("font-barlow-condensed")?.format).toBe("woff2");
-    expect(getAssetById("non-existent-vehicle")).toBeUndefined();
+  it("registers all 7 distinct CC-BY-4.0 vehicle GLBs plus CC0 HDRI and workshop textures", () => {
+    const vehicles = getAssetsByCategory("vehicle");
+    expect(vehicles.length).toBe(7);
+    for (const id of ["viper", "bruiser", "titan", "raptor", "phantom", "havoc", "warden"]) {
+      const entry = getAssetById(`vehicle-${id}-glb`);
+      expect(entry?.format).toBe("glb");
+      expect(entry?.approvalStatus).toBe("approved");
+      expect(entry?.license.commercialUseAllowed).toBe(true);
+      expect(entry?.license.attributionRequired).toBe(true);
+    }
+
     expect(getAssetsByCategory("font").length).toBe(2);
-
-    const bruiser = getAssetById("vehicle-bruiser-glb");
-    expect(bruiser?.format).toBe("glb");
-    expect(bruiser?.approvalStatus).toBe("approved");
-    expect(bruiser?.license.commercialUseAllowed).toBe(true);
-    expect(bruiser?.license.attributionRequired).toBe(true);
-
-    const hdri = getAssetById("hdri-garage-studio");
-    expect(hdri?.format).toBe("hdr");
-    expect(hdri?.license.license).toBe("CC0 1.0");
+    expect(getAssetById("hdri-garage-studio")?.license.license).toBe("CC0 1.0");
+    expect(getAssetsByCategory("texture").length).toBe(12);
+    expect(getAssetById("non-existent-vehicle")).toBeUndefined();
   });
 
   it("rejects approved entries missing commercial license permission or required metadata", () => {

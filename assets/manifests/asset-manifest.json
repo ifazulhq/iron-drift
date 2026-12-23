@@ -2,56 +2,77 @@
   "schemaVersion": 1,
   "project": "IRON DRIFT",
   "strategy": "hybrid",
-  "notes": "Contains only assets actually present in the repository. Planned 3D models, textures, and HDRIs are tracked in LICENSES.md as PENDING ACQUISITION until approved and integrated.",
+  "notes": "Generated from packages/assets/src/index.ts. Contains only verified assets present in the repository.",
   "assets": [
     {
       "id": "font-barlow-condensed",
       "displayName": "Barlow Condensed (700, 800)",
       "category": "font",
-      "source": "@fontsource/barlow-condensed (npm, self-hosted via Vite)",
-      "author": "Jeremy Tribby / Fontsource",
-      "license": "SIL OFL 1.1",
-      "licenseUrl": "https://openfontlicense.org/",
-      "attributionRequired": false,
-      "commercialUseAllowed": true,
-      "modifications": "Subsetted to Latin weights 700 and 800 via CSS import",
       "format": "woff2",
       "path": "@fontsource/barlow-condensed/latin-700.css",
-      "dependencies": ["@fontsource/barlow-condensed/latin-800.css"],
       "qualityTier": "shared",
-      "approvalStatus": "approved"
+      "approvalStatus": "approved",
+      "dependencies": [
+        "@fontsource/barlow-condensed/latin-800.css"
+      ],
+      "license": {
+        "source": "@fontsource/barlow-condensed (npm)",
+        "author": "Jeremy Tribby / Fontsource",
+        "license": "SIL OFL 1.1",
+        "licenseUrl": "https://openfontlicense.org/",
+        "attributionRequired": false,
+        "commercialUseAllowed": true,
+        "modifications": "Self-hosted Latin weights 700 and 800 bundled via Vite"
+      }
     },
     {
       "id": "font-inter",
       "displayName": "Inter (400, 600, 700)",
       "category": "font",
-      "source": "@fontsource/inter (npm, self-hosted via Vite)",
-      "author": "Rasmus Andersson / Fontsource",
-      "license": "SIL OFL 1.1",
-      "licenseUrl": "https://openfontlicense.org/",
-      "attributionRequired": false,
-      "commercialUseAllowed": true,
-      "modifications": "Subsetted to Latin weights 400, 600, and 700 via CSS import",
       "format": "woff2",
       "path": "@fontsource/inter/latin-400.css",
+      "qualityTier": "shared",
+      "approvalStatus": "approved",
       "dependencies": [
         "@fontsource/inter/latin-600.css",
         "@fontsource/inter/latin-700.css"
       ],
-      "qualityTier": "shared",
-      "approvalStatus": "approved"
+      "license": {
+        "source": "@fontsource/inter (npm)",
+        "author": "Rasmus Andersson / Fontsource",
+        "license": "SIL OFL 1.1",
+        "licenseUrl": "https://openfontlicense.org/",
+        "attributionRequired": false,
+        "commercialUseAllowed": true,
+        "modifications": "Self-hosted Latin weights 400, 600, and 700 bundled via Vite"
+      }
+    },
+    {
+      "id": "vehicle-viper-glb",
+      "displayName": "Viper — GT Race Supercar",
+      "category": "vehicle",
+      "format": "glb",
+      "path": "/models/vehicles/viper.glb",
+      "fileSizeBytes": 3970140,
+      "triangleCount": 108003,
+      "materialCount": 59,
+      "qualityTier": "high",
+      "approvalStatus": "approved",
+      "version": "1",
+      "license": {
+        "source": "https://vinish.dev/models/supercars/#gt-race-supercar",
+        "author": "vinish.dev",
+        "license": "CC BY 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+        "attributionRequired": true,
+        "commercialUseAllowed": true,
+        "modifications": "Runtime 180 deg Y alignment, wheel/steer rig wrappers, PlayCanvas clearcoat PBR, paint/rim/decal tinting, headlight/brake-light emission"
+      }
     },
     {
       "id": "vehicle-bruiser-glb",
-      "displayName": "Bruiser — Supercharged Street Machine (Pilot GLB)",
+      "displayName": "Bruiser — Supercharged Street Machine",
       "category": "vehicle",
-      "source": "https://vinish.dev/models/muscle-cars#supercharged-street-machine",
-      "author": "vinish.dev",
-      "license": "CC BY 4.0",
-      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
-      "attributionRequired": true,
-      "commercialUseAllowed": true,
-      "modifications": "Runtime 180 deg Y alignment, wheel/steer rig wrappers, PlayCanvas clearcoat PBR, paint tinting, headlight/brake-light emission",
       "format": "glb",
       "path": "/models/vehicles/bruiser.glb",
       "fileSizeBytes": 3763180,
@@ -59,26 +80,375 @@
       "materialCount": 54,
       "qualityTier": "high",
       "approvalStatus": "approved",
-      "version": "1"
+      "version": "1",
+      "license": {
+        "source": "https://vinish.dev/models/muscle-cars/#supercharged-street-machine",
+        "author": "vinish.dev",
+        "license": "CC BY 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+        "attributionRequired": true,
+        "commercialUseAllowed": true,
+        "modifications": "Runtime 180 deg Y alignment, wheel/steer rig wrappers, PlayCanvas clearcoat PBR, paint/rim/decal tinting, headlight/brake-light emission"
+      }
+    },
+    {
+      "id": "vehicle-titan-glb",
+      "displayName": "Titan — Tractor Unit",
+      "category": "vehicle",
+      "format": "glb",
+      "path": "/models/vehicles/titan.glb",
+      "fileSizeBytes": 4502268,
+      "triangleCount": 109172,
+      "materialCount": 63,
+      "qualityTier": "high",
+      "approvalStatus": "approved",
+      "version": "1",
+      "license": {
+        "source": "https://vinish.dev/models/trucks/#tractor-unit",
+        "author": "vinish.dev",
+        "license": "CC BY 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+        "attributionRequired": true,
+        "commercialUseAllowed": true,
+        "modifications": "Runtime 180 deg Y alignment, wheel/steer rig wrappers, PlayCanvas clearcoat PBR, paint/rim/decal tinting, headlight/brake-light emission"
+      }
+    },
+    {
+      "id": "vehicle-raptor-glb",
+      "displayName": "Raptor — Widebody Drift Coupe",
+      "category": "vehicle",
+      "format": "glb",
+      "path": "/models/vehicles/raptor.glb",
+      "fileSizeBytes": 3868768,
+      "triangleCount": 109504,
+      "materialCount": 61,
+      "qualityTier": "high",
+      "approvalStatus": "approved",
+      "version": "1",
+      "license": {
+        "source": "https://vinish.dev/models/sports-cars/#widebody-drift-coupe",
+        "author": "vinish.dev",
+        "license": "CC BY 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+        "attributionRequired": true,
+        "commercialUseAllowed": true,
+        "modifications": "Runtime 180 deg Y alignment, wheel/steer rig wrappers, PlayCanvas clearcoat PBR, paint/rim/decal tinting, headlight/brake-light emission"
+      }
+    },
+    {
+      "id": "vehicle-phantom-glb",
+      "displayName": "Phantom — Electric Hypercar",
+      "category": "vehicle",
+      "format": "glb",
+      "path": "/models/vehicles/phantom.glb",
+      "fileSizeBytes": 3974016,
+      "triangleCount": 108820,
+      "materialCount": 59,
+      "qualityTier": "high",
+      "approvalStatus": "approved",
+      "version": "1",
+      "license": {
+        "source": "https://vinish.dev/models/supercars/#electric-hypercar",
+        "author": "vinish.dev",
+        "license": "CC BY 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+        "attributionRequired": true,
+        "commercialUseAllowed": true,
+        "modifications": "Runtime 180 deg Y alignment, wheel/steer rig wrappers, PlayCanvas clearcoat PBR, paint/rim/decal tinting, headlight/brake-light emission"
+      }
+    },
+    {
+      "id": "vehicle-havoc-glb",
+      "displayName": "Havoc — Trail Pickup",
+      "category": "vehicle",
+      "format": "glb",
+      "path": "/models/vehicles/havoc.glb",
+      "fileSizeBytes": 4818220,
+      "triangleCount": 133955,
+      "materialCount": 65,
+      "qualityTier": "high",
+      "approvalStatus": "approved",
+      "version": "1",
+      "license": {
+        "source": "https://vinish.dev/models/pickups/#trail-pickup",
+        "author": "vinish.dev",
+        "license": "CC BY 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+        "attributionRequired": true,
+        "commercialUseAllowed": true,
+        "modifications": "Runtime 180 deg Y alignment, wheel/steer rig wrappers, PlayCanvas clearcoat PBR, paint/rim/decal tinting, headlight/brake-light emission"
+      }
+    },
+    {
+      "id": "vehicle-warden-glb",
+      "displayName": "Warden — Rugged SUV",
+      "category": "vehicle",
+      "format": "glb",
+      "path": "/models/vehicles/warden.glb",
+      "fileSizeBytes": 4627384,
+      "triangleCount": 132094,
+      "materialCount": 63,
+      "qualityTier": "high",
+      "approvalStatus": "approved",
+      "version": "1",
+      "license": {
+        "source": "https://vinish.dev/models/pickups/#rugged-suv",
+        "author": "vinish.dev",
+        "license": "CC BY 4.0",
+        "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+        "attributionRequired": true,
+        "commercialUseAllowed": true,
+        "modifications": "Runtime 180 deg Y alignment, wheel/steer rig wrappers, PlayCanvas clearcoat PBR, paint/rim/decal tinting, headlight/brake-light emission"
+      }
     },
     {
       "id": "hdri-garage-studio",
       "displayName": "Auto Service 1K HDRI (envAtlas)",
       "category": "hdri",
-      "source": "https://polyhaven.com/a/auto_service",
-      "author": "Poly Haven",
-      "license": "CC0 1.0",
-      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-      "attributionRequired": false,
-      "commercialUseAllowed": true,
-      "modifications": "Converted at runtime to PlayCanvas PMREM envAtlas via EnvLighting.generateAtlas()",
       "format": "hdr",
       "path": "/hdri/auto_service_1k.hdr",
       "fileSizeBytes": 1649107,
       "textureDimensions": "1024x512",
       "qualityTier": "shared",
       "approvalStatus": "approved",
-      "version": "1"
+      "version": "1",
+      "license": {
+        "source": "https://polyhaven.com/a/auto_service",
+        "author": "Poly Haven",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "attributionRequired": false,
+        "commercialUseAllowed": true,
+        "modifications": "Converted at runtime to PlayCanvas PMREM envAtlas via EnvLighting.generateAtlas()"
+      }
+    },
+    {
+      "id": "tex-garage-brushed_concrete-diffuse",
+      "displayName": "Garage brushed_concrete (Diffuse)",
+      "category": "texture",
+      "format": "jpg",
+      "path": "/textures/garage/brushed_concrete_Diffuse.jpg",
+      "textureDimensions": "1024x1024",
+      "qualityTier": "shared",
+      "approvalStatus": "approved",
+      "version": "1",
+      "license": {
+        "source": "https://polyhaven.com/a/brushed_concrete",
+        "author": "Poly Haven",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "attributionRequired": false,
+        "commercialUseAllowed": true
+      }
+    },
+    {
+      "id": "tex-garage-brushed_concrete-nor_gl",
+      "displayName": "Garage brushed_concrete (nor_gl)",
+      "category": "texture",
+      "format": "jpg",
+      "path": "/textures/garage/brushed_concrete_nor_gl.jpg",
+      "textureDimensions": "1024x1024",
+      "qualityTier": "shared",
+      "approvalStatus": "approved",
+      "version": "1",
+      "license": {
+        "source": "https://polyhaven.com/a/brushed_concrete",
+        "author": "Poly Haven",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "attributionRequired": false,
+        "commercialUseAllowed": true
+      }
+    },
+    {
+      "id": "tex-garage-brushed_concrete-rough",
+      "displayName": "Garage brushed_concrete (Rough)",
+      "category": "texture",
+      "format": "jpg",
+      "path": "/textures/garage/brushed_concrete_Rough.jpg",
+      "textureDimensions": "1024x1024",
+      "qualityTier": "shared",
+      "approvalStatus": "approved",
+      "version": "1",
+      "license": {
+        "source": "https://polyhaven.com/a/brushed_concrete",
+        "author": "Poly Haven",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "attributionRequired": false,
+        "commercialUseAllowed": true
+      }
+    },
+    {
+      "id": "tex-garage-corrugated_iron-diffuse",
+      "displayName": "Garage corrugated_iron (Diffuse)",
+      "category": "texture",
+      "format": "jpg",
+      "path": "/textures/garage/corrugated_iron_Diffuse.jpg",
+      "textureDimensions": "1024x1024",
+      "qualityTier": "shared",
+      "approvalStatus": "approved",
+      "version": "1",
+      "license": {
+        "source": "https://polyhaven.com/a/corrugated_iron",
+        "author": "Poly Haven",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "attributionRequired": false,
+        "commercialUseAllowed": true
+      }
+    },
+    {
+      "id": "tex-garage-corrugated_iron-nor_gl",
+      "displayName": "Garage corrugated_iron (nor_gl)",
+      "category": "texture",
+      "format": "jpg",
+      "path": "/textures/garage/corrugated_iron_nor_gl.jpg",
+      "textureDimensions": "1024x1024",
+      "qualityTier": "shared",
+      "approvalStatus": "approved",
+      "version": "1",
+      "license": {
+        "source": "https://polyhaven.com/a/corrugated_iron",
+        "author": "Poly Haven",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "attributionRequired": false,
+        "commercialUseAllowed": true
+      }
+    },
+    {
+      "id": "tex-garage-corrugated_iron-rough",
+      "displayName": "Garage corrugated_iron (Rough)",
+      "category": "texture",
+      "format": "jpg",
+      "path": "/textures/garage/corrugated_iron_Rough.jpg",
+      "textureDimensions": "1024x1024",
+      "qualityTier": "shared",
+      "approvalStatus": "approved",
+      "version": "1",
+      "license": {
+        "source": "https://polyhaven.com/a/corrugated_iron",
+        "author": "Poly Haven",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "attributionRequired": false,
+        "commercialUseAllowed": true
+      }
+    },
+    {
+      "id": "tex-garage-brick_4-diffuse",
+      "displayName": "Garage brick_4 (Diffuse)",
+      "category": "texture",
+      "format": "jpg",
+      "path": "/textures/garage/brick_4_Diffuse.jpg",
+      "textureDimensions": "1024x1024",
+      "qualityTier": "shared",
+      "approvalStatus": "approved",
+      "version": "1",
+      "license": {
+        "source": "https://polyhaven.com/a/brick_4",
+        "author": "Poly Haven",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "attributionRequired": false,
+        "commercialUseAllowed": true
+      }
+    },
+    {
+      "id": "tex-garage-brick_4-nor_gl",
+      "displayName": "Garage brick_4 (nor_gl)",
+      "category": "texture",
+      "format": "jpg",
+      "path": "/textures/garage/brick_4_nor_gl.jpg",
+      "textureDimensions": "1024x1024",
+      "qualityTier": "shared",
+      "approvalStatus": "approved",
+      "version": "1",
+      "license": {
+        "source": "https://polyhaven.com/a/brick_4",
+        "author": "Poly Haven",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "attributionRequired": false,
+        "commercialUseAllowed": true
+      }
+    },
+    {
+      "id": "tex-garage-brick_4-rough",
+      "displayName": "Garage brick_4 (Rough)",
+      "category": "texture",
+      "format": "jpg",
+      "path": "/textures/garage/brick_4_Rough.jpg",
+      "textureDimensions": "1024x1024",
+      "qualityTier": "shared",
+      "approvalStatus": "approved",
+      "version": "1",
+      "license": {
+        "source": "https://polyhaven.com/a/brick_4",
+        "author": "Poly Haven",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "attributionRequired": false,
+        "commercialUseAllowed": true
+      }
+    },
+    {
+      "id": "tex-garage-metal_plate_02-diffuse",
+      "displayName": "Garage metal_plate_02 (Diffuse)",
+      "category": "texture",
+      "format": "jpg",
+      "path": "/textures/garage/metal_plate_02_Diffuse.jpg",
+      "textureDimensions": "1024x1024",
+      "qualityTier": "shared",
+      "approvalStatus": "approved",
+      "version": "1",
+      "license": {
+        "source": "https://polyhaven.com/a/metal_plate_02",
+        "author": "Poly Haven",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "attributionRequired": false,
+        "commercialUseAllowed": true
+      }
+    },
+    {
+      "id": "tex-garage-metal_plate_02-nor_gl",
+      "displayName": "Garage metal_plate_02 (nor_gl)",
+      "category": "texture",
+      "format": "jpg",
+      "path": "/textures/garage/metal_plate_02_nor_gl.jpg",
+      "textureDimensions": "1024x1024",
+      "qualityTier": "shared",
+      "approvalStatus": "approved",
+      "version": "1",
+      "license": {
+        "source": "https://polyhaven.com/a/metal_plate_02",
+        "author": "Poly Haven",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "attributionRequired": false,
+        "commercialUseAllowed": true
+      }
+    },
+    {
+      "id": "tex-garage-metal_plate_02-rough",
+      "displayName": "Garage metal_plate_02 (Rough)",
+      "category": "texture",
+      "format": "jpg",
+      "path": "/textures/garage/metal_plate_02_Rough.jpg",
+      "textureDimensions": "1024x1024",
+      "qualityTier": "shared",
+      "approvalStatus": "approved",
+      "version": "1",
+      "license": {
+        "source": "https://polyhaven.com/a/metal_plate_02",
+        "author": "Poly Haven",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "attributionRequired": false,
+        "commercialUseAllowed": true
+      }
     }
   ]
 }

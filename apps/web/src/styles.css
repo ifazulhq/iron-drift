@@ -903,7 +903,37 @@ button.active {
 
 .garage-panel {
   margin-left: auto;
-  width: min(410px, 92vw);
+  width: min(372px, 92vw);
+}
+
+.cam-preset-row {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 4px;
+}
+
+.cam-preset-row button {
+  padding: 5px 2px;
+  font-size: 10px;
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .menu-panel,
+  .menu-hero {
+    animation: panelEnter 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+
+@keyframes panelEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .panel-title {
