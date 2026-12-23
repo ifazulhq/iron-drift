@@ -1,16 +1,20 @@
 import {
   ABILITY_CONFIGS,
   ARENA_CONFIGS,
+  ARENA_CONSTANTS,
   ARENA_IDS,
   BODY_KIT_OPTIONS,
   DECAL_OPTIONS,
   EXHAUST_OPTIONS,
   LIMITED_TIME_EVENTS,
+  MATCH_CONSTANTS,
   MODE_RULESETS,
   PAINT_OPTIONS,
+  PHYSICS_CONSTANTS,
   PLAYER_TITLES,
   UNDERGLOW_OPTIONS,
   VEHICLE_IDS,
+  WEAPON_CONFIGS,
   WHEEL_OPTIONS,
   getVehicleConfig,
   sampleReplayPoses,
@@ -18,7 +22,8 @@ import {
   type CosmeticOption,
   type GameMode,
   type LeaderboardScope,
-  type VehicleLoadout
+  type VehicleLoadout,
+  type WeaponId
 } from "@iron-drift/shared";
 import type { PlayerProfile, ProgressionData } from "../services/AuthService";
 import type {
@@ -37,7 +42,8 @@ export type MenuTab =
   | "loadout"
   | "career"
   | "leaderboard"
-  | "social";
+  | "social"
+  | "howto";
 
 export type GarageViewPreset = "hero" | "front" | "side" | "rear" | "interior" | "top";
 
@@ -143,6 +149,7 @@ export class MainMenu {
         <button type="button" data-tab="career">CAREER</button>
         <button type="button" data-tab="leaderboard">LEADERBOARD</button>
         <button type="button" data-tab="social">SOCIAL</button>
+        <button type="button" data-tab="howto">HOW TO PLAY</button>
         <button type="button" id="menu-btn-settings">SETTINGS</button>
       </nav>
       <div class="menu-profile-badge" id="menu-profile-badge">GUEST</div>
@@ -298,6 +305,145 @@ export class MainMenu {
       this.bodyEl.querySelector("#hero-play")?.addEventListener("click", () => this.setTab("play"));
       this.bodyEl.querySelector("#hero-garage")?.addEventListener("click", () => this.setTab("garage"));
       this.bodyEl.querySelector("#hero-solo")?.addEventListener("click", () => this.callbacks.onLaunchSolo(this.selectedArena));
+      return;
+    }
+
+    if (this.activeTab === "howto") {
+      const weaponKeys = Object.keys(WEAPON_CONFIGS) as WeaponId[];
+      const modeKeys = ["ffa", "tdm", "core_control", "last_car_standing", "chaos_rush"] as const;
+      this.bodyEl.innerHTML = `
+        <section class="menu-panel howto-panel">
+          <div class="panel-title">HOW TO PLAY — COMPLETE GUIDE</div>
+          <div class="panel-sub">EVERYTHING A NEW DRIVER NEEDS TO KNOW · SURVIVE. DESTROY. DOMINATE.</div>
+
+          <div class="howto-grid">
+            <div class="howto-card">
+              <div class="panel-label">1. OBJECTIVE &amp; QUICK START</div>
+              <p class="howto-text"><strong>IRON DRIFT</strong> is a fast-paced 3D multiplayer vehicular combat game. Pick a vehicle in <strong>GARAGE</strong>, deploy to one of 4 arenas via <strong>PLAY</strong> (or test offline in <strong>SOLO PRACTICE</strong>), drift to charge your boost, collect weapon pickups, ram or shoot enemies, and avoid the central arena hazard. <strong>Kills = +${MATCH_CONSTANTS.KILL_SCORE} pts</strong>, <strong>Assists = +${MATCH_CONSTANTS.ASSIST_SCORE} pts</strong> (6s window).</p>
+            </div>
+
+            <div class="howto-card">
+              <div class="panel-label">2. CONTROLS — DESKTOP</div>
+              <div class="howto-kv">
+                <span><kbd>W</kbd>/<kbd>A</kbd>/<kbd>S</kbd>/<kbd>D</kbd></span><span>Accelerate / Steer / Brake &amp; Reverse</span>
+                <span><kbd>SPACE</kbd></span><span>Drift (sharper turn + builds Boost)</span>
+                <span><kbd>SHIFT</kbd></span><span>Boost (max speed + FOV surge)</span>
+                <span><kbd>LMB</kbd> or <kbd>J</kbd></span><span>Fire Primary Autocannon (infinite ammo)</span>
+                <span><kbd>RMB</kbd> or <kbd>E</kbd></span><span>Use Equipped Special Pickup Weapon</span>
+                <span><kbd>Q</kbd></span><span>Activate Vehicle Signature Ability</span>
+                <span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></span><span>Quick-swap Viper / Bruiser / Titan</span>
+                <span><kbd>F</kbd></span><span>Trigger Furnace Hazard immediately (Solo)</span>
+                <span><kbd>M</kbd> / <kbd>ESC</kbd></span><span>Mute Audio / Pause Menu</span>
+                <span><kbd>TAB</kbd> / <kbd>←</kbd><kbd>→</kbd></span><span>Cycle target (Spectator Mode)</span>
+              </div>
+            </div>
+
+            <div class="howto-card">
+              <div class="panel-label">3. CONTROLS — MOBILE &amp; TABLET</div>
+              <p class="howto-text">Hold your device in <strong>landscape</strong>. Touch anywhere on the left half for the <strong>floating thumb joystick</strong> (push up = gas, pull down = brake/reverse, left/right = steer). Use independent multi-touch buttons on the right for <strong>FIRE</strong>, <strong>SPEC</strong> (pickup), <strong>ABIL</strong> (signature), <strong>BST</strong> (boost), and <strong>DRFT</strong> (drift). Open <strong>SETTINGS</strong> to enable <em>Auto-Accelerate</em>, <em>Left-Handed Mirror</em>, sensitivity, button size, and opacity.</p>
+            </div>
+
+            <div class="howto-card">
+              <div class="panel-label">4. DRIVING, DRIFT, BOOST &amp; RAMMING</div>
+              <ul class="howto-list">
+                <li><strong>Drift to Charge Boost:</strong> Hold <kbd>SPACE</kbd> while driving above <strong>${PHYSICS_CONSTANTS.DRIFT_BOOST_MIN_SPEED} m/s</strong> to slide sideways and generate <strong>+${PHYSICS_CONSTANTS.DRIFT_BOOST_GEN_PER_SEC} boost/sec</strong>.</li>
+                <li><strong>Boost:</strong> Hold <kbd>SHIFT</kbd> to consume <strong>${PHYSICS_CONSTANTS.BOOST_CONSUMPTION_PER_SEC} boost/sec</strong> for <strong>${PHYSICS_CONSTANTS.BOOST_ACCEL_MULTIPLIER}×</strong> acceleration and top boost speed.</li>
+                <li><strong>Boost Pads:</strong> East &amp; West glowing cyan floor strips refill <strong>+32 boost</strong> and launch you forward.</li>
+                <li><strong>Ramming Damage:</strong> Closing speed above <strong>${PHYSICS_CONSTANTS.RAM_MIN_CLOSING_SPEED} m/s</strong> triggers heavy bumper damage: <code>(speed - 10) × 1.8 × Ram Multiplier</code>. Heavier rigs shove lighter cars farther!</li>
+                <li><strong>Every Obstacle Is Solid:</strong> Perimeter walls, bunkers, raised deck curbs, ramp guardrails, concrete Jersey barriers, oil drums, beacon posts, floodlights, and boulders all collide solidly.</li>
+              </ul>
+            </div>
+
+            <div class="howto-card howto-wide">
+              <div class="panel-label">5. ALL 7 VEHICLES &amp; SIGNATURE ABILITIES [<kbd>Q</kbd>]</div>
+              <div class="howto-table-wrap">
+                <table class="howto-table">
+                  <thead>
+                    <tr><th>Vehicle</th><th>Role</th><th>HP</th><th>Top / Boost</th><th>Ram</th><th>Ability [Q]</th></tr>
+                  </thead>
+                  <tbody>
+                    ${VEHICLE_IDS.map((id) => {
+                      const v = getVehicleConfig(id);
+                      const ab = ABILITY_CONFIGS[v.signatureAbility];
+                      return `<tr><td><strong>${v.displayName}</strong></td><td>${v.role}</td><td>${v.maxHp}</td><td>${v.topSpeed} / ${v.boostSpeed} m/s</td><td>${v.ramMultiplier}×</td><td>${ab.displayName} (${ab.cooldownSec}s cd)</td></tr>`;
+                    }).join("")}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="howto-card howto-wide">
+              <div class="panel-label">6. WEAPONS &amp; ARENA PICKUPS (12s RESPAWN)</div>
+              <div class="howto-table-wrap">
+                <table class="howto-table">
+                  <thead>
+                    <tr><th>Weapon</th><th>Slot</th><th>Key Stats / Effect</th></tr>
+                  </thead>
+                  <tbody>
+                    ${weaponKeys.map((wk) => {
+                      const w = WEAPON_CONFIGS[wk];
+                      const slot = wk === "autocannon" ? "Primary [LMB/J]" : "Pickup [RMB/E]";
+                      const details: string[] = [];
+                      if (w.damage > 0) details.push(`${w.damage} dmg`);
+                      if (w.healAmount) details.push(`+${w.healAmount} HP + clears debuffs`);
+                      if (w.splashRadius) details.push(`${w.splashRadius}m splash`);
+                      if (w.radius) details.push(`${w.radius}m radius`);
+                      if (w.slowFraction) details.push(`${Math.round(w.slowFraction * 100)}% slow`);
+                      if (w.armTimeSec) details.push(`${w.armTimeSec}s arming`);
+                      details.push(`${w.cooldownSec}s cd`);
+                      return `<tr><td><strong>${w.displayName}</strong></td><td>${slot}</td><td>${details.join(" · ")}</td></tr>`;
+                    }).join("")}
+                  </tbody>
+                </table>
+              </div>
+              <p class="howto-note">You can carry <strong>one special weapon</strong> at a time. Picking up a new glowing pad replaces your current slot. Pads respawn every <strong>${ARENA_CONSTANTS.PICKUP_RESPAWN_SECONDS}s</strong>.</p>
+            </div>
+
+            <div class="howto-card howto-wide">
+              <div class="panel-label">7. ALL 4 ARENAS &amp; CENTRAL HAZARDS</div>
+              <div class="howto-arena-grid">
+                ${ARENA_IDS.map((aid) => {
+                  const a = ARENA_CONFIGS[aid];
+                  return `<div class="howto-subcard"><strong>${a.name}</strong><div class="howto-note">${a.tagline}</div><div class="howto-note">Hazard: <strong>${a.hazardName}</strong> · ${a.hazardDps} DPS (${a.hazardActiveSec}s active / ${a.hazardCycleSec}s cycle) · Grip: ${Math.round(a.baseGripMultiplier * 100)}%</div></div>`;
+                }).join("")}
+              </div>
+              <p class="howto-note">All arenas share <strong>4 access ramps</strong> up to the central elevated deck — watch for the flashing <strong>4-second warning</strong> and pulsing top-center pill before the hazard erupts!</p>
+            </div>
+
+            <div class="howto-card">
+              <div class="panel-label">8. GAME MODES, OVERTIME &amp; RANKED</div>
+              <ul class="howto-list">
+                ${modeKeys.map((mk) => {
+                  const m = MODE_RULESETS[mk];
+                  return `<li><strong>${m.displayName}:</strong> ${m.description}</li>`;
+                }).join("")}
+                <li><strong>Overtime:</strong> Tied matches enter a <strong>${MATCH_CONSTANTS.OVERTIME_DURATION_SECONDS}s sudden-death Overtime</strong> — <strong>NO respawns</strong>!</li>
+                <li><strong>Respawn:</strong> Normal deaths respawn after <strong>${MATCH_CONSTANTS.RESPAWN_DELAY_SECONDS}s</strong> with <strong>${MATCH_CONSTANTS.SPAWN_INVULNERABILITY_SECONDS}s</strong> spawn shield.</li>
+                <li><strong>Ranked FFA:</strong> Server-authoritative Elo/MMR climbing from <em>Iron</em> to <em>Apex</em>.</li>
+              </ul>
+            </div>
+
+            <div class="howto-card">
+              <div class="panel-label">9. GARAGE, SOCIAL, PROGRESSION &amp; TIPS</div>
+              <ul class="howto-list">
+                <li><strong>Zero Pay-to-Win:</strong> Paint, wheels, decals, body kits, underglow &amp; exhaust flames are 100% visual cosmetics.</li>
+                <li><strong>Guest-First Persistence:</strong> No signup needed — edit your driver name in <strong>CAREER</strong> to track XP, account level, vehicle mastery, achievements, and match history.</li>
+                <li><strong>Play With Friends:</strong> Create a <strong>Private Room Code</strong>, form a 3-player <strong>Party</strong>, add friends, <strong>Spectate</strong> live games, or scrub match <strong>Replays</strong> in <strong>SOCIAL</strong>.</li>
+                <li><strong>Performance Tip:</strong> Switch between <strong>Low / Medium / High / Ultra</strong> graphics presets inside <strong>SETTINGS</strong> anytime for smooth 60 FPS on both desktop and mobile.</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="garage-footer" style="margin-top:14px">
+            <button type="button" id="howto-garage" class="secondary-btn">OPEN GARAGE</button>
+            <button type="button" id="howto-solo" class="hero-btn">SOLO PRACTICE</button>
+            <button type="button" id="howto-play" class="primary-btn">DEPLOY TO MATCH</button>
+          </div>
+        </section>
+      `;
+      this.bodyEl.querySelector("#howto-garage")?.addEventListener("click", () => this.setTab("garage"));
+      this.bodyEl.querySelector("#howto-solo")?.addEventListener("click", () => this.callbacks.onLaunchSolo(this.selectedArena));
+      this.bodyEl.querySelector("#howto-play")?.addEventListener("click", () => this.setTab("play"));
       return;
     }
 

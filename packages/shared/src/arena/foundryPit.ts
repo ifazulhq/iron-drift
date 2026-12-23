@@ -64,6 +64,38 @@ export interface PickupLocationDef {
   readonly slotType: "weapon" | "utility";
 }
 
+export interface PlacedBarrierDef {
+  readonly id: string;
+  readonly x: number;
+  readonly z: number;
+  readonly rotYDeg: number;
+  readonly scale: number;
+}
+
+export interface PlacedDrumDef {
+  readonly id: string;
+  readonly x: number;
+  readonly z: number;
+  readonly rotYDeg: number;
+  readonly scale: number;
+}
+
+export interface PlacedFloodlightDef {
+  readonly id: string;
+  readonly x: number;
+  readonly z: number;
+  readonly rotYDeg: number;
+  readonly scale: number;
+}
+
+export interface PlacedBoulderDef {
+  readonly id: string;
+  readonly x: number;
+  readonly z: number;
+  readonly rotYDeg: number;
+  readonly scale: number;
+}
+
 export interface FoundryPitLayout {
   readonly apothem: number;
   readonly wallHeight: number;
@@ -73,8 +105,15 @@ export interface FoundryPitLayout {
   readonly platformHalfSize: number;
   readonly platformHeight: number;
   readonly ramps: readonly RampDef[];
+  readonly rampGuardrails: readonly ObstacleBox[];
   readonly bunkerObstacles: readonly ObstacleBox[];
   readonly platformRetainingWalls: readonly ObstacleBox[];
+  readonly beaconPosts: readonly ObstacleBox[];
+  readonly jerseyBarriers: readonly PlacedBarrierDef[];
+  readonly drumProps: readonly PlacedDrumDef[];
+  readonly floodlights: readonly PlacedFloodlightDef[];
+  readonly inArenaBoulders: readonly PlacedBoulderDef[];
+  readonly propObstacles: readonly ObstacleBox[];
   readonly furnaceRadius: number;
   readonly furnaceCenterY: number;
   readonly boostPads: readonly BoostPadDef[];
@@ -260,6 +299,152 @@ const PICKUP_LOCATIONS: readonly PickupLocationDef[] = [
   { id: "pickup-se-outer", x: 20, y: 0, z: 54, slotType: "utility" }
 ];
 
+const JERSEY_BARRIERS: readonly PlacedBarrierDef[] = [
+  { id: "jersey-0", x: -22, z: -66.5, rotYDeg: 0, scale: 1.85 },
+  { id: "jersey-1", x: 22, z: -66.5, rotYDeg: 0, scale: 1.85 },
+  { id: "jersey-2", x: -22, z: 66.5, rotYDeg: 180, scale: 1.85 },
+  { id: "jersey-3", x: 22, z: 66.5, rotYDeg: 180, scale: 1.85 },
+  { id: "jersey-4", x: -66.5, z: -20, rotYDeg: 90, scale: 1.85 },
+  { id: "jersey-5", x: -66.5, z: 20, rotYDeg: 90, scale: 1.85 },
+  { id: "jersey-6", x: 66.5, z: -20, rotYDeg: -90, scale: 1.85 },
+  { id: "jersey-7", x: 66.5, z: 20, rotYDeg: -90, scale: 1.85 }
+];
+
+const DRUM_CLUSTER_CENTERS: ReadonlyArray<[number, number]> = [
+  [-43.5, -36],
+  [43.5, -36],
+  [-43.5, 36],
+  [43.5, 36],
+  [-64, -8],
+  [64, 8]
+];
+
+const DRUM_PROPS: readonly PlacedDrumDef[] = DRUM_CLUSTER_CENTERS.flatMap(([cx, cz], i) => [
+  { id: `drum-a-${i}`, x: cx, z: cz, rotYDeg: i * 42, scale: 1.28 },
+  { id: `drum-b-${i}`, x: cx + 0.95, z: cz + 0.45, rotYDeg: i * 87, scale: 1.28 },
+  { id: `drum-c-${i}`, x: cx + 0.35, z: cz - 0.92, rotYDeg: i * 19, scale: 1.28 }
+]);
+
+const FLOODLIGHTS: readonly PlacedFloodlightDef[] = [
+  { id: "floodlight-0", x: -(PLATFORM_HALF - 2.4), z: -(PLATFORM_HALF - 2.4), rotYDeg: 45, scale: 1.15 },
+  { id: "floodlight-1", x: PLATFORM_HALF - 2.4, z: -(PLATFORM_HALF - 2.4), rotYDeg: -45, scale: 1.15 },
+  { id: "floodlight-2", x: -(PLATFORM_HALF - 2.4), z: PLATFORM_HALF - 2.4, rotYDeg: 135, scale: 1.15 },
+  { id: "floodlight-3", x: PLATFORM_HALF - 2.4, z: PLATFORM_HALF - 2.4, rotYDeg: -135, scale: 1.15 }
+];
+
+const BEACON_POSTS: readonly ObstacleBox[] = [
+  [-PLATFORM_HALF + 1.2, -PLATFORM_HALF + 1.2],
+  [PLATFORM_HALF - 1.2, -PLATFORM_HALF + 1.2],
+  [-PLATFORM_HALF + 1.2, PLATFORM_HALF - 1.2],
+  [PLATFORM_HALF - 1.2, PLATFORM_HALF - 1.2]
+].map(([bx, bz], i) => ({
+  id: `beacon-post-${i}`,
+  minX: (bx ?? 0) - 0.32,
+  maxX: (bx ?? 0) + 0.32,
+  minY: PLATFORM_HEIGHT,
+  maxY: PLATFORM_HEIGHT + 4.4,
+  minZ: (bz ?? 0) - 0.32,
+  maxZ: (bz ?? 0) + 0.32
+}));
+
+/** Solid outer side guardrails on all 4 sloped ramps (leaves full 11m driving lane clear). */
+const RAMP_GUARDRAILS: readonly ObstacleBox[] = RAMPS.flatMap((r) => {
+  const railHalf = 0.24;
+  if (r.axis === "north" || r.axis === "south") {
+    return [
+      { id: `${r.id}-rail-l`, minX: r.minX - railHalf, maxX: r.minX + railHalf, minY: 0, maxY: PLATFORM_HEIGHT + 0.8, minZ: r.minZ, maxZ: r.maxZ },
+      { id: `${r.id}-rail-r`, minX: r.maxX - railHalf, maxX: r.maxX + railHalf, minY: 0, maxY: PLATFORM_HEIGHT + 0.8, minZ: r.minZ, maxZ: r.maxZ }
+    ];
+  }
+  return [
+    { id: `${r.id}-rail-l`, minX: r.minX, maxX: r.maxX, minY: 0, maxY: PLATFORM_HEIGHT + 0.8, minZ: r.minZ - railHalf, maxZ: r.minZ + railHalf },
+    { id: `${r.id}-rail-r`, minX: r.minX, maxX: r.maxX, minY: 0, maxY: PLATFORM_HEIGHT + 0.8, minZ: r.maxZ - railHalf, maxZ: r.maxZ + railHalf }
+  ];
+});
+
+const IN_ARENA_BOULDERS: readonly PlacedBoulderDef[] = [
+  { id: "boulder-0", x: -53, z: -27, rotYDeg: 18, scale: 3.4 },
+  { id: "boulder-1", x: 52, z: -29, rotYDeg: 120, scale: 3.8 },
+  { id: "boulder-2", x: -55, z: 25, rotYDeg: 240, scale: 3.2 },
+  { id: "boulder-3", x: 54, z: 24, rotYDeg: 65, scale: 3.6 }
+];
+
+const BARRIER_OBSTACLES: readonly ObstacleBox[] = JERSEY_BARRIERS.map((b) => {
+  const halfLen = 0.77 * b.scale;
+  const halfThick = 0.34 * b.scale;
+  const rotated = Math.abs(b.rotYDeg) === 90;
+  const hx = rotated ? halfThick : halfLen;
+  const hz = rotated ? halfLen : halfThick;
+  return {
+    id: b.id,
+    minX: b.x - hx,
+    maxX: b.x + hx,
+    minY: 0,
+    maxY: 0.84 * b.scale,
+    minZ: b.z - hz,
+    maxZ: b.z + hz
+  };
+});
+
+const DRUM_OBSTACLES: readonly ObstacleBox[] = DRUM_PROPS.map((d) => {
+  const r = 0.28 * d.scale;
+  return {
+    id: d.id,
+    minX: d.x - r,
+    maxX: d.x + r,
+    minY: 0,
+    maxY: 0.88 * d.scale,
+    minZ: d.z - r,
+    maxZ: d.z + r
+  };
+});
+
+const FLOODLIGHT_OBSTACLES: readonly ObstacleBox[] = FLOODLIGHTS.map((f) => {
+  const r = 0.45 * f.scale;
+  return {
+    id: f.id,
+    minX: f.x - r,
+    maxX: f.x + r,
+    minY: PLATFORM_HEIGHT,
+    maxY: PLATFORM_HEIGHT + 2.4 * f.scale,
+    minZ: f.z - r,
+    maxZ: f.z + r
+  };
+});
+
+const BOULDER_OBSTACLES: readonly ObstacleBox[] = IN_ARENA_BOULDERS.map((b) => {
+  // Approximate inner solid mass of boulder_01 (~1.27m x 1.0m x 1.83m)
+  const r = 0.62 * b.scale;
+  return {
+    id: b.id,
+    minX: b.x - r,
+    maxX: b.x + r,
+    minY: 0,
+    maxY: 0.95 * b.scale,
+    minZ: b.z - r,
+    maxZ: b.z + r
+  };
+});
+
+const PROP_OBSTACLES: readonly ObstacleBox[] = [
+  ...BARRIER_OBSTACLES,
+  ...DRUM_OBSTACLES,
+  ...BEACON_POSTS,
+  ...FLOODLIGHT_OBSTACLES,
+  ...RAMP_GUARDRAILS
+];
+
+/**
+ * Returns biome-specific static obstacle boxes (e.g., scanned canyon/glacial boulders
+ * that appear inside Dust Devil and Frostbite).
+ */
+export function getBiomeExtraObstacles(arenaId: string): readonly ObstacleBox[] {
+  if (arenaId === "dust_devil" || arenaId === "frostbite") {
+    return BOULDER_OBSTACLES;
+  }
+  return [];
+}
+
 export const FOUNDRY_PIT_LAYOUT: FoundryPitLayout = {
   apothem: APOTHEM,
   wallHeight: WALL_HEIGHT,
@@ -269,8 +454,15 @@ export const FOUNDRY_PIT_LAYOUT: FoundryPitLayout = {
   platformHalfSize: PLATFORM_HALF,
   platformHeight: PLATFORM_HEIGHT,
   ramps: RAMPS,
+  rampGuardrails: RAMP_GUARDRAILS,
   bunkerObstacles: BUNKER_OBSTACLES,
   platformRetainingWalls: RETAINING_CURBS,
+  beaconPosts: BEACON_POSTS,
+  jerseyBarriers: JERSEY_BARRIERS,
+  drumProps: DRUM_PROPS,
+  floodlights: FLOODLIGHTS,
+  inArenaBoulders: IN_ARENA_BOULDERS,
+  propObstacles: PROP_OBSTACLES,
   furnaceRadius: FURNACE_RADIUS,
   furnaceCenterY: PLATFORM_HEIGHT,
   boostPads: BOOST_PADS,

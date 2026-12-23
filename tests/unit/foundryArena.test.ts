@@ -151,4 +151,68 @@ describe("Phase 2 — The Foundry Pit Arena", () => {
     const safest = selectFarthestSafeSpawn([{ x: 0, z: 50 }]);
     expect(safest.z).toBeLessThan(0); // North side
   });
+
+  it("collides cleanly with every prop obstacle (barriers, drums, posts, floodlights, ramp rails, biome boulders)", () => {
+    const cfg = getVehicleConfig("viper");
+    const r = cfg.dimensions.collisionRadius;
+
+    expect(FOUNDRY_PIT_LAYOUT.jerseyBarriers.length).toBe(8);
+    expect(FOUNDRY_PIT_LAYOUT.drumProps.length).toBe(18);
+    expect(FOUNDRY_PIT_LAYOUT.beaconPosts.length).toBe(4);
+    expect(FOUNDRY_PIT_LAYOUT.floodlights.length).toBe(4);
+    expect(FOUNDRY_PIT_LAYOUT.rampGuardrails.length).toBe(8);
+    expect(FOUNDRY_PIT_LAYOUT.propObstacles.length).toBe(42);
+    expect(FOUNDRY_PIT_LAYOUT.inArenaBoulders.length).toBe(4);
+
+    // Jersey barrier (jersey-0 at -22, -66.5)
+    const barrierCar = createVehicleState("jb", cfg, -22, 0, -65.2);
+    barrierCar.vz = -18;
+    expect(resolveFoundryCollisions(barrierCar, r, 1.0, 1 / 60, "foundry_pit")).not.toBeNull();
+
+    // Oil drum cluster (drum-a-0 at -43.5, -36)
+    const drumCar = createVehicleState("dr", cfg, -43.5, 0, -35.2);
+    drumCar.vz = -12;
+    expect(resolveFoundryCollisions(drumCar, r, 1.0, 1 / 60, "foundry_pit")).not.toBeNull();
+
+    // Central deck corner beacon post (beacon-post-0 at -13.8, -13.8, y=2.5)
+    const postCar = createVehicleState("bp", cfg, -13.8, 2.5, -13.0);
+    postCar.vz = -10;
+    expect(resolveFoundryCollisions(postCar, r, 1.0, 1 / 60, "foundry_pit")).not.toBeNull();
+
+    // Tripod floodlight on central deck (floodlight-0 at -12.6, -12.6, y=2.5)
+    const floodCar = createVehicleState("fl", cfg, -12.6, 2.5, -11.7);
+    floodCar.vz = -10;
+    expect(resolveFoundryCollisions(floodCar, r, 1.0, 1 / 60, "foundry_pit")).not.toBeNull();
+
+    // Ramp side guardrail (ramp-n-rail-l at x=-5.5, z=-21, y=1.25)
+    const railCar = createVehicleState("rg", cfg, -4.8, 1.25, -21);
+    railCar.vx = -14;
+    expect(resolveFoundryCollisions(railCar, r, 1.0, 1 / 60, "foundry_pit")).not.toBeNull();
+
+    // Verify all in-arena boulders and physical props sit strictly inside the octagon
+    for (const b of FOUNDRY_PIT_LAYOUT.inArenaBoulders) {
+      expect(isInsideFoundryArena(b.x, b.z, 5)).toBe(true);
+    }
+    for (const b of FOUNDRY_PIT_LAYOUT.jerseyBarriers) {
+      expect(isInsideFoundryArena(b.x, b.z, 1)).toBe(true);
+    }
+    for (const d of FOUNDRY_PIT_LAYOUT.drumProps) {
+      expect(isInsideFoundryArena(d.x, d.z, 1)).toBe(true);
+    }
+
+    // Biome-specific canyon/glacial boulders collide in dust_devil & frostbite, not foundry_pit/neon_district
+    const dustBoulderCar = createVehicleState("bd", cfg, -53, 0, -23.6);
+    dustBoulderCar.vz = -15;
+    const dustHit = resolveFoundryCollisions(dustBoulderCar, r, 1.0, 1 / 60, "dust_devil");
+    expect(dustHit?.entityB).toBe("boulder-0");
+
+    const frostBoulderCar = createVehicleState("bf", cfg, -53, 0, -23.6);
+    frostBoulderCar.vz = -15;
+    const frostHit = resolveFoundryCollisions(frostBoulderCar, r, 1.0, 1 / 60, "frostbite");
+    expect(frostHit?.entityB).toBe("boulder-0");
+
+    const foundryClearCar = createVehicleState("bc", cfg, -53, 0, -23.6);
+    foundryClearCar.vz = -15;
+    expect(resolveFoundryCollisions(foundryClearCar, r, 1.0, 1 / 60, "foundry_pit")).toBeNull();
+  });
 });

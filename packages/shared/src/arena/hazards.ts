@@ -3,6 +3,7 @@ import { resolveStaticObstacle } from "../physics/collision.js";
 import type { CollisionEvent, VehicleSimState } from "../physics/types.js";
 import {
   FOUNDRY_PIT_LAYOUT,
+  getBiomeExtraObstacles,
   resolveOctagonArenaBounds,
   sampleFoundryElevation,
   type BoostPadDef,
@@ -213,17 +214,20 @@ export function selectFarthestSafeSpawn(
 }
 
 /**
- * Runs complete Foundry Pit static collision + smooth elevation update:
+ * Runs complete arena static collision + smooth elevation update:
  *  - Octagonal 140m x 140m perimeter wall containment
  *  - Four symmetric L-shaped pillar bunkers
  *  - Central platform retaining curbs (when vehicle is below deck edge)
+ *  - ALL physical props & small obstacles (ramp guardrails, Jersey road barriers,
+ *    55-gal oil drums, beacon posts, tripod floodlights, and biome boulders)
  *  - Smooth ground elevation across floor, ramps, and central deck
  */
 export function resolveFoundryCollisions(
   state: VehicleSimState,
   radius: number,
   nowSec: number,
-  dt: number
+  dt: number,
+  arenaId = "foundry_pit"
 ): CollisionEvent | null {
   let strongestEvent: CollisionEvent | null = null;
   const record = (evt: CollisionEvent | null): void => {
@@ -233,28 +237,49 @@ export function resolveFoundryCollisions(
     }
   };
 
-  // 1. Octagonal perimeter walls
-  record(resolveOctagonArenaBounds(state, radius, nowSec));
-
-  // 2. Four L-shaped pillar bunkers
+  // Run static resolution pass twice for crisp corner/cluster stability
+  // (e.g., squeezing between drums & bunkers or barriers & perimeter walls).
   const bunkers = FOUNDRY_PIT_LAYOUT.bunkerObstacles;
-  for (let i = 0; i < bunkers.length; i++) {
-    const obs = bunkers[i];
-    if (!obs) continue;
-    record(resolveStaticObstacle(state, radius, obs, nowSec));
-  }
+  const curbs = FOUNDRY_PIT_LAYOUT.platformRetainingWalls;
+  const props = FOUNDRY_PIT_LAYOUT.propObstacles;
+  const extras = getBiomeExtraObstacles(arenaId);
 
-  // 3. Central platform retaining curbs (solid if vehicle is still below deck height)
-  if (state.y < FOUNDRY_PIT_LAYOUT.platformHeight - 0.55) {
-    const curbs = FOUNDRY_PIT_LAYOUT.platformRetainingWalls;
-    for (let i = 0; i < curbs.length; i++) {
-      const obs = curbs[i];
+  for (let pass = 0; pass < 2; pass++) {
+    // 1. Octagonal perimeter walls
+    record(resolveOctagonArenaBounds(state, radius, nowSec));
+
+    // 2. Four L-shaped pillar bunkers
+    for (let i = 0; i < bunkers.length; i++) {
+      const obs = bunkers[i];
+      if (!obs) continue;
+      record(resolveStaticObstacle(state, radius, obs, nowSec));
+    }
+
+    // 3. Central platform retaining curbs (solid if vehicle is still below deck height)
+    if (state.y < FOUNDRY_PIT_LAYOUT.platformHeight - 0.55) {
+      for (let i = 0; i < curbs.length; i++) {
+        const obs = curbs[i];
+        if (!obs) continue;
+        record(resolveStaticObstacle(state, radius, obs, nowSec));
+      }
+    }
+
+    // 4. Every placed arena prop, guardrail, post, floodlight, drum & Jersey barrier
+    for (let i = 0; i < props.length; i++) {
+      const obs = props[i];
+      if (!obs) continue;
+      record(resolveStaticObstacle(state, radius, obs, nowSec));
+    }
+
+    // 5. Biome-specific scanned boulders (Dust Devil & Frostbite)
+    for (let i = 0; i < extras.length; i++) {
+      const obs = extras[i];
       if (!obs) continue;
       record(resolveStaticObstacle(state, radius, obs, nowSec));
     }
   }
 
-  // 4. Smooth vertical elevation across ground, 4 ramps, and 30m central platform
+  // 6. Smooth vertical elevation across ground, 4 ramps, and 30m central platform
   const targetY = sampleFoundryElevation(state.x, state.z);
   const elevAlpha = 1 - Math.exp(-16 * Math.max(0.001, dt));
   state.y += (targetY - state.y) * elevAlpha;

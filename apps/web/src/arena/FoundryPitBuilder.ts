@@ -35,6 +35,170 @@ interface FireBillboard {
   speed: number;
   offsetX: number;
   offsetZ: number;
+  baseWidth: number;
+  baseHeight: number;
+  swayPhase: number;
+}
+
+interface EmberSpark {
+  entity: pc.Entity;
+  phase: number;
+  speed: number;
+  radius: number;
+  angle: number;
+  spinSpeed: number;
+}
+
+interface FurnaceSmoke {
+  entity: pc.Entity;
+  phase: number;
+  speed: number;
+  offsetX: number;
+  offsetZ: number;
+}
+
+/**
+ * Generates a realistic multi-tongue licking flame texture (bright white-gold core,
+ * turbulent orange body, curling ragged crimson tips fading cleanly to alpha 0).
+ */
+function makeFlameTongueTexture(
+  device: pc.GraphicsDevice,
+  palette: "fire" | "cryo" | "plasma"
+): pc.Texture {
+  const canvas = document.createElement("canvas");
+  canvas.width = 128;
+  canvas.height = 256;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    ctx.clearRect(0, 0, 128, 256);
+
+    const drawTongue = (
+      cx: number,
+      baseW: number,
+      topY: number,
+      bend: number,
+      innerColor: string,
+      midColor: string,
+      tipColor: string
+    ): void => {
+      const grad = ctx.createLinearGradient(cx, 248, cx + bend, topY);
+      grad.addColorStop(0.0, "rgba(255,255,255,0)");
+      grad.addColorStop(0.14, innerColor);
+      grad.addColorStop(0.52, midColor);
+      grad.addColorStop(0.84, tipColor);
+      grad.addColorStop(1.0, "rgba(0,0,0,0)");
+      ctx.fillStyle = grad;
+
+      ctx.beginPath();
+      ctx.moveTo(cx - baseW * 0.65, 248);
+      for (let i = 0; i <= 20; i++) {
+        const t = i / 20;
+        const y = 248 - t * (248 - topY);
+        const w = baseW * Math.pow(1 - t, 0.78) * (1 + Math.sin(t * 14 + cx) * 0.14);
+        const sway = Math.sin(t * 5.2) * bend * t;
+        ctx.lineTo(cx - w + sway, y);
+      }
+      ctx.lineTo(cx + bend * 0.85, topY);
+      for (let i = 20; i >= 0; i--) {
+        const t = i / 20;
+        const y = 248 - t * (248 - topY);
+        const w = baseW * Math.pow(1 - t, 0.78) * (1 + Math.cos(t * 13 + cx) * 0.16);
+        const sway = Math.sin(t * 5.2) * bend * t;
+        ctx.lineTo(cx + w + sway, y);
+      }
+      ctx.closePath();
+      ctx.fill();
+    };
+
+    if (palette === "cryo") {
+      drawTongue(64, 46, 18, 12, "rgba(235,252,255,0.92)", "rgba(90,210,255,0.72)", "rgba(20,90,200,0.28)");
+      drawTongue(40, 28, 52, -16, "rgba(220,248,255,0.85)", "rgba(75,195,255,0.62)", "rgba(18,80,190,0.22)");
+      drawTongue(88, 28, 44, 18, "rgba(220,248,255,0.85)", "rgba(75,195,255,0.62)", "rgba(18,80,190,0.22)");
+    } else if (palette === "plasma") {
+      drawTongue(64, 46, 16, -12, "rgba(255,220,255,0.92)", "rgba(185,70,255,0.76)", "rgba(70,12,160,0.28)");
+      drawTongue(42, 28, 48, -18, "rgba(220,245,255,0.84)", "rgba(80,185,255,0.65)", "rgba(90,20,170,0.24)");
+      drawTongue(86, 28, 42, 16, "rgba(255,210,255,0.84)", "rgba(210,60,255,0.65)", "rgba(85,15,150,0.24)");
+    } else {
+      // Real turbulent fire: outer deep crimson-orange envelope + mid golden blaze + white-hot core
+      drawTongue(64, 52, 10, 14, "rgba(255,210,80,0.95)", "rgba(255,95,12,0.82)", "rgba(165,20,4,0.26)");
+      drawTongue(38, 30, 56, -18, "rgba(255,195,65,0.88)", "rgba(255,80,10,0.7)", "rgba(145,16,2,0.22)");
+      drawTongue(90, 30, 46, 20, "rgba(255,195,65,0.88)", "rgba(255,80,10,0.7)", "rgba(145,16,2,0.22)");
+      drawTongue(64, 24, 96, 5, "rgba(255,255,235,1)", "rgba(255,235,130,0.9)", "rgba(255,140,24,0.2)");
+    }
+  }
+
+  const tex = new pc.Texture(device, {
+    width: canvas.width,
+    height: canvas.height,
+    format: pc.PIXELFORMAT_RGBA8,
+    mipmaps: true
+  });
+  tex.setSource(canvas);
+  tex.addressU = pc.ADDRESS_CLAMP_TO_EDGE;
+  tex.addressV = pc.ADDRESS_CLAMP_TO_EDGE;
+  return tex;
+}
+
+/**
+ * Generates a realistic cracked dark basalt / molten magma vein plate texture
+ * for the recessed central furnace pit core.
+ */
+function makeMoltenMagmaTexture(device: pc.GraphicsDevice, isCryo: boolean): pc.Texture {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    ctx.fillStyle = isCryo ? "#183344" : "#1B110D";
+    ctx.fillRect(0, 0, 256, 256);
+
+    // Molten glowing vein fissures
+    ctx.lineCap = "round";
+    for (let i = 0; i < 36; i++) {
+      const x0 = ((i * 73) % 256);
+      const y0 = ((i * 139) % 256);
+      const ang = ((i * 47) % 360) * (Math.PI / 180);
+      const len = 32 + (i % 5) * 18;
+      const x1 = x0 + Math.cos(ang) * len;
+      const y1 = y0 + Math.sin(ang) * len;
+
+      ctx.strokeStyle = isCryo ? "rgba(95,215,255,0.65)" : "rgba(255,88,12,0.72)";
+      ctx.lineWidth = 7;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.stroke();
+
+      ctx.strokeStyle = isCryo ? "rgba(225,250,255,0.92)" : "rgba(255,220,110,0.92)";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.stroke();
+    }
+
+    // Dark cooled slag crust patches for sharp real-world heat contrast
+    for (let i = 0; i < 28; i++) {
+      const cx = (i * 97 + 19) % 256;
+      const cy = (i * 61 + 43) % 256;
+      const r = 10 + (i % 4) * 7;
+      ctx.fillStyle = isCryo ? "rgba(18,38,54,0.88)" : "rgba(22,16,14,0.92)";
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  const tex = new pc.Texture(device, {
+    width: canvas.width,
+    height: canvas.height,
+    format: pc.PIXELFORMAT_RGBA8,
+    mipmaps: true
+  });
+  tex.setSource(canvas);
+  tex.addressU = pc.ADDRESS_REPEAT;
+  tex.addressV = pc.ADDRESS_REPEAT;
+  return tex;
 }
 
 interface TexBinding {
@@ -299,6 +463,8 @@ export class FoundryPitBuilder {
   private readonly coreControlRing: pc.Entity;
   private readonly steamPuffs: SteamPuff[] = [];
   private readonly fireBillboards: FireBillboard[] = [];
+  private readonly emberSparks: EmberSpark[] = [];
+  private readonly furnaceSmoke: FurnaceSmoke[] = [];
   private readonly overheadProps: pc.Entity[] = [];
   private animTime = 0;
   private entityCount = 0;
@@ -378,12 +544,21 @@ export class FoundryPitBuilder {
           ? "rgba(198,222,245,0.2)"
           : "rgba(180,188,196,0.14)";
     const steamTex = makeSoftCloudTexture(app.graphicsDevice, steamColorInner, steamColorMid);
-    const fireTex = makeSoftCloudTexture(
+    const firePalette =
+      arenaId === "frostbite" ? "cryo" : arenaId === "neon_district" ? "plasma" : "fire";
+    const flameTex = makeFlameTongueTexture(app.graphicsDevice, firePalette);
+    const sparkTex = makeSoftCloudTexture(
       app.graphicsDevice,
-      arenaId === "frostbite" ? "rgba(180,235,255,0.85)" : arenaId === "neon_district" ? "rgba(220,120,255,0.85)" : "rgba(255,220,120,0.88)",
-      arenaId === "frostbite" ? "rgba(60,180,255,0.42)" : arenaId === "neon_district" ? "rgba(120,30,220,0.42)" : "rgba(255,95,24,0.45)"
+      arenaId === "frostbite" ? "rgba(220,250,255,1)" : "rgba(255,245,190,1)",
+      arenaId === "frostbite" ? "rgba(80,200,255,0.5)" : "rgba(255,120,20,0.55)"
     );
-    this.ownedTextures.push(steamTex, fireTex);
+    const darkSmokeTex = makeSoftCloudTexture(
+      app.graphicsDevice,
+      "rgba(28,26,26,0.58)",
+      "rgba(18,16,18,0.24)"
+    );
+    const magmaTex = makeMoltenMagmaTexture(app.graphicsDevice, arenaId === "frostbite");
+    this.ownedTextures.push(steamTex, flameTex, sparkTex, darkSmokeTex, magmaTex);
 
     const steamMat = new pc.StandardMaterial();
     steamMat.diffuse = new pc.Color(0.9, 0.9, 0.94);
@@ -397,16 +572,38 @@ export class FoundryPitBuilder {
     steamMat.update();
 
     const fireMat = new pc.StandardMaterial();
-    fireMat.diffuse = new pc.Color().fromString(pal.hazardHex);
-    fireMat.emissive = new pc.Color().fromString(pal.hazardHex);
-    fireMat.emissiveMap = fireTex;
-    fireMat.emissiveIntensity = 2.6;
-    fireMat.opacityMap = fireTex;
+    fireMat.diffuse = new pc.Color(0, 0, 0);
+    fireMat.emissive = new pc.Color(1, 1, 1);
+    fireMat.emissiveMap = flameTex;
+    fireMat.emissiveIntensity = 2.85;
+    fireMat.opacityMap = flameTex;
     fireMat.opacityMapChannel = "a";
     fireMat.blendType = pc.BLEND_ADDITIVEALPHA;
     fireMat.depthWrite = false;
     fireMat.cull = pc.CULLFACE_NONE;
     fireMat.update();
+
+    const sparkMat = new pc.StandardMaterial();
+    sparkMat.diffuse = new pc.Color(0, 0, 0);
+    sparkMat.emissive = new pc.Color(1, 0.85, 0.45);
+    sparkMat.emissiveMap = sparkTex;
+    sparkMat.emissiveIntensity = 4.2;
+    sparkMat.opacityMap = sparkTex;
+    sparkMat.opacityMapChannel = "a";
+    sparkMat.blendType = pc.BLEND_ADDITIVEALPHA;
+    sparkMat.depthWrite = false;
+    sparkMat.cull = pc.CULLFACE_NONE;
+    sparkMat.update();
+
+    const furnaceSmokeMat = new pc.StandardMaterial();
+    furnaceSmokeMat.diffuse = new pc.Color(0.14, 0.13, 0.13);
+    furnaceSmokeMat.opacityMap = darkSmokeTex;
+    furnaceSmokeMat.opacityMapChannel = "a";
+    furnaceSmokeMat.opacity = 0.62;
+    furnaceSmokeMat.blendType = pc.BLEND_NORMAL;
+    furnaceSmokeMat.depthWrite = false;
+    furnaceSmokeMat.cull = pc.CULLFACE_NONE;
+    furnaceSmokeMat.update();
 
     const signTex = makeArenaSignTexture(
       app.graphicsDevice,
@@ -424,7 +621,17 @@ export class FoundryPitBuilder {
     signMat.useMetalness = true;
     signMat.update();
 
-    this.furnaceCoreMat = createMat("#2E1206", 0.2, 0.4, pal.hazardHex, 0.55);
+    this.furnaceCoreMat = new pc.StandardMaterial();
+    this.furnaceCoreMat.diffuseMap = magmaTex;
+    this.furnaceCoreMat.emissiveMap = magmaTex;
+    this.furnaceCoreMat.emissive = new pc.Color(1, 1, 1);
+    this.furnaceCoreMat.emissiveIntensity = 1.1;
+    this.furnaceCoreMat.diffuseMapTiling.set(2, 2);
+    this.furnaceCoreMat.emissiveMapTiling.set(2, 2);
+    this.furnaceCoreMat.metalness = 0.1;
+    this.furnaceCoreMat.gloss = 0.25;
+    this.furnaceCoreMat.useMetalness = true;
+    this.furnaceCoreMat.update();
     this.beaconMat = createMat("#4A341F", 0.2, 0.7, pal.accentHex, 0.55);
     this.boostMat = createMat(COLOR_PALETTE.secondary, 0.15, 0.75, COLOR_PALETTE.secondary, 1.5);
 
@@ -447,6 +654,8 @@ export class FoundryPitBuilder {
       coreRingMat,
       steamMat,
       fireMat,
+      sparkMat,
+      furnaceSmokeMat,
       signMat,
       this.furnaceCoreMat,
       this.beaconMat,
@@ -459,7 +668,13 @@ export class FoundryPitBuilder {
     this.buildCentralPlatformAndRamps(deckMat, rampMat, ribMat, hazardMat);
     this.buildBunkers(bunkerMat, ribMat, hazardMat);
     this.buildBoostPads(ribMat);
-    const { plumeGroup, light } = this.buildFurnaceHazard(ribMat, grateMat, fireMat);
+    const { plumeGroup, light } = this.buildFurnaceHazard(
+      ribMat,
+      grateMat,
+      fireMat,
+      sparkMat,
+      furnaceSmokeMat
+    );
     this.furnacePlumeGroup = plumeGroup;
     this.furnaceLight = light;
     this.buildPickupPads(weaponPadMat, utilityPadMat);
@@ -642,65 +857,34 @@ export class FoundryPitBuilder {
       ]);
       if (this.destroyed) return;
 
-      // Photorealistic Jersey road barriers flanking outer wall edges
-      const barrierCoords: ReadonlyArray<[number, number, number]> = [
-        [-22, -66.5, 0],
-        [22, -66.5, 0],
-        [-22, 66.5, 180],
-        [22, 66.5, 180],
-        [-66.5, -20, 90],
-        [-66.5, 20, 90],
-        [66.5, -20, -90],
-        [66.5, 20, -90]
-      ];
-      barrierCoords.forEach(([x, z, ry], i) => {
-        place("prop-concrete-barrier", x, 0.02, z, ry, 1.85, `jersey-${i}`);
-      });
+      // Read exact shared coordinates from FOUNDRY_PIT_LAYOUT so visuals === server collision
+      for (const b of FOUNDRY_PIT_LAYOUT.jerseyBarriers) {
+        place("prop-concrete-barrier", b.x, 0.02, b.z, b.rotYDeg, b.scale, b.id);
+      }
 
-      // Rusted steel 55-gallon drum clusters tucked into outer bunker alcoves
-      const drumClusters: ReadonlyArray<[number, number]> = [
-        [-43.5, -36],
-        [43.5, -36],
-        [-43.5, 36],
-        [43.5, 36],
-        [-64, -8],
-        [64, 8]
-      ];
-      drumClusters.forEach(([cx, cz], i) => {
-        place("prop-barrel", cx, 0.02, cz, i * 42, 1.28, `drum-a-${i}`);
-        place("prop-barrel", cx + 0.95, 0.02, cz + 0.45, i * 87, 1.28, `drum-b-${i}`);
-        place("prop-barrel", cx + 0.35, 0.02, cz - 0.92, i * 19, 1.28, `drum-c-${i}`);
-      });
+      for (const d of FOUNDRY_PIT_LAYOUT.drumProps) {
+        place("prop-barrel", d.x, 0.02, d.z, d.rotYDeg, d.scale, d.id);
+      }
 
-      // Tripod industrial work floodlights at the 4 central deck corners (base lifted +0.77*scale!)
-      const pHalf = FOUNDRY_PIT_LAYOUT.platformHalfSize;
       const pY = FOUNDRY_PIT_LAYOUT.platformHeight;
-      const lightScale = 1.15;
-      const lightLift = 0.77 * lightScale;
-      const corners: ReadonlyArray<[number, number, number]> = [
-        [-pHalf + 2.4, -pHalf + 2.4, 45],
-        [pHalf - 2.4, -pHalf + 2.4, -45],
-        [-pHalf + 2.4, pHalf - 2.4, 135],
-        [pHalf - 2.4, pHalf - 2.4, -135]
-      ];
-      corners.forEach(([x, z, ry], i) => {
-        place("prop-floodlight", x, pY + lightLift, z, ry, lightScale, `floodlight-${i}`);
-      });
+      for (const f of FOUNDRY_PIT_LAYOUT.floodlights) {
+        const lift = 0.77 * f.scale;
+        place("prop-floodlight", f.x, pY + lift, f.z, f.rotYDeg, f.scale, f.id);
+      }
 
-      // Real photogrammetry boulders framing Dust Devil canyon & Frostbite glacial rim
+      // Real photogrammetry boulders (in-arena solid boulders read from shared layout + outer scenic ring)
       if (this.arenaId === "dust_devil" || this.arenaId === "frostbite") {
-        const rockCoords: ReadonlyArray<[number, number, number, number]> = [
-          [-56, -52, 4.2, 18],
-          [54, -54, 4.8, 120],
-          [-58, 52, 3.8, 240],
-          [56, 50, 4.5, 65],
+        for (const rock of FOUNDRY_PIT_LAYOUT.inArenaBoulders) {
+          place("prop-boulder", rock.x, rock.scale * 0.04, rock.z, rock.rotYDeg, rock.scale, rock.id);
+        }
+        const outerRocks: ReadonlyArray<[number, number, number, number]> = [
           [-84, -34, 8.5, 40],
           [86, 30, 9.5, 195],
           [32, -88, 10.5, 85],
           [-34, 86, 9.0, 290]
         ];
-        rockCoords.forEach(([x, z, sc, ry], i) => {
-          place("prop-boulder", x, sc * 0.04, z, ry, sc, `boulder-${i}`);
+        outerRocks.forEach(([x, z, sc, ry], i) => {
+          place("prop-boulder", x, sc * 0.04, z, ry, sc, `boulder-outer-${i}`);
         });
       }
     } catch (err) {
@@ -1080,7 +1264,9 @@ export class FoundryPitBuilder {
   private buildFurnaceHazard(
     ribMat: pc.StandardMaterial,
     grateMat: pc.StandardMaterial,
-    fireMat: pc.StandardMaterial
+    fireMat: pc.StandardMaterial,
+    sparkMat: pc.StandardMaterial,
+    smokeMat: pc.StandardMaterial
   ): { plumeGroup: pc.Entity; light: pc.LightComponent } {
     const y = FOUNDRY_PIT_LAYOUT.furnaceCenterY;
     const d = FOUNDRY_PIT_LAYOUT.furnaceRadius * 2;
@@ -1096,19 +1282,52 @@ export class FoundryPitBuilder {
     const plumeGroup = new pc.Entity("furnace-plume-group");
     plumeGroup.enabled = false;
     this.root.addChild(plumeGroup);
-    for (let i = 0; i < 8; i++) {
-      const ang = (i / 8) * Math.PI * 2;
-      const rad = i % 2 === 0 ? 1.4 : 2.8;
-      const b = new pc.Entity(`furnace-fire-${i}`);
+
+    // 16 jagged, licking real flame-tongue billboards arranged across the molten pit
+    for (let i = 0; i < 16; i++) {
+      const ang = (i / 16) * Math.PI * 2;
+      const rad = i < 4 ? 0.8 : i < 10 ? 2.2 : 3.6;
+      const b = new pc.Entity(`furnace-flame-${i}`);
       b.addComponent("render", { type: "plane", material: fireMat, castShadows: false, receiveShadows: false });
-      b.setLocalScale(6.2, 1, 7.6);
       plumeGroup.addChild(b);
       this.fireBillboards.push({
         entity: b,
-        phase: i / 8,
-        speed: 0.95 + (i % 3) * 0.18,
+        phase: (i * 0.19) % 1,
+        speed: 1.05 + (i % 4) * 0.22,
         offsetX: Math.cos(ang) * rad,
-        offsetZ: Math.sin(ang) * rad
+        offsetZ: Math.sin(ang) * rad,
+        baseWidth: 3.4 + (i % 3) * 1.1,
+        baseHeight: 5.8 + (i % 4) * 1.45,
+        swayPhase: i * 1.37
+      });
+    }
+
+    // 24 tiny fast-rising glowing ember sparks spiraling above the blaze
+    for (let i = 0; i < 24; i++) {
+      const s = new pc.Entity(`furnace-spark-${i}`);
+      s.addComponent("render", { type: "plane", material: sparkMat, castShadows: false, receiveShadows: false });
+      plumeGroup.addChild(s);
+      this.emberSparks.push({
+        entity: s,
+        phase: (i * 0.13) % 1,
+        speed: 0.72 + (i % 5) * 0.16,
+        radius: 0.9 + (i % 6) * 0.72,
+        angle: (i / 24) * Math.PI * 2,
+        spinSpeed: (i % 2 === 0 ? 1 : -1) * (0.8 + (i % 3) * 0.4)
+      });
+    }
+
+    // 8 dark billowing heat-smoke plumes curling upward past the flame tips
+    for (let i = 0; i < 8; i++) {
+      const sm = new pc.Entity(`furnace-smoke-${i}`);
+      sm.addComponent("render", { type: "plane", material: smokeMat, castShadows: false, receiveShadows: false });
+      plumeGroup.addChild(sm);
+      this.furnaceSmoke.push({
+        entity: sm,
+        phase: i / 8,
+        speed: 0.34 + (i % 3) * 0.08,
+        offsetX: Math.cos(i * 0.9) * 1.8,
+        offsetZ: Math.sin(i * 0.9) * 1.8
       });
     }
 
@@ -1117,7 +1336,7 @@ export class FoundryPitBuilder {
       type: "point",
       color: new pc.Color(1.0, 0.38, 0.08),
       intensity: 1.8,
-      range: 32,
+      range: 36,
       castShadows: false
     });
     lightEntity.setPosition(0, y + 3.4, 0);
@@ -1301,41 +1520,92 @@ export class FoundryPitBuilder {
       }
     }
 
+    // Animate slowly churning cracked molten magma veins on the furnace floor
+    const magmaScroll = this.animTime * (furnace.phase === "ACTIVE" ? 0.09 : 0.015);
+    this.furnaceCoreMat.emissiveMapOffset.set(magmaScroll, magmaScroll * 0.65);
+
     if (furnace.phase === "ACTIVE") {
-      const flicker = 0.88 + Math.sin(this.animTime * 26) * 0.18;
-      this.furnaceCoreMat.emissiveIntensity = 3.2 * flicker;
+      const flicker =
+        0.9 +
+        Math.sin(this.animTime * 27) * 0.14 +
+        Math.cos(this.animTime * 43) * 0.08;
+      this.furnaceCoreMat.emissiveIntensity = 3.4 * flicker;
       this.furnacePlumeGroup.enabled = true;
       const baseY = FOUNDRY_PIT_LAYOUT.furnaceCenterY;
+
+      // Real multi-tongue flickering flames rising, swaying & tapering
       for (let i = 0; i < this.fireBillboards.length; i++) {
         const fb = this.fireBillboards[i];
         if (!fb) continue;
         fb.phase = (fb.phase + dt * fb.speed) % 1;
-        const py = baseY + 1.4 + fb.phase * 7.8;
-        const px = fb.offsetX * (1 - fb.phase * 0.25);
-        const pz = fb.offsetZ * (1 - fb.phase * 0.25);
+        const swayX = Math.sin(this.animTime * 3.8 + fb.swayPhase) * fb.phase * 1.15;
+        const swayZ = Math.cos(this.animTime * 3.2 + fb.swayPhase) * fb.phase * 0.95;
+        const py = baseY + fb.baseHeight * 0.34 + fb.phase * 4.4;
+        const px = fb.offsetX * (1 - fb.phase * 0.38) + swayX;
+        const pz = fb.offsetZ * (1 - fb.phase * 0.38) + swayZ;
         fb.entity.setPosition(px, py, pz);
         fb.entity.lookAt(cameraPos);
-        fb.entity.rotateLocal(90, 0, 0);
-        const sc = 4.6 + fb.phase * 4.4;
-        fb.entity.setLocalScale(sc, 1, sc * 1.25);
+        fb.entity.rotateLocal(90, 0, Math.sin(this.animTime * 5 + fb.swayPhase) * 9);
+        const w = fb.baseWidth * (0.72 + Math.sin(fb.phase * Math.PI) * 0.45);
+        const h = fb.baseHeight * (0.8 + fb.phase * 0.55);
+        fb.entity.setLocalScale(w, 1, h);
       }
-      this.furnaceLight.intensity = 5.4 * flicker;
-      this.furnaceLight.color.set(1.0, 0.28, 0.06);
+
+      // Spiraling glowing ember sparks above the inferno
+      for (let i = 0; i < this.emberSparks.length; i++) {
+        const sp = this.emberSparks[i];
+        if (!sp) continue;
+        sp.phase = (sp.phase + dt * sp.speed) % 1;
+        sp.angle += dt * sp.spinSpeed;
+        const r = sp.radius * (1 + sp.phase * 0.85);
+        sp.entity.setPosition(
+          Math.cos(sp.angle) * r,
+          baseY + 1.2 + sp.phase * 13.5,
+          Math.sin(sp.angle) * r
+        );
+        sp.entity.lookAt(cameraPos);
+        sp.entity.rotateLocal(90, 0, 0);
+        const sc = (0.28 + (1 - sp.phase) * 0.24) * (0.85 + Math.sin(this.animTime * 18 + i) * 0.25);
+        sp.entity.setLocalScale(sc, 1, sc * 2.1);
+      }
+
+      // Billowing dark heat smoke curling high above the flames
+      for (let i = 0; i < this.furnaceSmoke.length; i++) {
+        const sm = this.furnaceSmoke[i];
+        if (!sm) continue;
+        sm.phase = (sm.phase + dt * sm.speed) % 1;
+        sm.entity.setPosition(
+          sm.offsetX + Math.sin(this.animTime * 1.2 + i) * sm.phase * 2.6,
+          baseY + 6.2 + sm.phase * 10.5,
+          sm.offsetZ + Math.cos(this.animTime * 0.9 + i) * sm.phase * 2.2
+        );
+        sm.entity.lookAt(cameraPos);
+        sm.entity.rotateLocal(90, 0, 0);
+        const sc = 4.2 + sm.phase * 6.8;
+        sm.entity.setLocalScale(sc, 1, sc);
+      }
+
+      this.furnaceLight.intensity = 6.2 * flicker;
+      this.furnaceLight.color.set(
+        this.arenaId === "frostbite" ? 0.35 : 1.0,
+        this.arenaId === "frostbite" ? 0.8 : 0.34,
+        this.arenaId === "frostbite" ? 1.0 : 0.06
+      );
       this.beaconMat.emissive.set(1.0, 0.14, 0.08);
       this.beaconMat.emissiveIntensity = 3.0;
     } else if (furnace.phase === "WARNING") {
       const blink = Math.sin(this.animTime * 14) > 0 ? 1 : 0.25;
-      this.furnaceCoreMat.emissiveIntensity = 1.0 + furnace.intensity * 1.8 * blink;
+      this.furnaceCoreMat.emissiveIntensity = 1.1 + furnace.intensity * 1.9 * blink;
       this.furnacePlumeGroup.enabled = false;
-      this.furnaceLight.intensity = 1.8 + 2.6 * blink;
+      this.furnaceLight.intensity = 1.8 + 2.8 * blink;
       this.furnaceLight.color.set(1.0, 0.48, 0.08);
       this.beaconMat.emissive.set(1.0, 0.52, 0.08);
       this.beaconMat.emissiveIntensity = 0.5 + 2.8 * blink;
     } else {
-      const idleBreath = 0.45 + Math.sin(this.animTime * 1.8) * 0.12;
+      const idleBreath = 0.65 + Math.sin(this.animTime * 1.8) * 0.18;
       this.furnaceCoreMat.emissiveIntensity = idleBreath;
       this.furnacePlumeGroup.enabled = false;
-      this.furnaceLight.intensity = 1.15;
+      this.furnaceLight.intensity = 1.25;
       this.furnaceLight.color.set(0.95, 0.4, 0.12);
       this.beaconMat.emissive.set(0.91, 0.46, 0.2);
       this.beaconMat.emissiveIntensity = 0.35;

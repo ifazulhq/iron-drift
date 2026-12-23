@@ -694,7 +694,8 @@ export class MultiplayerArenaScene {
         this.localPredicted,
         this.localConfig.dimensions.collisionRadius,
         0,
-        rec.dt
+        rec.dt,
+        this.arenaId
       );
       resolveMovingObstacleCollisions(
         this.localPredicted,
@@ -757,7 +758,8 @@ export class MultiplayerArenaScene {
           this.localPredicted,
           this.localConfig.dimensions.collisionRadius,
           0,
-          FIXED_NET_DT
+          FIXED_NET_DT,
+          this.arenaId
         );
         resolveMovingObstacleCollisions(
           this.localPredicted,

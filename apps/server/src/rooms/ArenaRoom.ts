@@ -871,7 +871,13 @@ export class ArenaRoom extends Room<ArenaState> {
           }
         }
 
-        resolveFoundryCollisions(p.physics, p.config.dimensions.collisionRadius, this.simTime, dt);
+        resolveFoundryCollisions(
+        p.physics,
+        p.config.dimensions.collisionRadius,
+        this.simTime,
+        dt,
+        this.arenaId
+      );
         resolveMovingObstacleCollisions(
           p.physics,
           p.config.dimensions.collisionRadius,

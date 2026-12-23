@@ -592,7 +592,8 @@ export class FoundryCombatScene {
         this.playerRig.physics,
         this.playerRig.config.dimensions.collisionRadius,
         this.simTime,
-        dt
+        dt,
+        this.arenaId
       );
       if (hitEvt) this.recordImpact(hitEvt.closingSpeed);
 
@@ -654,7 +655,8 @@ export class FoundryCombatScene {
           dummy.physics,
           dummy.config.dimensions.collisionRadius,
           this.simTime,
-          dt
+          dt,
+          this.arenaId
         );
       }
     }
