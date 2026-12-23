@@ -12,7 +12,7 @@ import {
   type GameMode,
   type VehicleLoadout
 } from "@iron-drift/shared";
-import type { PlayerProfile } from "../services/AuthService";
+import type { PlayerProfile, ProgressionData } from "../services/AuthService";
 
 export type MenuTab =
   | "home"
@@ -68,6 +68,7 @@ export class MainMenu {
   private activeTab: MenuTab = "home";
   private loadout: VehicleLoadout;
   private profile: PlayerProfile | null = null;
+  private progression: ProgressionData | null = null;
   private exhaustPreview = false;
   private nameFeedback = "";
 
@@ -153,6 +154,13 @@ export class MainMenu {
     } else {
       this.profileBadge.textContent = "GUEST";
     }
+    if (this.activeTab === "career") {
+      this.render();
+    }
+  }
+
+  updateProgression(progression: ProgressionData | null): void {
+    this.progression = progression;
     if (this.activeTab === "career") {
       this.render();
     }
@@ -318,6 +326,7 @@ export class MainMenu {
     if (this.activeTab === "career") {
       const p = this.profile;
       const st = p?.stats;
+      const prog = this.progression;
       const matchesHtml =
         p && p.recentMatches.length > 0
           ? p.recentMatches
@@ -327,6 +336,46 @@ export class MainMenu {
               )
               .join("")
           : `<div class="empty-note">${p?.persistent ? "No completed matches recorded yet. Play a match to populate history." : "Database offline — connect PostgreSQL &amp; server to persist career stats."}</div>`;
+
+      const progHtml = prog
+        ? `
+          <div class="loadout-card">
+            <div class="panel-label">ACCOUNT LEVEL ${prog.accountLevel.level} (${prog.accountLevel.xpIntoLevel}/${prog.accountLevel.xpForNextLevel} XP)</div>
+            <div class="stat-track"><div class="stat-fill" style="width:${prog.accountLevel.progressPct}%"></div></div>
+          </div>
+          <div class="panel-label" style="margin-top:10px">VEHICLE MASTERY</div>
+          <div class="stats-box">
+            ${prog.mastery
+              .map((m) =>
+                statBar(
+                  `${m.displayName} LVL ${m.progress.level}`,
+                  m.progress.xpIntoLevel,
+                  m.progress.xpForNextLevel,
+                  " XP"
+                )
+              )
+              .join("")}
+          </div>
+          <div class="panel-label" style="margin-top:10px">${prog.season.name}</div>
+          <div class="results-table">
+            ${prog.season.challenges
+              .map(
+                (c) =>
+                  `<div class="result-row"><span>${c.completed ? "✓ " : ""}${c.title}</span><span>${c.progress}/${c.target} (+${c.xpReward} XP)</span></div>`
+              )
+              .join("")}
+          </div>
+          <div class="panel-label" style="margin-top:10px">ACHIEVEMENTS (${prog.achievements.filter((a) => a.unlocked).length}/${prog.achievements.length}) · INVENTORY: ${prog.ownedCosmetics.length}</div>
+          <div class="results-table">
+            ${prog.achievements
+              .map(
+                (a) =>
+                  `<div class="result-row${a.unlocked ? " ready" : ""}"><span>${a.unlocked ? "★ " : ""}${a.title}</span><span>${a.progress}/${a.target} (+${a.xpReward} XP)</span></div>`
+              )
+              .join("")}
+          </div>
+        `
+        : "";
 
       this.bodyEl.innerHTML = `
         <section class="menu-panel">
@@ -345,6 +394,7 @@ export class MainMenu {
             <div class="kpi"><strong>${st?.deaths ?? 0}</strong><span>DEATHS</span></div>
             <div class="kpi"><strong>${st?.assists ?? 0}</strong><span>ASSISTS</span></div>
           </div>
+          ${progHtml}
           <div class="panel-label" style="margin-top:14px">RECENT MATCHES</div>
           <div class="results-table">${matchesHtml}</div>
         </section>

@@ -188,8 +188,11 @@ function bootstrap(): void {
     mainMenu.updateLoadout(loadout);
   });
 
-  void authService.ensureGuestSession().then((profile) => {
+  void authService.ensureGuestSession().then(async (profile) => {
     mainMenu.updateProfile(profile);
+    if (profile.persistent) {
+      mainMenu.updateProgression(await authService.fetchProgression());
+    }
   });
 
   const togglePauseMenu = (): void => {
@@ -474,8 +477,13 @@ function bootstrap(): void {
       touchControls.applySettings({ ...settingsService.settings, touchControlsMode: "off" });
       garageScene = new GarageScene(canvas, loadoutService.loadout);
       garageScene.applySettings(settingsService.settings);
-      // Refresh career stats whenever returning to menu
-      void authService.ensureGuestSession().then((profile) => mainMenu.updateProfile(profile));
+      // Refresh career stats & progression whenever returning to menu
+      void authService.ensureGuestSession().then(async (profile) => {
+        mainMenu.updateProfile(profile);
+        if (profile.persistent) {
+          mainMenu.updateProgression(await authService.fetchProgression());
+        }
+      });
       return;
     }
 

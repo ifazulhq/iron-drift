@@ -28,6 +28,51 @@ export interface RecentMatchSummary {
   readonly completedAt: string;
 }
 
+export interface LevelProgressDto {
+  readonly level: number;
+  readonly totalXp: number;
+  readonly xpIntoLevel: number;
+  readonly xpForNextLevel: number;
+  readonly progressPct: number;
+}
+
+export interface ProgressionData {
+  readonly accountLevel: LevelProgressDto;
+  readonly mastery: ReadonlyArray<{
+    readonly vehicleId: string;
+    readonly displayName: string;
+    readonly progress: LevelProgressDto;
+  }>;
+  readonly achievements: ReadonlyArray<{
+    readonly id: string;
+    readonly title: string;
+    readonly description: string;
+    readonly progress: number;
+    readonly target: number;
+    readonly xpReward: number;
+    readonly unlocked: boolean;
+    readonly unlockedAt: string | null;
+    readonly rewardCosmeticId: string | null;
+  }>;
+  readonly ownedCosmetics: ReadonlyArray<{
+    readonly cosmeticId: string;
+    readonly source: string;
+    readonly unlockedAt: string;
+  }>;
+  readonly season: {
+    readonly id: string;
+    readonly name: string;
+    readonly challenges: ReadonlyArray<{
+      readonly id: string;
+      readonly title: string;
+      readonly progress: number;
+      readonly target: number;
+      readonly xpReward: number;
+      readonly completed: boolean;
+    }>;
+  };
+}
+
 export interface PlayerProfile {
   readonly id: string;
   readonly displayName: string;
@@ -128,6 +173,20 @@ export class AuthService {
       return { ok: true, profile: this.profile };
     } catch {
       return { ok: false, error: "Server unavailable" };
+    }
+  }
+
+  async fetchProgression(): Promise<ProgressionData | null> {
+    try {
+      const res = await fetch(`${this.httpUrl}/api/progression`, {
+        method: "GET",
+        credentials: "include"
+      });
+      if (!res.ok) return null;
+      const data = (await res.json()) as { progression?: ProgressionData };
+      return data.progression ?? null;
+    } catch {
+      return null;
     }
   }
 
