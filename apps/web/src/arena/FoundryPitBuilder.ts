@@ -504,8 +504,8 @@ export class FoundryPitBuilder {
       0.58,
       0.38
     );
-    const weaponPadMat = createMat(pal.accentHex, 0.2, 0.72, pal.accentHex, 1.4);
-    const utilityPadMat = createMat(COLOR_PALETTE.secondary, 0.2, 0.72, COLOR_PALETTE.secondary, 1.4);
+    const weaponPadMat = createMat(pal.accentHex, 0.35, 0.65, pal.accentHex, 0.95);
+    const utilityPadMat = createMat(COLOR_PALETTE.secondary, 0.35, 0.65, COLOR_PALETTE.secondary, 0.95);
     const barrierMat = createMat(
       arenaId === "dust_devil" ? "#5A4E44" : arenaId === "frostbite" ? "#4F5E6B" : "#3C434B",
       0.72,
@@ -1391,18 +1391,66 @@ export class FoundryPitBuilder {
     weaponPadMat: pc.StandardMaterial,
     utilityPadMat: pc.StandardMaterial
   ): void {
+    const dockSteelMat = new pc.StandardMaterial();
+    dockSteelMat.diffuse = new pc.Color().fromString("#252B31");
+    dockSteelMat.metalness = 0.78;
+    dockSteelMat.gloss = 0.44;
+    dockSteelMat.useMetalness = true;
+    dockSteelMat.update();
+    this.materials.push(dockSteelMat);
+
     for (const p of FOUNDRY_PIT_LAYOUT.pickupLocations) {
       const mat = p.slotType === "weapon" ? weaponPadMat : utilityPadMat;
+      // Grounded heavy bolted steel supply dock base plate
+      this.addMesh(
+        `${p.id}-plate`,
+        "cylinder",
+        dockSteelMat,
+        p.x,
+        p.y + 0.04,
+        p.z,
+        2.95,
+        0.08,
+        2.95,
+        0,
+        0,
+        0,
+        this.root,
+        false,
+        true
+      );
+      // 4 angled anchor bumper latches around dock perimeter
+      for (let a = 0; a < 4; a++) {
+        const ang = (a * Math.PI) / 2 + Math.PI / 4;
+        this.addMesh(
+          `${p.id}-latch-${a}`,
+          "box",
+          dockSteelMat,
+          p.x + Math.cos(ang) * 1.42,
+          p.y + 0.1,
+          p.z + Math.sin(ang) * 1.42,
+          0.32,
+          0.14,
+          0.52,
+          0,
+          (-ang * 180) / Math.PI,
+          0,
+          this.root,
+          true,
+          true
+        );
+      }
+      // Razor-thin recessed tactical LED rim (replaces thick floating donut)
       const ring = this.addExactTorus(
         p.id,
         mat,
         p.x,
-        p.y + 0.28,
+        p.y + 0.095,
         p.z,
-        1.48,
-        0.1,
+        1.32,
+        0.042,
         36,
-        10
+        8
       );
       this.pickupRings.push(ring);
     }

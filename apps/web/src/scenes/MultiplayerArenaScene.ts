@@ -391,8 +391,13 @@ export class MultiplayerArenaScene {
         }
       },
       onPickup: (evt) => {
+        const loc = FOUNDRY_PIT_LAYOUT.pickupLocations.find((p) => p.id === evt.pickupId);
+        if (loc) {
+          this.vfx.spawnPickupClaim(loc.x, loc.y, loc.z, evt.weaponId);
+        }
         if (evt.playerId === this.net.sessionId) {
           this.combatAudio.playPickup();
+          this.chaseCamera.addShake(0.14);
         }
       }
     });

@@ -639,7 +639,16 @@ export class FoundryCombatScene {
       }
 
       const picked = this.pickups.tryCollect(this.playerRig.physics, this.playerRig.combat);
-      if (picked) this.combatAudio.playPickup();
+      if (picked) {
+        this.combatAudio.playPickup();
+        this.vfx.spawnPickupClaim(
+          picked.x,
+          picked.y,
+          picked.z,
+          this.playerRig.combat.specialWeapon ?? picked.weaponId
+        );
+        this.chaseCamera.addShake(0.14);
+      }
     }
 
     // Target vehicles & ramming combat

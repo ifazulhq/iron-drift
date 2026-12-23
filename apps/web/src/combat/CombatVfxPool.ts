@@ -21,6 +21,65 @@ interface ActiveExplosion {
   active: boolean;
 }
 
+interface PickupSpark {
+  entity: pc.Entity;
+  vx: number;
+  vy: number;
+  vz: number;
+}
+
+interface ActivePickupClaim {
+  group: pc.Entity;
+  ring: pc.Entity;
+  pillar: pc.Entity;
+  light: pc.LightComponent;
+  sparks: PickupSpark[];
+  ringMat: pc.StandardMaterial;
+  pillarMat: pc.StandardMaterial;
+  sparkMat: pc.StandardMaterial;
+  age: number;
+  duration: number;
+  active: boolean;
+}
+
+interface PickupCrateRig {
+  root: pc.Entity;
+  crateBody: pc.Entity;
+  bodyEntity: pc.Entity;
+  stripFront: pc.Entity;
+  stripBack: pc.Entity;
+  beaconBeam: pc.Entity;
+  beamMat: pc.StandardMaterial;
+  payloads: Record<PickupPayloadKind, pc.Entity>;
+}
+
+type PickupPayloadKind = "rocket" | "mine" | "coil" | "repair" | "shield" | "orbital" | "gravity";
+
+interface WeaponVisualSpec {
+  readonly code: string;
+  readonly label: string;
+  readonly accentHex: string;
+  readonly payload: PickupPayloadKind;
+}
+
+const WEAPON_VISUAL_SPECS: Readonly<Record<string, WeaponVisualSpec>> = {
+  homing_rocket: { code: "RKT", label: "HOMING ROCKET", accentHex: "#E87532", payload: "rocket" },
+  proximity_mine: { code: "MINE", label: "PROXIMITY MINE", accentHex: "#E44949", payload: "mine" },
+  emp: { code: "EMP", label: "EMP SHOCKWAVE", accentHex: COLOR_PALETTE.secondary, payload: "coil" },
+  nano_repair: { code: "REP", label: "NANO REPAIR", accentHex: COLOR_PALETTE.success, payload: "repair" },
+  tesla_arc: { code: "ARC", label: "TESLA ARC", accentHex: "#8B5CF6", payload: "coil" },
+  aegis_shield: { code: "SHD", label: "AEGIS SHIELD", accentHex: "#39B9D8", payload: "shield" },
+  orbital_strike: { code: "ORB", label: "ORBITAL STRIKE", accentHex: "#F4B942", payload: "orbital" },
+  gravity_pulse: { code: "GRV", label: "GRAVITY PULSE", accentHex: "#C93BFF", payload: "gravity" }
+};
+
+function getWeaponSpec(weaponId: string | null | undefined): WeaponVisualSpec {
+  return (
+    (weaponId ? WEAPON_VISUAL_SPECS[weaponId] : undefined) ??
+    WEAPON_VISUAL_SPECS.homing_rocket!
+  );
+}
+
 function makeGlowMat(
   colorHex: string,
   emissiveHex: string,
@@ -38,6 +97,16 @@ function makeGlowMat(
     mat.blendType = pc.BLEND_ADDITIVEALPHA;
     mat.depthWrite = false;
   }
+  mat.update();
+  return mat;
+}
+
+function makeMetalMat(colorHex: string, metalness: number, gloss: number): pc.StandardMaterial {
+  const mat = new pc.StandardMaterial();
+  mat.diffuse = new pc.Color().fromString(colorHex);
+  mat.metalness = metalness;
+  mat.gloss = gloss;
+  mat.useMetalness = true;
   mat.update();
   return mat;
 }
@@ -72,17 +141,140 @@ function makeRadialSoftTex(
 }
 
 /**
+ * Generates a vertical translucent gradient texture for supply-drop hologram beams
+ * and pickup energy-transfer pillars (solid near dock pad, softly tapering upward).
+ */
+function makeBeamGradientTex(device: pc.GraphicsDevice): pc.Texture {
+  const canvas = document.createElement("canvas");
+  canvas.width = 64;
+  canvas.height = 256;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    const grad = ctx.createLinearGradient(0, 256, 0, 0);
+    grad.addColorStop(0, "rgba(255,255,255,0.65)");
+    grad.addColorStop(0.32, "rgba(255,255,255,0.28)");
+    grad.addColorStop(0.75, "rgba(255,255,255,0.08)");
+    grad.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 64, 256);
+
+    // Subtle horizontal scanline bands
+    ctx.fillStyle = "rgba(255,255,255,0.12)";
+    for (let y = 16; y < 248; y += 22) {
+      ctx.fillRect(0, y, 64, 3);
+    }
+  }
+  const tex = new pc.Texture(device, {
+    width: 64,
+    height: 256,
+    format: pc.PIXELFORMAT_RGBA8,
+    mipmaps: true
+  });
+  tex.setSource(canvas);
+  tex.addressU = pc.ADDRESS_CLAMP_TO_EDGE;
+  tex.addressV = pc.ADDRESS_CLAMP_TO_EDGE;
+  return tex;
+}
+
+/**
+ * Generates a riveted dark gunmetal armored ordnance crate texture with diagonal
+ * hazard stripe trim and stenciled weapon classification code.
+ */
+function makeSupplyCrateTex(device: pc.GraphicsDevice, spec: WeaponVisualSpec): pc.Texture {
+  const canvas = document.createElement("canvas");
+  canvas.width = 512;
+  canvas.height = 256;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    // Base armored steel plate
+    ctx.fillStyle = "#262C31";
+    ctx.fillRect(0, 0, 512, 256);
+
+    // Subtle brushed steel grain lines
+    ctx.fillStyle = "rgba(255,255,255,0.025)";
+    for (let y = 0; y < 256; y += 4) {
+      ctx.fillRect(0, y, 512, 1);
+    }
+
+    // Recessed center panel
+    ctx.fillStyle = "#1E2328";
+    ctx.fillRect(28, 28, 456, 152);
+    ctx.strokeStyle = "#485159";
+    ctx.lineWidth = 4;
+    ctx.strokeRect(28, 28, 456, 152);
+
+    // Top accent bar
+    ctx.fillStyle = spec.accentHex;
+    ctx.fillRect(28, 28, 456, 14);
+
+    // Bottom diagonal hazard stripe band
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 198, 512, 58);
+    ctx.clip();
+    ctx.fillStyle = "#181C20";
+    ctx.fillRect(0, 198, 512, 58);
+    ctx.fillStyle = spec.accentHex;
+    for (let x = -60; x < 580; x += 48) {
+      ctx.beginPath();
+      ctx.moveTo(x, 256);
+      ctx.lineTo(x + 22, 256);
+      ctx.lineTo(x + 56, 198);
+      ctx.lineTo(x + 34, 198);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Rivets around crate perimeter
+    ctx.fillStyle = "#5F6973";
+    for (let x = 22; x <= 490; x += 46) {
+      ctx.beginPath();
+      ctx.arc(x, 14, 4, 0, Math.PI * 2);
+      ctx.arc(x, 190, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Stenciled classification code
+    ctx.fillStyle = "#D8DEE3";
+    ctx.font = "700 22px 'Inter', system-ui, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText("IRON DRIFT // ORDNANCE", 48, 74);
+
+    ctx.fillStyle = spec.accentHex;
+    ctx.font = "800 84px 'Barlow Condensed', 'Arial Narrow', sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(spec.code, 256, 126);
+
+    ctx.fillStyle = "#8D97A1";
+    ctx.font = "700 18px 'Inter', system-ui, sans-serif";
+    ctx.fillText(spec.label, 256, 166);
+  }
+  const tex = new pc.Texture(device, {
+    width: 512,
+    height: 256,
+    format: pc.PIXELFORMAT_RGBA8,
+    mipmaps: true
+  });
+  tex.setSource(canvas);
+  tex.anisotropy = 4;
+  return tex;
+}
+
+/**
  * Zero-allocation runtime object pool for combat projectiles, mines,
- * pickup holographic icons + halo rings, and layered explosions
- * (additive fireball core + expanding flat shockwave torus ring + soft smoke plume).
+ * grounded military/foundry tactical supply-drop crates (distinct 3D payloads
+ * with stenciled armor plating + vertical hologram beacon beams),
+ * cinematic pickup claim bursts, and layered explosions.
  */
 export class CombatVfxPool {
   private readonly bolts: pc.Entity[] = [];
   private readonly rockets: pc.Entity[] = [];
   private readonly mines: pc.Entity[] = [];
   private readonly mineHalos: pc.Entity[] = [];
-  private readonly pickupIcons: pc.Entity[] = [];
-  private readonly pickupHalos: pc.Entity[] = [];
+  private readonly pickupRigs: PickupCrateRig[] = [];
+  private readonly pickupClaims: ActivePickupClaim[] = [];
   private readonly explosions: ActiveExplosion[] = [];
   private readonly sharedMaterials: pc.StandardMaterial[] = [];
   private readonly ownedMeshes: pc.Mesh[] = [];
@@ -93,14 +285,11 @@ export class CombatVfxPool {
   private readonly rocketFlameMat: pc.StandardMaterial;
   private readonly mineArmedMat: pc.StandardMaterial;
   private readonly mineIdleMat: pc.StandardMaterial;
-  private readonly pickupMatRocket: pc.StandardMaterial;
-  private readonly pickupMatMine: pc.StandardMaterial;
-  private readonly pickupMatEmp: pc.StandardMaterial;
-  private readonly pickupMatRepair: pc.StandardMaterial;
-  private readonly pickupMatTesla: pc.StandardMaterial;
-  private readonly pickupMatAegis: pc.StandardMaterial;
-  private readonly pickupMatOrbital: pc.StandardMaterial;
-  private readonly pickupMatGravity: pc.StandardMaterial;
+  private readonly crateSteelDarkMat: pc.StandardMaterial;
+  private readonly crateSteelMidMat: pc.StandardMaterial;
+  private readonly crateCopperMat: pc.StandardMaterial;
+  private readonly crateBodyMats = new Map<string, pc.StandardMaterial>();
+  private readonly crateStripMats = new Map<string, pc.StandardMaterial>();
 
   private animTime = 0;
 
@@ -109,22 +298,17 @@ export class CombatVfxPool {
 
     const fireTex = makeRadialSoftTex(dev, "rgba(255,245,200,0.95)", "rgba(255,115,28,0.52)");
     const smokeTex = makeRadialSoftTex(dev, "rgba(85,88,92,0.62)", "rgba(42,44,48,0.28)");
-    this.ownedTextures.push(fireTex, smokeTex);
+    const beamTex = makeBeamGradientTex(dev);
+    this.ownedTextures.push(fireTex, smokeTex, beamTex);
 
     this.boltMat = makeGlowMat("#FFF6D6", "#FFB43B", 4.2, true);
     this.rocketBodyMat = makeGlowMat("#40464E", "#E87532", 0.55);
     this.rocketFlameMat = makeGlowMat("#FFE6B3", "#FF7B1A", 3.6, true);
     this.mineArmedMat = makeGlowMat("#E44949", "#FF2424", 3.2);
     this.mineIdleMat = makeGlowMat("#4D545C", "#E87532", 0.7);
-
-    this.pickupMatRocket = makeGlowMat("#E87532", "#E87532", 2.1);
-    this.pickupMatMine = makeGlowMat("#E44949", "#E44949", 2.1);
-    this.pickupMatEmp = makeGlowMat(COLOR_PALETTE.secondary, COLOR_PALETTE.secondary, 2.3);
-    this.pickupMatRepair = makeGlowMat(COLOR_PALETTE.success, COLOR_PALETTE.success, 2.3);
-    this.pickupMatTesla = makeGlowMat("#8B5CF6", "#A78BFA", 2.8);
-    this.pickupMatAegis = makeGlowMat("#69D2E7", "#39B9D8", 2.6);
-    this.pickupMatOrbital = makeGlowMat("#F4B942", "#FFD15C", 3.0);
-    this.pickupMatGravity = makeGlowMat("#C93BFF", "#9333EA", 2.8);
+    this.crateSteelDarkMat = makeMetalMat("#1F2429", 0.78, 0.42);
+    this.crateSteelMidMat = makeMetalMat("#464F59", 0.82, 0.54);
+    this.crateCopperMat = makeMetalMat("#B87333", 0.88, 0.62);
 
     this.sharedMaterials.push(
       this.boltMat,
@@ -132,21 +316,35 @@ export class CombatVfxPool {
       this.rocketFlameMat,
       this.mineArmedMat,
       this.mineIdleMat,
-      this.pickupMatRocket,
-      this.pickupMatMine,
-      this.pickupMatEmp,
-      this.pickupMatRepair,
-      this.pickupMatTesla,
-      this.pickupMatAegis,
-      this.pickupMatOrbital,
-      this.pickupMatGravity
+      this.crateSteelDarkMat,
+      this.crateSteelMidMat,
+      this.crateCopperMat
     );
+
+    // Pre-generate stenciled armor crate textures & matching recessed LED strip materials
+    for (const [id, spec] of Object.entries(WEAPON_VISUAL_SPECS)) {
+      const tex = makeSupplyCrateTex(dev, spec);
+      this.ownedTextures.push(tex);
+      const bodyMat = new pc.StandardMaterial();
+      bodyMat.diffuseMap = tex;
+      bodyMat.metalness = 0.58;
+      bodyMat.gloss = 0.48;
+      bodyMat.useMetalness = true;
+      bodyMat.update();
+      this.crateBodyMats.set(id, bodyMat);
+      this.sharedMaterials.push(bodyMat);
+
+      const stripMat = makeGlowMat(spec.accentHex, spec.accentHex, 2.2);
+      this.crateStripMats.set(id, stripMat);
+      this.sharedMaterials.push(stripMat);
+    }
 
     // Exact ring meshes (zero uniform-scale torus bloat)
     const shockwaveMesh = pc.createTorus(dev, { ringRadius: 1.0, tubeRadius: 0.09, segments: 40, sides: 10 });
-    const pickupHaloMesh = pc.createTorus(dev, { ringRadius: 0.92, tubeRadius: 0.045, segments: 28, sides: 8 });
+    const claimRingMesh = pc.createTorus(dev, { ringRadius: 1.0, tubeRadius: 0.055, segments: 36, sides: 8 });
     const mineHaloMesh = pc.createTorus(dev, { ringRadius: 0.72, tubeRadius: 0.035, segments: 24, sides: 8 });
-    this.ownedMeshes.push(shockwaveMesh, pickupHaloMesh, mineHaloMesh);
+    const coilRingMesh = pc.createTorus(dev, { ringRadius: 0.16, tubeRadius: 0.025, segments: 20, sides: 8 });
+    this.ownedMeshes.push(shockwaveMesh, claimRingMesh, mineHaloMesh, coilRingMesh);
 
     // Preallocate sleek additive autocannon tracer bolts (48)
     for (let i = 0; i < 48; i++) {
@@ -201,22 +399,204 @@ export class CombatVfxPool {
       this.mineHalos.push(halo);
     }
 
-    // Preallocate pickup holographic floating icons + sleek orbit halos (8)
+    // Preallocate 8 multi-part tactical military/foundry ordnance supply drops
     for (let i = 0; i < 8; i++) {
-      const icon = new pc.Entity(`vfx-pickup-${i}`);
-      icon.addComponent("render", { type: "box", material: this.pickupMatRocket, castShadows: false });
-      icon.setLocalScale(0.82, 0.82, 0.82);
-      app.root.addChild(icon);
-      this.pickupIcons.push(icon);
+      const root = new pc.Entity(`vfx-supply-root-${i}`);
+      const crateBody = new pc.Entity(`vfx-supply-crate-${i}`);
+      root.addChild(crateBody);
 
-      const halo = new pc.Entity(`vfx-pickup-halo-${i}`);
-      halo.addComponent("render", {
-        meshInstances: [new pc.MeshInstance(pickupHaloMesh, this.pickupMatRocket)],
+      const defaultBodyMat = this.crateBodyMats.get("homing_rocket")!;
+      const defaultStripMat = this.crateStripMats.get("homing_rocket")!;
+
+      // Armored main case
+      const bodyEntity = new pc.Entity(`vfx-crate-body-${i}`);
+      bodyEntity.addComponent("render", {
+        type: "box",
+        material: defaultBodyMat,
+        castShadows: true,
+        receiveShadows: true
+      });
+      bodyEntity.setLocalScale(1.36, 0.56, 0.92);
+      crateBody.addChild(bodyEntity);
+
+      // Heavy steel reinforcement corner bumpers & skids
+      const baseSkid = new pc.Entity(`vfx-crate-skid-${i}`);
+      baseSkid.addComponent("render", { type: "box", material: this.crateSteelDarkMat, castShadows: true });
+      baseSkid.setLocalPosition(0, -0.32, 0);
+      baseSkid.setLocalScale(1.44, 0.08, 1.0);
+      crateBody.addChild(baseSkid);
+
+      const topFrame = new pc.Entity(`vfx-crate-top-${i}`);
+      topFrame.addComponent("render", { type: "box", material: this.crateSteelMidMat, castShadows: true });
+      topFrame.setLocalPosition(0, 0.3, 0);
+      topFrame.setLocalScale(1.42, 0.07, 0.98);
+      crateBody.addChild(topFrame);
+
+      const corners: ReadonlyArray<[number, number]> = [
+        [-0.68, -0.46],
+        [0.68, -0.46],
+        [-0.68, 0.46],
+        [0.68, 0.46]
+      ];
+      for (let c = 0; c < corners.length; c++) {
+        const [cx, cz] = corners[c]!;
+        const post = new pc.Entity(`vfx-crate-corner-${i}-${c}`);
+        post.addComponent("render", { type: "box", material: this.crateSteelDarkMat, castShadows: false });
+        post.setLocalPosition(cx, 0, cz);
+        post.setLocalScale(0.11, 0.66, 0.11);
+        crateBody.addChild(post);
+      }
+
+      // Recessed color-coded tactical LED strips along both sides
+      const stripFront = new pc.Entity(`vfx-crate-strip-f-${i}`);
+      stripFront.addComponent("render", { type: "box", material: defaultStripMat, castShadows: false });
+      stripFront.setLocalPosition(0, 0.23, 0.49);
+      stripFront.setLocalScale(1.12, 0.055, 0.04);
+      crateBody.addChild(stripFront);
+
+      const stripBack = new pc.Entity(`vfx-crate-strip-b-${i}`);
+      stripBack.addComponent("render", { type: "box", material: defaultStripMat, castShadows: false });
+      stripBack.setLocalPosition(0, 0.23, -0.49);
+      stripBack.setLocalScale(1.12, 0.055, 0.04);
+      crateBody.addChild(stripBack);
+
+      // Distinct 3D tactical payloads mounted on top of the armored case
+      const payloads = this.buildPayloadVariants(i, crateBody, coilRingMesh);
+
+      // Vertical translucent hologram light column rising from the dock pad
+      const beamMat = new pc.StandardMaterial();
+      beamMat.diffuse = new pc.Color(0, 0, 0);
+      beamMat.emissive = new pc.Color().fromString("#E87532");
+      beamMat.emissiveMap = beamTex;
+      beamMat.emissiveIntensity = 1.05;
+      beamMat.opacityMap = beamTex;
+      beamMat.opacityMapChannel = "a";
+      beamMat.opacity = 0.28;
+      beamMat.blendType = pc.BLEND_ADDITIVEALPHA;
+      beamMat.depthWrite = false;
+      beamMat.cull = pc.CULLFACE_NONE;
+      beamMat.update();
+      this.sharedMaterials.push(beamMat);
+
+      const beaconBeam = new pc.Entity(`vfx-supply-beam-${i}`);
+      beaconBeam.addComponent("render", {
+        type: "cylinder",
+        material: beamMat,
         castShadows: false,
         receiveShadows: false
       });
-      app.root.addChild(halo);
-      this.pickupHalos.push(halo);
+      beaconBeam.setLocalPosition(0, 1.55, 0);
+      beaconBeam.setLocalScale(1.45, 3.0, 1.45);
+      root.addChild(beaconBeam);
+
+      app.root.addChild(root);
+      this.pickupRigs.push({
+        root,
+        crateBody,
+        bodyEntity,
+        stripFront,
+        stripBack,
+        beaconBeam,
+        beamMat,
+        payloads
+      });
+    }
+
+    // Preallocate 6 cinematic pickup claim bursts (ring + transfer pillar + 10 sparks + light flash)
+    for (let i = 0; i < 6; i++) {
+      const group = new pc.Entity(`vfx-claim-group-${i}`);
+      group.enabled = false;
+
+      const ringMat = new pc.StandardMaterial();
+      ringMat.diffuse = new pc.Color(0, 0, 0);
+      ringMat.emissive = new pc.Color(1, 0.55, 0.15);
+      ringMat.emissiveIntensity = 2.6;
+      ringMat.opacity = 0.92;
+      ringMat.blendType = pc.BLEND_ADDITIVEALPHA;
+      ringMat.depthWrite = false;
+      ringMat.update();
+
+      const pillarMat = new pc.StandardMaterial();
+      pillarMat.diffuse = new pc.Color(0, 0, 0);
+      pillarMat.emissive = new pc.Color(1, 0.6, 0.2);
+      pillarMat.emissiveMap = beamTex;
+      pillarMat.emissiveIntensity = 2.2;
+      pillarMat.opacityMap = beamTex;
+      pillarMat.opacityMapChannel = "a";
+      pillarMat.opacity = 0.85;
+      pillarMat.blendType = pc.BLEND_ADDITIVEALPHA;
+      pillarMat.depthWrite = false;
+      pillarMat.cull = pc.CULLFACE_NONE;
+      pillarMat.update();
+
+      const sparkMat = new pc.StandardMaterial();
+      sparkMat.diffuse = new pc.Color(0, 0, 0);
+      sparkMat.emissive = new pc.Color(1, 0.72, 0.25);
+      sparkMat.emissiveIntensity = 3.2;
+      sparkMat.opacity = 1.0;
+      sparkMat.blendType = pc.BLEND_ADDITIVEALPHA;
+      sparkMat.depthWrite = false;
+      sparkMat.update();
+
+      const ring = new pc.Entity(`vfx-claim-ring-${i}`);
+      ring.addComponent("render", {
+        meshInstances: [new pc.MeshInstance(claimRingMesh, ringMat)],
+        castShadows: false,
+        receiveShadows: false
+      });
+      ring.setLocalPosition(0, 0.16, 0);
+      group.addChild(ring);
+
+      const pillar = new pc.Entity(`vfx-claim-pillar-${i}`);
+      pillar.addComponent("render", {
+        type: "cylinder",
+        material: pillarMat,
+        castShadows: false,
+        receiveShadows: false
+      });
+      pillar.setLocalPosition(0, 2.2, 0);
+      pillar.setLocalScale(1.2, 4.4, 1.2);
+      group.addChild(pillar);
+
+      const lightEntity = new pc.Entity(`vfx-claim-light-${i}`);
+      lightEntity.addComponent("light", {
+        type: "point",
+        color: new pc.Color(1, 0.55, 0.15),
+        intensity: 0,
+        range: 14,
+        castShadows: false
+      });
+      lightEntity.setLocalPosition(0, 1.2, 0);
+      group.addChild(lightEntity);
+
+      const sparks: PickupSpark[] = [];
+      for (let s = 0; s < 10; s++) {
+        const spark = new pc.Entity(`vfx-claim-spark-${i}-${s}`);
+        spark.addComponent("render", {
+          type: "box",
+          material: sparkMat,
+          castShadows: false,
+          receiveShadows: false
+        });
+        spark.setLocalScale(0.11, 0.11, 0.42);
+        group.addChild(spark);
+        sparks.push({ entity: spark, vx: 0, vy: 0, vz: 0 });
+      }
+
+      app.root.addChild(group);
+      this.pickupClaims.push({
+        group,
+        ring,
+        pillar,
+        light: lightEntity.light!,
+        sparks,
+        ringMat,
+        pillarMat,
+        sparkMat,
+        age: 0,
+        duration: 0.56,
+        active: false
+      });
     }
 
     // Preallocate layered explosions (additive fireball + expanding shockwave ring + soft smoke) (18)
@@ -285,6 +665,154 @@ export class CombatVfxPool {
         maxScale: 6,
         active: false
       });
+    }
+  }
+
+  private buildPayloadVariants(
+    idx: number,
+    parent: pc.Entity,
+    coilRingMesh: pc.Mesh
+  ): Record<PickupPayloadKind, pc.Entity> {
+    const rocket = new pc.Entity(`vfx-payload-rocket-${idx}`);
+    for (const side of [-0.22, 0.22]) {
+      const tube = new pc.Entity(`vfx-rkt-tube-${idx}-${side}`);
+      tube.addComponent("render", { type: "cylinder", material: this.crateSteelMidMat, castShadows: true });
+      tube.setLocalPosition(0, 0.48, side);
+      tube.setLocalEulerAngles(0, 0, 90);
+      tube.setLocalScale(0.22, 0.92, 0.22);
+      rocket.addChild(tube);
+
+      const cone = new pc.Entity(`vfx-rkt-cone-${idx}-${side}`);
+      cone.addComponent("render", { type: "cone", material: this.crateStripMats.get("homing_rocket")!, castShadows: false });
+      cone.setLocalPosition(0.56, 0.48, side);
+      cone.setLocalEulerAngles(0, 0, -90);
+      cone.setLocalScale(0.21, 0.28, 0.21);
+      rocket.addChild(cone);
+    }
+    parent.addChild(rocket);
+
+    const mine = new pc.Entity(`vfx-payload-mine-${idx}`);
+    const disc = new pc.Entity(`vfx-mine-top-${idx}`);
+    disc.addComponent("render", { type: "cylinder", material: this.crateSteelDarkMat, castShadows: true });
+    disc.setLocalPosition(0, 0.42, 0);
+    disc.setLocalScale(0.76, 0.18, 0.76);
+    mine.addChild(disc);
+    const dome = new pc.Entity(`vfx-mine-dome-${idx}`);
+    dome.addComponent("render", { type: "sphere", material: this.crateStripMats.get("proximity_mine")!, castShadows: false });
+    dome.setLocalPosition(0, 0.54, 0);
+    dome.setLocalScale(0.28, 0.16, 0.28);
+    mine.addChild(dome);
+    mine.enabled = false;
+    parent.addChild(mine);
+
+    const coil = new pc.Entity(`vfx-payload-coil-${idx}`);
+    const rod = new pc.Entity(`vfx-coil-rod-${idx}`);
+    rod.addComponent("render", { type: "cylinder", material: this.crateCopperMat, castShadows: true });
+    rod.setLocalPosition(0, 0.62, 0);
+    rod.setLocalScale(0.14, 0.58, 0.14);
+    coil.addChild(rod);
+    for (const ry of [0.5, 0.64, 0.78]) {
+      const cr = new pc.Entity(`vfx-coil-ring-${idx}-${ry}`);
+      cr.addComponent("render", {
+        meshInstances: [new pc.MeshInstance(coilRingMesh, this.crateStripMats.get("emp")!)],
+        castShadows: false
+      });
+      cr.setLocalPosition(0, ry, 0);
+      coil.addChild(cr);
+    }
+    coil.enabled = false;
+    parent.addChild(coil);
+
+    const repair = new pc.Entity(`vfx-payload-repair-${idx}`);
+    const repMat = this.crateStripMats.get("nano_repair")!;
+    const crossA = new pc.Entity(`vfx-rep-a-${idx}`);
+    crossA.addComponent("render", { type: "box", material: repMat, castShadows: false });
+    crossA.setLocalPosition(0, 0.54, 0);
+    crossA.setLocalScale(0.62, 0.18, 0.18);
+    repair.addChild(crossA);
+    const crossB = new pc.Entity(`vfx-rep-b-${idx}`);
+    crossB.addComponent("render", { type: "box", material: repMat, castShadows: false });
+    crossB.setLocalPosition(0, 0.54, 0);
+    crossB.setLocalScale(0.18, 0.18, 0.62);
+    repair.addChild(crossB);
+    repair.enabled = false;
+    parent.addChild(repair);
+
+    const shield = new pc.Entity(`vfx-payload-shield-${idx}`);
+    const shPlate = new pc.Entity(`vfx-shd-plate-${idx}`);
+    shPlate.addComponent("render", { type: "cylinder", material: this.crateStripMats.get("aegis_shield")!, castShadows: false });
+    shPlate.setLocalPosition(0, 0.56, 0);
+    shPlate.setLocalScale(0.58, 0.12, 0.58);
+    shield.addChild(shPlate);
+    shield.enabled = false;
+    parent.addChild(shield);
+
+    const orbital = new pc.Entity(`vfx-payload-orbital-${idx}`);
+    const dish = new pc.Entity(`vfx-orb-dish-${idx}`);
+    dish.addComponent("render", { type: "cone", material: this.crateStripMats.get("orbital_strike")!, castShadows: false });
+    dish.setLocalPosition(0, 0.58, 0);
+    dish.setLocalEulerAngles(180, 0, 0);
+    dish.setLocalScale(0.6, 0.34, 0.6);
+    orbital.addChild(dish);
+    orbital.enabled = false;
+    parent.addChild(orbital);
+
+    const gravity = new pc.Entity(`vfx-payload-gravity-${idx}`);
+    const core = new pc.Entity(`vfx-grv-core-${idx}`);
+    core.addComponent("render", { type: "sphere", material: this.crateStripMats.get("gravity_pulse")!, castShadows: false });
+    core.setLocalPosition(0, 0.58, 0);
+    core.setLocalScale(0.36, 0.36, 0.36);
+    gravity.addChild(core);
+    gravity.enabled = false;
+    parent.addChild(gravity);
+
+    return { rocket, mine, coil, repair, shield, orbital, gravity };
+  }
+
+  /**
+   * Triggers a realistic multi-layer claim burst whenever any vehicle picks up
+   * a tactical ordnance supply crate (shockwave ring + magnetic light-transfer
+   * pillar + 10 ballistic sparks + dynamic ground/fender point-light flash).
+   */
+  spawnPickupClaim(x: number, y: number, z: number, weaponId: string | null | undefined): void {
+    const spec = getWeaponSpec(weaponId);
+    const col = new pc.Color().fromString(spec.accentHex);
+
+    for (let i = 0; i < this.pickupClaims.length; i++) {
+      const slot = this.pickupClaims[i];
+      if (!slot || slot.active) continue;
+      slot.active = true;
+      slot.age = 0;
+      slot.duration = 0.58;
+      slot.group.setPosition(x, y, z);
+      slot.group.enabled = true;
+
+      slot.ringMat.emissive.copy(col);
+      slot.ringMat.opacity = 0.92;
+      slot.ringMat.update();
+
+      slot.pillarMat.emissive.copy(col);
+      slot.pillarMat.opacity = 0.85;
+      slot.pillarMat.update();
+
+      slot.sparkMat.emissive.copy(col);
+      slot.sparkMat.opacity = 1.0;
+      slot.sparkMat.update();
+
+      slot.light.color.copy(col);
+      slot.light.intensity = 4.6;
+
+      for (let s = 0; s < slot.sparks.length; s++) {
+        const sp = slot.sparks[s]!;
+        const ang = (s / slot.sparks.length) * Math.PI * 2 + (Math.random() - 0.5) * 0.3;
+        const spd = 6.5 + Math.random() * 5.0;
+        sp.vx = Math.cos(ang) * spd;
+        sp.vy = 3.8 + Math.random() * 4.2;
+        sp.vz = Math.sin(ang) * spd;
+        sp.entity.setLocalPosition(0, 0.72, 0);
+        sp.entity.setLocalEulerAngles(0, (ang * 180) / Math.PI, 0);
+      }
+      return;
     }
   }
 
@@ -392,40 +920,80 @@ export class CombatVfxPool {
       if (e) e.enabled = false;
     }
 
-    for (let i = 0; i < this.pickupIcons.length; i++) {
-      const e = this.pickupIcons[i];
-      const halo = this.pickupHalos[i];
+    // Grounded military/foundry tactical ordnance supply crates + subtle vertical beacon beam
+    for (let i = 0; i < this.pickupRigs.length; i++) {
+      const rig = this.pickupRigs[i];
       const p = pickups[i];
-      if (!e || !e.render || !halo || !p) continue;
-      e.enabled = p.available;
-      halo.enabled = p.available;
+      if (!rig || !p) continue;
+      rig.root.enabled = p.available;
       if (!p.available) continue;
 
-      const mat =
-        p.weaponId === "homing_rocket"
-          ? this.pickupMatRocket
-          : p.weaponId === "proximity_mine"
-            ? this.pickupMatMine
-            : p.weaponId === "emp"
-              ? this.pickupMatEmp
-              : p.weaponId === "tesla_arc"
-                ? this.pickupMatTesla
-                : p.weaponId === "aegis_shield"
-                  ? this.pickupMatAegis
-                  : p.weaponId === "orbital_strike"
-                    ? this.pickupMatOrbital
-                    : p.weaponId === "gravity_pulse"
-                      ? this.pickupMatGravity
-                      : this.pickupMatRepair;
-      e.render.material = mat;
-      if (halo.render?.meshInstances[0]) {
-        halo.render.meshInstances[0].material = mat;
+      const spec = getWeaponSpec(p.weaponId);
+      const bodyMat = this.crateBodyMats.get(p.weaponId) ?? this.crateBodyMats.get("homing_rocket")!;
+      const stripMat = this.crateStripMats.get(p.weaponId) ?? this.crateStripMats.get("homing_rocket")!;
+
+      if (rig.bodyEntity.render) rig.bodyEntity.render.material = bodyMat;
+      if (rig.stripFront.render) rig.stripFront.render.material = stripMat;
+      if (rig.stripBack.render) rig.stripBack.render.material = stripMat;
+
+      for (const key of Object.keys(rig.payloads) as PickupPayloadKind[]) {
+        rig.payloads[key].enabled = key === spec.payload;
       }
-      const py = p.y + 1.28 + Math.sin(this.animTime * 3.4 + i) * 0.24;
-      e.setPosition(p.x, py, p.z);
-      e.setEulerAngles(28, (this.animTime * 80 + i * 45) % 360, 28);
-      halo.setPosition(p.x, py, p.z);
-      halo.setEulerAngles(Math.sin(this.animTime * 2 + i) * 24, (-this.animTime * 60) % 360, 18);
+
+      const beamPulse = 0.2 + Math.sin(this.animTime * 3.0 + i * 0.9) * 0.08;
+      rig.beamMat.emissive.fromString(spec.accentHex);
+      rig.beamMat.opacity = beamPulse;
+      rig.beamMat.update();
+
+      rig.root.setPosition(p.x, p.y, p.z);
+      // Weighty hydraulic hover & slow confident yaw (no tumble-spinning cartoon cube)
+      const hoverY = 0.68 + Math.sin(this.animTime * 2.6 + i * 1.1) * 0.11;
+      rig.crateBody.setLocalPosition(0, hoverY, 0);
+      rig.crateBody.setLocalEulerAngles(0, (this.animTime * 38 + i * 45) % 360, 0);
+    }
+
+    // Animate active pickup claim bursts
+    for (let i = 0; i < this.pickupClaims.length; i++) {
+      const slot = this.pickupClaims[i];
+      if (!slot || !slot.active) continue;
+      slot.age += dt;
+      if (slot.age >= slot.duration) {
+        slot.active = false;
+        slot.light.intensity = 0;
+        slot.group.enabled = false;
+        continue;
+      }
+      const t = slot.age / slot.duration;
+      const easeOut = 1 - Math.pow(1 - t, 3);
+
+      // Fast-expanding ground energy shockwave ring
+      const rScale = 0.7 + easeOut * 4.8;
+      slot.ring.setLocalScale(rScale, 0.5, rScale);
+      slot.ringMat.opacity = Math.max(0, 0.92 * (1 - t));
+      slot.ringMat.update();
+
+      // Collapsing magnetic energy-transfer pillar
+      const pWidth = Math.max(0.08, 1.35 * (1 - easeOut * 0.88));
+      const pHeight = 2.6 + easeOut * 4.2;
+      slot.pillar.setLocalPosition(0, pHeight * 0.5, 0);
+      slot.pillar.setLocalScale(pWidth, pHeight, pWidth);
+      slot.pillarMat.opacity = Math.max(0, 0.88 * (1 - t * 1.2));
+      slot.pillarMat.update();
+
+      // Brief point-light flash lighting asphalt & car rear fenders
+      slot.light.intensity = Math.max(0, 4.6 * Math.pow(1 - t, 2.2));
+
+      // Radial ballistic spark shards
+      slot.sparkMat.opacity = Math.max(0, 1.0 - t * 1.25);
+      slot.sparkMat.update();
+      for (let s = 0; s < slot.sparks.length; s++) {
+        const sp = slot.sparks[s]!;
+        sp.vy -= 14.5 * dt;
+        const pos = sp.entity.getLocalPosition();
+        sp.entity.setLocalPosition(pos.x + sp.vx * dt, Math.max(0.08, pos.y + sp.vy * dt), pos.z + sp.vz * dt);
+        const sc = Math.max(0.02, 1 - t * 0.8);
+        sp.entity.setLocalScale(0.11 * sc, 0.11 * sc, 0.44 * sc);
+      }
     }
 
     // Layered explosions: bright shrinking fireball + wide flat shockwave + rising smoke
@@ -463,8 +1031,13 @@ export class CombatVfxPool {
     for (const e of this.bolts) e.destroy();
     for (const e of this.rockets) e.destroy();
     for (const e of this.mines) e.destroy();
-    for (const e of this.pickupIcons) e.destroy();
-    for (const e of this.pickupHalos) e.destroy();
+    for (const rig of this.pickupRigs) rig.root.destroy();
+    for (const slot of this.pickupClaims) {
+      slot.group.destroy();
+      slot.ringMat.destroy();
+      slot.pillarMat.destroy();
+      slot.sparkMat.destroy();
+    }
     for (const slot of this.explosions) {
       slot.group.destroy();
       slot.coreMat.destroy();
