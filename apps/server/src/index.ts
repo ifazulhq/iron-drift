@@ -29,6 +29,11 @@ import { CompetitiveStore } from "./persistence/competitiveStore.js";
 import { PlayerService } from "./services/playerService.js";
 import { sharedPresenceTracker } from "./presence/presenceTracker.js";
 import {
+  createHttpRateLimiter,
+  securityHeadersMiddleware
+} from "./security/httpSecurity.js";
+import { serverMetrics } from "./monitoring/metrics.js";
+import {
   SESSION_COOKIE_NAME,
   buildClearSessionCookie,
   buildSessionCookie,
@@ -72,13 +77,20 @@ setArenaMatchPersistenceHandler(async (input) => {
 
 const app = express();
 app.disable("x-powered-by");
+app.use(securityHeadersMiddleware(isProd));
 app.use(
   cors({
     origin: [...config.corsOrigins],
     credentials: true
   })
 );
-app.use(express.json());
+app.use(express.json({ limit: "64kb" }));
+app.use((_req, _res, next) => {
+  serverMetrics.recordHttpRequest();
+  next();
+});
+app.use("/api/", createHttpRateLimiter({ maxRequests: 240, windowMs: 60_000, keyPrefix: "api" }));
+app.use("/api/auth/guest", createHttpRateLimiter({ maxRequests: 25, windowMs: 60_000, keyPrefix: "guest" }));
 
 app.get("/health", (_req, res) => {
   const payload: ServerHealthResponse = {
@@ -91,6 +103,24 @@ app.get("/health", (_req, res) => {
     stateSyncHz: NETWORK_CONSTANTS.STATE_SYNC_HZ
   };
   res.status(200).json(payload);
+});
+
+// Phase 12.1 — Live process memory, HTTP & 30 Hz simulation tick duration metrics
+app.get("/api/metrics", (_req, res) => {
+  const rooms = getActiveRoomSummaries();
+  let totalPlayers = 0;
+  let totalSpectators = 0;
+  for (const r of rooms) {
+    totalPlayers += r.playerCount;
+    totalSpectators += r.spectatorCount;
+  }
+  res.status(200).json(
+    serverMetrics.snapshot({
+      activeRooms: rooms.length,
+      totalPlayers,
+      totalSpectators
+    })
+  );
 });
 
 app.get("/api/meta", (_req, res) => {

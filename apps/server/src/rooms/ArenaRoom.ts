@@ -71,6 +71,7 @@ import {
   ProjectileSchema
 } from "../schemas/ArenaState.js";
 import { sharedPresenceTracker } from "../presence/presenceTracker.js";
+import { serverMetrics } from "../monitoring/metrics.js";
 
 const GRAVITY = 24;
 const MAX_INPUT_MSG_PER_SEC = 65;
@@ -605,11 +606,15 @@ export class ArenaRoom extends Room<ArenaState> {
     if (!runtime) return;
 
     if (!this.rateLimiter.allow(client.sessionId, MAX_INPUT_MSG_PER_SEC, Date.now())) {
+      serverMetrics.logSuspiciousEvent("INPUT_RATE_LIMIT", client.sessionId, "exceeded 65/s");
       return;
     }
 
     const res = validateClientInput(raw, runtime.lastAckSeq, this.tempInput);
-    if (!res.valid) return;
+    if (!res.valid) {
+      serverMetrics.logSuspiciousEvent("INVALID_INPUT", client.sessionId, "rejected payload or seq");
+      return;
+    }
 
     runtime.lastAckSeq = res.seq;
     runtime.latestInput.throttle = res.input.throttle;
@@ -763,6 +768,7 @@ export class ArenaRoom extends Room<ArenaState> {
   }
 
   private stepSimulation(dt: number, clockDt = dt): void {
+    const tickStart = performance.now();
     this.simTime += dt;
     this.tickCount++;
 
@@ -1049,6 +1055,7 @@ export class ArenaRoom extends Room<ArenaState> {
     this.syncProjectilesSchema();
     this.syncMinesSchema();
     this.syncPickupsSchema();
+    serverMetrics.recordTickDurationMs(performance.now() - tickStart);
   }
 
   private broadcastExplosions(explosions: readonly ExplosionEvent[]): void {

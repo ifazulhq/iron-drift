@@ -27,11 +27,26 @@ export function loadServerConfig(): ServerConfig {
     .map((origin) => origin.trim())
     .filter((origin) => origin.length > 0);
 
-  return {
+  const config: ServerConfig = {
     nodeEnv: process.env.NODE_ENV ?? "development",
     host: process.env.SERVER_HOST ?? "0.0.0.0",
     port,
     corsOrigins,
     databaseUrl: process.env.DATABASE_URL
   };
+
+  if (config.nodeEnv === "production") {
+    if (!config.databaseUrl) {
+      console.warn("[IRON DRIFT][CONFIG] DATABASE_URL is missing in production — persistence/ranked disabled.");
+    }
+    if (corsOrigins.some((o) => o.includes("localhost") || o.includes("127.0.0.1"))) {
+      console.warn("[IRON DRIFT][CONFIG] CORS_ORIGINS includes localhost in production.");
+    }
+    const secret = process.env.SESSION_SECRET ?? "";
+    if (secret.length > 0 && secret.includes("change-me")) {
+      console.warn("[IRON DRIFT][CONFIG] SESSION_SECRET still uses template placeholder value.");
+    }
+  }
+
+  return config;
 }
