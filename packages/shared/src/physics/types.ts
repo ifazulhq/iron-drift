@@ -1,3 +1,5 @@
+import type { VehicleId } from "../types/index.js";
+
 export interface Vec3Like {
   x: number;
   y: number;
@@ -48,7 +50,7 @@ export interface VehicleInput {
 
 export interface VehicleSimState {
   id: string;
-  vehicleId: "viper" | "bruiser" | "titan";
+  vehicleId: VehicleId;
   x: number;
   y: number;
   z: number;

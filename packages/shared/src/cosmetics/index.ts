@@ -6,7 +6,11 @@ export type PaintId =
   | "glacier"
   | "crimson"
   | "olive"
-  | "pearl";
+  | "pearl"
+  | "neon_magenta"
+  | "arctic_steel"
+  | "dune_rust"
+  | "plasma_core";
 
 export type WheelId = "steel" | "forged_gold" | "carbon" | "ion_cyan";
 
@@ -30,7 +34,11 @@ export const PAINT_OPTIONS: readonly CosmeticOption<PaintId>[] = [
   { id: "glacier", name: "Glacier Cyan", hex: "#1B6B82" },
   { id: "crimson", name: "Crimson Alloy", hex: "#8E2424" },
   { id: "olive", name: "Tactical Olive", hex: "#3D4A35" },
-  { id: "pearl", name: "Matte Pearl", hex: "#B8BCC0" }
+  { id: "pearl", name: "Matte Pearl", hex: "#B8BCC0" },
+  { id: "neon_magenta", name: "Neon Magenta", hex: "#C93BFF" },
+  { id: "arctic_steel", name: "Arctic Steel", hex: "#7CE0FF" },
+  { id: "dune_rust", name: "Dune Rust", hex: "#B86A30" },
+  { id: "plasma_core", name: "Plasma Core", hex: "#F4B942" }
 ];
 
 export const WHEEL_OPTIONS: readonly CosmeticOption<WheelId>[] = [

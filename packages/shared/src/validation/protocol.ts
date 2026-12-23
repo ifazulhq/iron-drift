@@ -38,7 +38,14 @@ export interface ServerPongMessage {
 }
 
 export interface NetExplosionEvent {
-  readonly kind: "rocket" | "mine" | "emp" | "vehicle_wreck";
+  readonly kind:
+    | "rocket"
+    | "mine"
+    | "emp"
+    | "vehicle_wreck"
+    | "tesla_arc"
+    | "orbital_strike"
+    | "gravity_pulse";
   readonly x: number;
   readonly y: number;
   readonly z: number;
@@ -47,7 +54,16 @@ export interface NetExplosionEvent {
 }
 
 export interface NetHitEvent {
-  readonly kind: "autocannon" | "rocket_splash" | "mine" | "emp" | "ram" | "furnace";
+  readonly kind:
+    | "autocannon"
+    | "rocket_splash"
+    | "mine"
+    | "emp"
+    | "ram"
+    | "furnace"
+    | "tesla_arc"
+    | "orbital_strike"
+    | "gravity_pulse";
   readonly attackerId: string | null;
   readonly targetId: string;
   readonly damage: number;
@@ -121,14 +137,30 @@ export function validateClientInput(
 }
 
 export function validateVehicleId(raw: unknown): VehicleId | null {
-  if (raw === "viper" || raw === "bruiser" || raw === "titan") {
+  if (
+    raw === "viper" ||
+    raw === "bruiser" ||
+    raw === "titan" ||
+    raw === "raptor" ||
+    raw === "phantom" ||
+    raw === "havoc" ||
+    raw === "warden"
+  ) {
     return raw;
   }
   return null;
 }
 
 export function validateGameMode(raw: unknown): GameMode {
-  return raw === "tdm" ? "tdm" : "ffa";
+  if (
+    raw === "tdm" ||
+    raw === "core_control" ||
+    raw === "last_car_standing" ||
+    raw === "chaos_rush"
+  ) {
+    return raw;
+  }
+  return "ffa";
 }
 
 export function sanitizeDisplayName(raw: unknown, fallback: string): string {
@@ -143,7 +175,11 @@ export function isWeaponIdString(raw: string): raw is WeaponId {
     raw === "homing_rocket" ||
     raw === "proximity_mine" ||
     raw === "emp" ||
-    raw === "nano_repair"
+    raw === "nano_repair" ||
+    raw === "tesla_arc" ||
+    raw === "aegis_shield" ||
+    raw === "orbital_strike" ||
+    raw === "gravity_pulse"
   );
 }
 

@@ -132,8 +132,54 @@ export const ACHIEVEMENT_DEFS: readonly AchievementDef[] = [
 export const MASTERY_REWARDS: Readonly<Record<VehicleId, Readonly<Record<number, string>>>> = {
   viper: { 2: "underglow:cyan", 4: "exhaust:ion" },
   bruiser: { 2: "decal:twin_stripe", 4: "paint:olive" },
-  titan: { 2: "wheels:carbon", 4: "bodyKit:heavy" }
+  titan: { 2: "wheels:carbon", 4: "bodyKit:heavy" },
+  raptor: { 2: "underglow:emerald", 4: "paint:plasma_core" },
+  phantom: { 2: "paint:neon_magenta", 4: "exhaust:crimson" },
+  havoc: { 2: "paint:dune_rust", 4: "bodyKit:heavy" },
+  warden: { 2: "paint:arctic_steel", 4: "wheels:ion_cyan" }
 };
+
+export interface PlayerTitleDef {
+  readonly id: string;
+  readonly label: string;
+  readonly requirement: string;
+}
+
+export interface LimitedTimeEventDef {
+  readonly id: string;
+  readonly name: string;
+  readonly tagline: string;
+  readonly mode: "chaos_rush" | "last_car_standing" | "core_control";
+  readonly arenaId: "neon_district" | "dust_devil" | "frostbite";
+  readonly xpMultiplier: number;
+}
+
+export const PLAYER_TITLES: readonly PlayerTitleDef[] = [
+  { id: "rookie", label: "FOUNDRY ROOKIE", requirement: "Default" },
+  { id: "drifter", label: "IRON DRIFTER", requirement: "Reach Account Level 3" },
+  { id: "destroyer", label: "WRECKING CREW", requirement: "Score 10 lifetime kills" },
+  { id: "apex", label: "APEX CONTENDER", requirement: "Reach APEX rank tier" },
+  { id: "survivor", label: "LAST ONE STANDING", requirement: "Win Last Car Standing" }
+];
+
+export const LIMITED_TIME_EVENTS: readonly LimitedTimeEventDef[] = [
+  {
+    id: "lte_neon_chaos",
+    name: "NEON OVERCHARGE WEEKEND",
+    tagline: "Chaos Rush in Neon District · 2× Score & Fast 6s Pickups",
+    mode: "chaos_rush",
+    arenaId: "neon_district",
+    xpMultiplier: 1.5
+  },
+  {
+    id: "lte_cryo_survival",
+    name: "FROSTBITE SURVIVAL",
+    tagline: "Last Car Standing on Cryo Black Ice · Zero Respawns",
+    mode: "last_car_standing",
+    arenaId: "frostbite",
+    xpMultiplier: 1.25
+  }
+];
 
 /**
  * Authoritative server-side XP formula for a completed match.

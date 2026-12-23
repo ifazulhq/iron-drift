@@ -27,6 +27,30 @@ export const ABILITY_CONFIGS: Readonly<Record<SignatureAbilityId, AbilitySpec>> 
     displayName: "FORTRESS MODE",
     cooldownSec: 10.0,
     durationSec: 3.5
+  },
+  overdrive_surge: {
+    id: "overdrive_surge",
+    displayName: "OVERDRIVE SURGE",
+    cooldownSec: 7.5,
+    durationSec: 2.5
+  },
+  cloak_shift: {
+    id: "cloak_shift",
+    displayName: "CLOAK SHIFT",
+    cooldownSec: 8.5,
+    durationSec: 1.8
+  },
+  artillery_slam: {
+    id: "artillery_slam",
+    displayName: "ARTILLERY SLAM",
+    cooldownSec: 9.0,
+    durationSec: 1.2
+  },
+  aegis_bulwark: {
+    id: "aegis_bulwark",
+    displayName: "AEGIS BULWARK",
+    cooldownSec: 11.0,
+    durationSec: 4.0
   }
 } as const;
 
@@ -75,6 +99,36 @@ export function activateSignatureAbility(
 
   if (abilityId === "fortress_mode") {
     combat.fortressActive = true;
+    return true;
+  }
+
+  if (abilityId === "overdrive_surge") {
+    physics.boost = 100;
+    const surgeSpeed = Math.min(maxBoostSpeed * 1.15, physics.speed + 16);
+    physics.vx = fwdX * surgeSpeed;
+    physics.vz = fwdZ * surgeSpeed;
+    physics.speed = surgeSpeed;
+    return true;
+  }
+
+  if (abilityId === "cloak_shift") {
+    combat.phaseDashActive = true;
+    combat.invulnTimer = Math.max(combat.invulnTimer, 0.8);
+    combat.slowTimer = 0;
+    combat.slowFactor = 1.0;
+    return true;
+  }
+
+  if (abilityId === "artillery_slam") {
+    combat.shockRamActive = true;
+    physics.vy = Math.max(physics.vy, 6.5);
+    return true;
+  }
+
+  if (abilityId === "aegis_bulwark") {
+    combat.fortressActive = true;
+    combat.shieldHp = Math.max(combat.shieldHp, 80);
+    combat.shieldTimer = Math.max(combat.shieldTimer, spec.durationSec);
     return true;
   }
 

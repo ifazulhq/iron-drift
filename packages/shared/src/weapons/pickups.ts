@@ -25,6 +25,17 @@ const WEAPON_ROTATION: readonly SpecialWeaponId[] = [
   "nano_repair"
 ];
 
+const EXPANSION_WEAPON_ROTATION: readonly SpecialWeaponId[] = [
+  "homing_rocket",
+  "proximity_mine",
+  "emp",
+  "nano_repair",
+  "tesla_arc",
+  "aegis_shield",
+  "orbital_strike",
+  "gravity_pulse"
+];
+
 /**
  * Authoritative pickup manager covering spawn state, radius validation,
  * single-slot replacement policy, and exact 12-second respawn timers.
@@ -86,7 +97,9 @@ export class PickupManager {
   tryCollect(
     physics: VehicleSimState,
     combat: VehicleCombatState,
-    collectionRadius = DEFAULT_COLLECTION_RADIUS
+    collectionRadius = DEFAULT_COLLECTION_RADIUS,
+    respawnSeconds: number = ARENA_CONSTANTS.PICKUP_RESPAWN_SECONDS,
+    includeExpansionWeapons = false
   ): PickupState | null {
     if (!combat.alive) return null;
     const rSq = collectionRadius * collectionRadius;
@@ -102,10 +115,11 @@ export class PickupManager {
         const collectedWeapon = p.weaponId;
         combat.specialWeapon = collectedWeapon;
         p.available = false;
-        p.respawnTimer = ARENA_CONSTANTS.PICKUP_RESPAWN_SECONDS;
+        p.respawnTimer = respawnSeconds;
         // Cycle next weapon lightly on weapon pads for variety
         if (p.slotType === "weapon") {
-          const next = WEAPON_ROTATION[this.rotationCursor % 2];
+          const pool = includeExpansionWeapons ? EXPANSION_WEAPON_ROTATION : WEAPON_ROTATION;
+          const next = pool[this.rotationCursor % (includeExpansionWeapons ? pool.length : 2)];
           this.rotationCursor++;
           if (next) p.weaponId = next;
         }

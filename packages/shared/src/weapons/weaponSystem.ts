@@ -303,6 +303,172 @@ export class WeaponSystem {
       return { activated: true, weapon, hits, explosions };
     }
 
+    if (weapon === "tesla_arc") {
+      const spec = WEAPON_CONFIGS.tesla_arc;
+      const range = spec.radius ?? 18;
+      const rangeSq = range * range;
+      const candidates = actors
+        .filter((other) => other.id !== actor.id && other.combat.alive)
+        .map((other) => ({
+          actor: other,
+          distSq:
+            (other.physics.x - actor.physics.x) ** 2 +
+            (other.physics.z - actor.physics.z) ** 2
+        }))
+        .filter((c) => c.distSq <= rangeSq)
+        .sort((a, b) => a.distSq - b.distSq)
+        .slice(0, 3);
+
+      explosions.push({
+        kind: "tesla_arc",
+        x: actor.physics.x,
+        y: actor.physics.y + 1.0,
+        z: actor.physics.z,
+        radius: range,
+        ownerId: actor.id
+      });
+
+      for (let i = 0; i < candidates.length; i++) {
+        const target = candidates[i]?.actor;
+        if (!target) continue;
+        const scaledDmg = Math.round(spec.damage * Math.pow(0.7, i));
+        const res = applyDamage(target.combat, scaledDmg, "ability", actor.id, nowSec);
+        target.physics.hp = target.combat.hp;
+        applySlowDebuff(target.combat, spec.slowFraction ?? 0.25, spec.debuffDurationSec ?? 1.5);
+        if (res.applied > 0 || res.eliminated) {
+          hits.push({
+            kind: "tesla_arc",
+            sourceId: actor.id,
+            attackerId: actor.id,
+            targetId: target.id,
+            damage: res.applied,
+            eliminated: res.eliminated,
+            killerId: res.killerId,
+            assistIds: res.assistIds,
+            x: target.physics.x,
+            y: target.physics.y + 1,
+            z: target.physics.z
+          });
+        }
+      }
+
+      actor.combat.specialWeapon = null;
+      actor.combat.specialCooldown = spec.cooldownSec;
+      return { activated: true, weapon, hits, explosions };
+    }
+
+    if (weapon === "aegis_shield") {
+      const spec = WEAPON_CONFIGS.aegis_shield;
+      actor.combat.shieldHp = Math.max(actor.combat.shieldHp, spec.healAmount ?? 80);
+      actor.combat.shieldTimer = Math.max(actor.combat.shieldTimer, spec.debuffDurationSec ?? 4.0);
+      actor.combat.specialWeapon = null;
+      actor.combat.specialCooldown = spec.cooldownSec;
+      return { activated: true, weapon, hits, explosions };
+    }
+
+    if (weapon === "orbital_strike") {
+      const spec = WEAPON_CONFIGS.orbital_strike;
+      const target = findHomingTarget(actor.id, actor.physics.x, actor.physics.z, fwdX, fwdZ, actors, 60, 70);
+      const strikeX = target ? target.physics.x : actor.physics.x + fwdX * 26;
+      const strikeZ = target ? target.physics.z : actor.physics.z + fwdZ * 26;
+      const radius = spec.splashRadius ?? 6.5;
+      const rSq = radius * radius;
+
+      explosions.push({
+        kind: "orbital_strike",
+        x: strikeX,
+        y: actor.physics.y + 0.5,
+        z: strikeZ,
+        radius,
+        ownerId: actor.id
+      });
+
+      for (let i = 0; i < actors.length; i++) {
+        const other = actors[i];
+        if (!other || other.id === actor.id || !other.combat.alive) continue;
+        const dx = other.physics.x - strikeX;
+        const dz = other.physics.z - strikeZ;
+        if (dx * dx + dz * dz <= rSq) {
+          const res = applyDamage(other.combat, spec.damage, "ability", actor.id, nowSec);
+          other.physics.hp = other.combat.hp;
+          if (other.combat.invulnTimer <= 0) {
+            other.physics.vy = Math.max(other.physics.vy, spec.knockUpImpulse ?? 11.0);
+          }
+          if (res.applied > 0 || res.eliminated) {
+            hits.push({
+              kind: "orbital_strike",
+              sourceId: actor.id,
+              attackerId: actor.id,
+              targetId: other.id,
+              damage: res.applied,
+              eliminated: res.eliminated,
+              killerId: res.killerId,
+              assistIds: res.assistIds,
+              x: other.physics.x,
+              y: other.physics.y + 1,
+              z: other.physics.z
+            });
+          }
+        }
+      }
+
+      actor.combat.specialWeapon = null;
+      actor.combat.specialCooldown = spec.cooldownSec;
+      return { activated: true, weapon, hits, explosions };
+    }
+
+    if (weapon === "gravity_pulse") {
+      const spec = WEAPON_CONFIGS.gravity_pulse;
+      const radius = spec.radius ?? 14;
+      const rSq = radius * radius;
+
+      explosions.push({
+        kind: "gravity_pulse",
+        x: actor.physics.x,
+        y: actor.physics.y + 0.8,
+        z: actor.physics.z,
+        radius,
+        ownerId: actor.id
+      });
+
+      for (let i = 0; i < actors.length; i++) {
+        const other = actors[i];
+        if (!other || other.id === actor.id || !other.combat.alive) continue;
+        const dx = actor.physics.x - other.physics.x;
+        const dz = actor.physics.z - other.physics.z;
+        const distSq = dx * dx + dz * dz;
+        if (distSq <= rSq && distSq > 0.01) {
+          const dist = Math.sqrt(distSq);
+          if (other.combat.invulnTimer <= 0) {
+            other.physics.vx += (dx / dist) * 14;
+            other.physics.vz += (dz / dist) * 14;
+            applySlowDebuff(other.combat, spec.slowFraction ?? 0.3, spec.debuffDurationSec ?? 2.0);
+          }
+          const res = applyDamage(other.combat, spec.damage, "ability", actor.id, nowSec);
+          other.physics.hp = other.combat.hp;
+          if (res.applied > 0 || res.eliminated) {
+            hits.push({
+              kind: "gravity_pulse",
+              sourceId: actor.id,
+              attackerId: actor.id,
+              targetId: other.id,
+              damage: res.applied,
+              eliminated: res.eliminated,
+              killerId: res.killerId,
+              assistIds: res.assistIds,
+              x: other.physics.x,
+              y: other.physics.y + 1,
+              z: other.physics.z
+            });
+          }
+        }
+      }
+
+      actor.combat.specialWeapon = null;
+      actor.combat.specialCooldown = spec.cooldownSec;
+      return { activated: true, weapon, hits, explosions };
+    }
+
     return { activated: false, weapon: null, hits, explosions };
   }
 

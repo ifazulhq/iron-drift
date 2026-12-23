@@ -30,6 +30,8 @@ export function createCombatState(id: string, maxHp: number): VehicleCombatState
     burnTimer: 0,
     burnDps: 0,
     burnAttackerId: null,
+    shieldHp: 0,
+    shieldTimer: 0,
     fortressActive: false,
     shockRamActive: false,
     phaseDashActive: false
@@ -60,6 +62,8 @@ export function resetCombatState(
   state.burnTimer = 0;
   state.burnDps = 0;
   state.burnAttackerId = null;
+  state.shieldHp = 0;
+  state.shieldTimer = 0;
   state.fortressActive = false;
   state.shockRamActive = false;
   state.phaseDashActive = false;
@@ -125,7 +129,16 @@ export function applyDamage(
   }
 
   const mitigation = target.fortressActive ? FORTRESS_DAMAGE_MULTIPLIER : 1.0;
-  const scaled = rawAmount * mitigation;
+  let scaled = rawAmount * mitigation;
+
+  // Aegis Shield absorption (absorbs incoming damage before hull HP)
+  if (target.shieldHp > 0 && target.shieldTimer > 0) {
+    const absorbed = Math.min(target.shieldHp, scaled);
+    target.shieldHp = Math.max(0, target.shieldHp - absorbed);
+    scaled -= absorbed;
+    if (target.shieldHp === 0) target.shieldTimer = 0;
+  }
+
   const applied = Math.min(target.hp, scaled);
   target.hp = Math.max(0, target.hp - applied);
 
@@ -248,6 +261,13 @@ export function stepCombatTimers(
   target.specialCooldown = Math.max(0, target.specialCooldown - dt);
   target.abilityCooldown = Math.max(0, target.abilityCooldown - dt);
   target.invulnTimer = Math.max(0, target.invulnTimer - dt);
+
+  if (target.shieldTimer > 0) {
+    target.shieldTimer = Math.max(0, target.shieldTimer - dt);
+    if (target.shieldTimer === 0) {
+      target.shieldHp = 0;
+    }
+  }
 
   if (target.abilityActiveTimer > 0) {
     target.abilityActiveTimer = Math.max(0, target.abilityActiveTimer - dt);

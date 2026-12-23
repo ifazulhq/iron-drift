@@ -1,5 +1,6 @@
 import { MATCH_CONSTANTS } from "../constants/index.js";
 import type { GameMode, MatchPhase, TeamId } from "../types/index.js";
+import { MODE_RULESETS } from "./expansionModes.js";
 
 export interface MatchParticipantSummary {
   readonly sessionId: string;
@@ -62,7 +63,7 @@ export function assignBalancedTeam(
   mode: GameMode,
   existingTeams: readonly TeamId[]
 ): TeamId {
-  if (mode === "ffa") return "none";
+  if (mode !== "tdm" && mode !== "core_control") return "none";
 
   let alpha = 0;
   let bravo = 0;
@@ -115,7 +116,7 @@ export function isMatchTiedForOvertime(
 ): boolean {
   if (participants.length < 2) return false;
 
-  if (mode === "tdm") {
+  if (mode === "tdm" || mode === "core_control") {
     const scores = computeTeamScores(participants);
     return scores.alpha === scores.bravo;
   }
@@ -139,7 +140,7 @@ export function buildMatchResults(
   const standings = [...participants].sort(compareParticipants);
   const teamScores = computeTeamScores(participants);
 
-  if (mode === "tdm") {
+  if (mode === "tdm" || mode === "core_control") {
     let winnerTeam: TeamId = "none";
     if (teamScores.alpha > teamScores.bravo) {
       winnerTeam = "alpha";
@@ -230,7 +231,7 @@ export class MatchLifecycleController {
   }
 
   get respawnsAllowed(): boolean {
-    return this._phase === "ACTIVE";
+    return this._phase === "ACTIVE" && MODE_RULESETS[this.mode].respawnsAllowed;
   }
 
   get combatEnabled(): boolean {
@@ -250,11 +251,11 @@ export class MatchLifecycleController {
     if (next === "COUNTDOWN") {
       this._timeRemaining = MATCH_CONSTANTS.COUNTDOWN_SECONDS;
     } else if (next === "ACTIVE") {
-      this._timeRemaining = MATCH_CONSTANTS.ACTIVE_DURATION_SECONDS;
+      this._timeRemaining = MODE_RULESETS[this.mode].durationSec;
       this._elapsedActiveSec = 0;
       this._endedInOvertime = false;
     } else if (next === "OVERTIME") {
-      this._timeRemaining = MATCH_CONSTANTS.OVERTIME_DURATION_SECONDS;
+      this._timeRemaining = MODE_RULESETS[this.mode].overtimeSec;
       this._endedInOvertime = true;
     } else if (next === "RESULTS" || next === "WAITING" || next === "DISPOSED") {
       this._timeRemaining = 0;
@@ -288,6 +289,16 @@ export class MatchLifecycleController {
     if (this._phase === "ACTIVE") {
       this._elapsedActiveSec += dt;
       this._timeRemaining = Math.max(0, this._timeRemaining - dt);
+      const aliveCount = participants.filter((p) => p.alive).length;
+      if (this.mode === "last_car_standing" && participants.length >= 2 && aliveCount <= 1) {
+        this.transitionTo("RESULTS");
+        return {
+          transitioned: true,
+          from,
+          to: "RESULTS",
+          results: buildMatchResults(this.mode, participants, false, this._elapsedActiveSec)
+        };
+      }
       if (this._timeRemaining === 0) {
         if (isMatchTiedForOvertime(this.mode, participants)) {
           this.transitionTo("OVERTIME");
@@ -310,10 +321,11 @@ export class MatchLifecycleController {
 
       const tieBroken = !isMatchTiedForOvertime(this.mode, participants);
       const aliveCount = participants.filter((p) => p.alive).length;
+      const isTeamMode = this.mode === "tdm" || this.mode === "core_control";
       const shouldEndEarly =
         tieBroken ||
-        (this.mode === "ffa" && aliveCount <= 1) ||
-        (this.mode === "tdm" &&
+        (!isTeamMode && aliveCount <= 1) ||
+        (isTeamMode &&
           (participants.filter((p) => p.team === "alpha" && p.alive).length === 0 ||
             participants.filter((p) => p.team === "bravo" && p.alive).length === 0));
 

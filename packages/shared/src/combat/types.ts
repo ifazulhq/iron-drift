@@ -36,6 +36,8 @@ export interface VehicleCombatState {
   burnTimer: number;
   burnDps: number;
   burnAttackerId: string | null;
+  shieldHp: number;
+  shieldTimer: number;
   fortressActive: boolean;
   shockRamActive: boolean;
   phaseDashActive: boolean;
@@ -58,7 +60,16 @@ export interface HealingResult {
 }
 
 export interface WeaponHitEvent {
-  readonly kind: "autocannon" | "rocket_splash" | "mine" | "emp" | "ram" | "furnace";
+  readonly kind:
+    | "autocannon"
+    | "rocket_splash"
+    | "mine"
+    | "emp"
+    | "ram"
+    | "furnace"
+    | "tesla_arc"
+    | "orbital_strike"
+    | "gravity_pulse";
   readonly sourceId: string;
   readonly attackerId: string | null;
   readonly targetId: string;
@@ -72,7 +83,14 @@ export interface WeaponHitEvent {
 }
 
 export interface ExplosionEvent {
-  readonly kind: "rocket" | "mine" | "emp" | "vehicle_wreck";
+  readonly kind:
+    | "rocket"
+    | "mine"
+    | "emp"
+    | "vehicle_wreck"
+    | "tesla_arc"
+    | "orbital_strike"
+    | "gravity_pulse";
   readonly x: number;
   readonly y: number;
   readonly z: number;
