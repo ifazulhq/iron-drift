@@ -555,8 +555,7 @@ export class WeaponSystem {
 
     for (let i = 0; i < actors.length; i++) {
       const actor = actors[i];
-      if (!actor || !actor.combat.alive) continue;
-      if (kind === "rocket" && actor.id === ownerId) continue;
+      if (!actor || !actor.combat.alive || actor.id === ownerId) continue;
 
       const dx = actor.physics.x - x;
       const dz = actor.physics.z - z;

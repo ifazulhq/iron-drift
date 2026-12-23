@@ -188,6 +188,105 @@ button.active {
   font-size: 10px;
 }
 
+#damage-vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle, transparent 58%, rgba(228, 73, 73, 0.55) 100%);
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+
+#damage-vignette.visible {
+  opacity: 1;
+}
+
+#reticle {
+  position: fixed;
+  left: 50%;
+  top: 46%;
+  width: 18px;
+  height: 18px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  border: 1px solid rgba(242, 242, 239, 0.4);
+  border-radius: 50%;
+}
+
+.hit-x {
+  position: absolute;
+  inset: -4px;
+  border: 2px solid var(--id-primary);
+  transform: rotate(45deg) scale(0.7);
+  opacity: 0;
+  transition: opacity 90ms ease, transform 90ms ease;
+}
+
+.hit-x.visible {
+  opacity: 1;
+  transform: rotate(45deg) scale(1.1);
+}
+
+.impact-banner.kill-feed {
+  background: rgba(83, 183, 123, 0.92);
+  color: #101214;
+}
+
+.weapon-row {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.slot-pill {
+  padding: 3px 8px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  background: rgba(232, 117, 50, 0.2);
+  border: 1px solid var(--id-primary);
+  color: var(--id-primary);
+}
+
+.slot-pill.empty {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: var(--id-text-secondary);
+}
+
+.slot-pill.ability {
+  background: rgba(57, 185, 216, 0.18);
+  border-color: var(--id-secondary);
+  color: var(--id-secondary);
+}
+
+.slot-pill.cooldown {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: var(--id-text-secondary);
+}
+
+.targets-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--id-text-main);
+}
+
+.target-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.target-row.dead {
+  color: var(--id-danger);
+  opacity: 0.7;
+}
+
 .controls-card {
   background: rgba(16, 18, 20, 0.72);
   border: 1px solid rgba(255, 255, 255, 0.08);

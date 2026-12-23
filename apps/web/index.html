@@ -4,15 +4,18 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#101214" />
-    <title>IRON DRIFT — The Foundry Pit</title>
+    <title>IRON DRIFT — Combat Prototype</title>
   </head>
   <body>
     <canvas id="game-canvas" aria-label="IRON DRIFT 3D Viewport"></canvas>
+    <div id="damage-vignette" aria-hidden="true"></div>
+    <div id="reticle" aria-hidden="true"><span class="hit-x" id="hit-marker"></span></div>
+
     <div id="ui-overlay" aria-live="polite">
       <div class="hud-top">
         <div class="brand-panel">
           <div class="brand-title">IRON DRIFT</div>
-          <div class="brand-sub">THE FOUNDRY PIT · 140×140m</div>
+          <div class="brand-sub" id="hud-score">SCORE 0 · KILLS 0</div>
         </div>
         <div class="furnace-pill" id="hud-furnace">FURNACE IDLE · --s</div>
         <div class="vehicle-switcher" role="group" aria-label="Vehicle selection">
@@ -29,6 +32,7 @@
       </div>
 
       <div class="alert-stack">
+        <div class="impact-banner kill-feed" id="hud-killfeed"></div>
         <div class="impact-banner" id="hud-impact">IMPACT -- m/s</div>
         <div class="impact-banner boost-pad" id="hud-boost-pad">BOOST PAD +32</div>
         <div class="impact-banner hazard" id="hud-hazard">FURNACE BURN -30 DPS</div>
@@ -36,14 +40,20 @@
 
       <div class="hud-bottom">
         <div class="controls-card">
-          <div><kbd>W</kbd>/<kbd>S</kbd> Drive / Brake · <kbd>A</kbd>/<kbd>D</kbd> Steer</div>
-          <div><kbd>SPACE</kbd> Drift (+Boost &gt; 15 m/s) · <kbd>SHIFT</kbd> Boost</div>
+          <div class="targets-list" id="hud-targets"></div>
+          <div style="margin-top:6px"><kbd>WASD</kbd> Drive · <kbd>SPACE</kbd> Drift · <kbd>SHIFT</kbd> Boost</div>
+          <div><kbd>LMB/J</kbd> Autocannon · <kbd>RMB/E</kbd> Special · <kbd>Q</kbd> Ability</div>
           <div><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> Class · <kbd>F</kbd> Furnace · <kbd>R</kbd> Reset · <kbd>M</kbd> Mute</div>
-          <div class="arena-meta" id="hud-arena-meta">Loading arena stats...</div>
+          <div class="arena-meta" id="hud-arena-meta"></div>
         </div>
 
         <div class="telemetry-card">
+          <div class="weapon-row">
+            <div class="slot-pill" id="hud-special">RMB/E · HOMING ROCKET</div>
+            <div class="slot-pill ability" id="hud-ability">Q · SHOCK RAM</div>
+          </div>
           <div class="state-badges">
+            <span class="badge" id="badge-status">OK</span>
             <span class="badge" id="badge-elev">Y 0.0m</span>
             <span class="badge" id="badge-drift">DRIFT</span>
             <span class="badge boost" id="badge-boost">BOOST</span>
