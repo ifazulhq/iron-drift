@@ -22,6 +22,12 @@ No paid or external 3D asset may be downloaded, purchased, or integrated without
 | `tex-garage-corrugated_iron-*` | Corrugated Iron 1K (`Diffuse`, `nor_gl`, `Rough`) | Texture | [Poly Haven](https://polyhaven.com/a/corrugated_iron) | **CC0 1.0** | Yes | Not required | Approved & Integrated (Step 3) |
 | `tex-garage-brick_4-*` | Brick Wall 1K (`Diffuse`, `nor_gl`, `Rough`) | Texture | [Poly Haven](https://polyhaven.com/a/brick_4) | **CC0 1.0** | Yes | Not required | Approved & Integrated (Step 3) |
 | `tex-garage-metal_plate_02-*` | Metal Plate 1K (`Diffuse`, `nor_gl`, `Rough`) | Texture | [Poly Haven](https://polyhaven.com/a/metal_plate_02) | **CC0 1.0** | Yes | Not required | Approved & Integrated (Step 3) |
+| `hdri-foundry-sunset` | Industrial Sunset Pure Sky 1K HDRI | Lighting / HDRI | [Poly Haven](https://polyhaven.com/a/industrial_sunset_puresky) | **CC0 1.0** | Yes | Not required | Approved & Integrated (Step 4) |
+| `hdri-hangar` | Small Hangar 01 1K HDRI | Lighting / HDRI | [Poly Haven](https://polyhaven.com/a/small_hangar_01) | **CC0 1.0** | Yes | Not required | Approved & Integrated (Step 4) |
+| `hdri-desert-road` | Nowhere Road 1K HDRI | Lighting / HDRI | [Poly Haven](https://polyhaven.com/a/nowhere_road) | **CC0 1.0** | Yes | Not required | Approved & Integrated (Step 4) |
+| `tex-arena-asphalt_floor-*` | Asphalt Floor 1K (`Diffuse`, `nor_gl`, `Rough`) | Texture | [Poly Haven](https://polyhaven.com/a/asphalt_floor) | **CC0 1.0** | Yes | Not required | Approved & Integrated (Step 4) |
+| `tex-arena-factory_wall-*` | Factory Wall 1K (`Diffuse`, `nor_gl`, `Rough`) | Texture | [Poly Haven](https://polyhaven.com/a/factory_wall) | **CC0 1.0** | Yes | Not required | Approved & Integrated (Step 4) |
+| `tex-arena-metal_grate_rusty-*` | Metal Grate Rusty 1K (`Diffuse`, `nor_gl`, `Rough`) | Texture | [Poly Haven](https://polyhaven.com/a/metal_grate_rusty) | **CC0 1.0** | Yes | Not required | Approved & Integrated (Step 4) |
 
 ### CC BY 4.0 Attribution Notice
 
@@ -35,6 +41,4 @@ All 7 vehicle GLBs are currently single `LOD0` meshes (`~108k–134k` tris each,
 
 | Planned ID | Target Scope | Recommended Source Type | Status |
 |---|---|---|---|
-| `env-foundry-pit` | Modular industrial arena kit + furnace housing | Modular Blender/licensed GLB + CC0 PBR/HDRI | **PENDING ACQUISITION** (Step 5) |
-| `hdri-foundry-industrial` | Dedicated Foundry Pit IBL `envAtlas` | Poly Haven (CC0) | **PENDING ACQUISITION** (Step 5) |
-| `arenas-expansion-3` | `neon_district`, `dust_devil`, `frostbite` kits | Modular GLB + CC0 PBR/HDRI | **PENDING ACQUISITION** (Phase 11 Visual) |
+| `arenas-expansion-3` | Distinct modular biome kits for `neon_district`, `dust_devil`, `frostbite` | Modular GLB + CC0 PBR/HDRI | **PENDING ACQUISITION** (Phase 11 Visual) |

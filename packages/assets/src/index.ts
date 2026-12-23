@@ -108,17 +108,18 @@ function vinishVehicleEntry(
   };
 }
 
-function polyHavenGarageTexture(
+function polyHavenTexture(
+  categoryPrefix: "garage" | "arena",
   name: string,
   mapKind: "Diffuse" | "nor_gl" | "Rough",
   slug: string
 ): AssetManifestEntry {
   return {
-    id: `tex-garage-${name}-${mapKind.toLowerCase()}`,
-    displayName: `Garage ${name} (${mapKind})`,
+    id: `tex-${categoryPrefix}-${name}-${mapKind.toLowerCase()}`,
+    displayName: `${categoryPrefix === "arena" ? "Arena" : "Garage"} ${name} (${mapKind})`,
     category: "texture",
     format: "jpg",
-    path: `/textures/garage/${name}_${mapKind}.jpg`,
+    path: `/textures/${categoryPrefix}/${name}_${mapKind}.jpg`,
     textureDimensions: "1024x1024",
     qualityTier: "shared",
     approvalStatus: "approved",
@@ -209,18 +210,90 @@ export const ASSET_MANIFEST: readonly AssetManifestEntry[] = [
         "Converted at runtime to PlayCanvas PMREM envAtlas via EnvLighting.generateAtlas()"
     }
   },
-  polyHavenGarageTexture("brushed_concrete", "Diffuse", "brushed_concrete"),
-  polyHavenGarageTexture("brushed_concrete", "nor_gl", "brushed_concrete"),
-  polyHavenGarageTexture("brushed_concrete", "Rough", "brushed_concrete"),
-  polyHavenGarageTexture("corrugated_iron", "Diffuse", "corrugated_iron"),
-  polyHavenGarageTexture("corrugated_iron", "nor_gl", "corrugated_iron"),
-  polyHavenGarageTexture("corrugated_iron", "Rough", "corrugated_iron"),
-  polyHavenGarageTexture("brick_4", "Diffuse", "brick_4"),
-  polyHavenGarageTexture("brick_4", "nor_gl", "brick_4"),
-  polyHavenGarageTexture("brick_4", "Rough", "brick_4"),
-  polyHavenGarageTexture("metal_plate_02", "Diffuse", "metal_plate_02"),
-  polyHavenGarageTexture("metal_plate_02", "nor_gl", "metal_plate_02"),
-  polyHavenGarageTexture("metal_plate_02", "Rough", "metal_plate_02")
+  {
+    id: "hdri-foundry-sunset",
+    displayName: "Industrial Sunset Pure Sky 1K HDRI (envAtlas)",
+    category: "hdri",
+    format: "hdr",
+    path: "/hdri/industrial_sunset_puresky_1k.hdr",
+    fileSizeBytes: 1158432,
+    textureDimensions: "1024x512",
+    qualityTier: "shared",
+    approvalStatus: "approved",
+    version: "1",
+    license: {
+      source: "https://polyhaven.com/a/industrial_sunset_puresky",
+      author: "Poly Haven",
+      license: "CC0 1.0",
+      licenseUrl: "https://creativecommons.org/publicdomain/zero/1.0/",
+      attributionRequired: false,
+      commercialUseAllowed: true,
+      modifications: "Converted at runtime to PlayCanvas envAtlas + skybox cubemap"
+    }
+  },
+  {
+    id: "hdri-hangar",
+    displayName: "Small Hangar 01 1K HDRI (envAtlas)",
+    category: "hdri",
+    format: "hdr",
+    path: "/hdri/small_hangar_01_1k.hdr",
+    fileSizeBytes: 1697028,
+    textureDimensions: "1024x512",
+    qualityTier: "shared",
+    approvalStatus: "approved",
+    version: "1",
+    license: {
+      source: "https://polyhaven.com/a/small_hangar_01",
+      author: "Poly Haven",
+      license: "CC0 1.0",
+      licenseUrl: "https://creativecommons.org/publicdomain/zero/1.0/",
+      attributionRequired: false,
+      commercialUseAllowed: true,
+      modifications: "Converted at runtime to PlayCanvas envAtlas + skybox cubemap"
+    }
+  },
+  {
+    id: "hdri-desert-road",
+    displayName: "Nowhere Road 1K HDRI (envAtlas)",
+    category: "hdri",
+    format: "hdr",
+    path: "/hdri/nowhere_road_1k.hdr",
+    fileSizeBytes: 1490435,
+    textureDimensions: "1024x512",
+    qualityTier: "shared",
+    approvalStatus: "approved",
+    version: "1",
+    license: {
+      source: "https://polyhaven.com/a/nowhere_road",
+      author: "Poly Haven",
+      license: "CC0 1.0",
+      licenseUrl: "https://creativecommons.org/publicdomain/zero/1.0/",
+      attributionRequired: false,
+      commercialUseAllowed: true,
+      modifications: "Converted at runtime to PlayCanvas envAtlas + skybox cubemap"
+    }
+  },
+  polyHavenTexture("garage", "brushed_concrete", "Diffuse", "brushed_concrete"),
+  polyHavenTexture("garage", "brushed_concrete", "nor_gl", "brushed_concrete"),
+  polyHavenTexture("garage", "brushed_concrete", "Rough", "brushed_concrete"),
+  polyHavenTexture("garage", "corrugated_iron", "Diffuse", "corrugated_iron"),
+  polyHavenTexture("garage", "corrugated_iron", "nor_gl", "corrugated_iron"),
+  polyHavenTexture("garage", "corrugated_iron", "Rough", "corrugated_iron"),
+  polyHavenTexture("garage", "brick_4", "Diffuse", "brick_4"),
+  polyHavenTexture("garage", "brick_4", "nor_gl", "brick_4"),
+  polyHavenTexture("garage", "brick_4", "Rough", "brick_4"),
+  polyHavenTexture("garage", "metal_plate_02", "Diffuse", "metal_plate_02"),
+  polyHavenTexture("garage", "metal_plate_02", "nor_gl", "metal_plate_02"),
+  polyHavenTexture("garage", "metal_plate_02", "Rough", "metal_plate_02"),
+  polyHavenTexture("arena", "asphalt_floor", "Diffuse", "asphalt_floor"),
+  polyHavenTexture("arena", "asphalt_floor", "nor_gl", "asphalt_floor"),
+  polyHavenTexture("arena", "asphalt_floor", "Rough", "asphalt_floor"),
+  polyHavenTexture("arena", "factory_wall", "Diffuse", "factory_wall"),
+  polyHavenTexture("arena", "factory_wall", "nor_gl", "factory_wall"),
+  polyHavenTexture("arena", "factory_wall", "Rough", "factory_wall"),
+  polyHavenTexture("arena", "metal_grate_rusty", "Diffuse", "metal_grate_rusty"),
+  polyHavenTexture("arena", "metal_grate_rusty", "nor_gl", "metal_grate_rusty"),
+  polyHavenTexture("arena", "metal_grate_rusty", "Rough", "metal_grate_rusty")
 ];
 
 export function getAssetById(

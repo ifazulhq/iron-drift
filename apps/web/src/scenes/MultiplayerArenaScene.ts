@@ -39,7 +39,7 @@ import {
   type VehicleSimState,
   type WeaponId
 } from "@iron-drift/shared";
-import { FoundryPitBuilder } from "../arena/FoundryPitBuilder";
+import { FoundryPitBuilder, getArenaHdriAssetId } from "../arena/FoundryPitBuilder";
 import { InputManager } from "../controls/InputManager";
 import { ChaseCamera } from "../camera/ChaseCamera";
 import { VehicleVisual } from "../vehicles/VehicleVisual";
@@ -148,6 +148,7 @@ export class MultiplayerArenaScene {
   private readonly assetLoader: AssetLoader;
   private readonly rendererType: string;
   private envAtlasTex: pc.Texture | null = null;
+  private skyboxTex: pc.Texture | null = null;
   private destroyed = false;
   private readonly arena: FoundryPitBuilder;
   private readonly input: InputManager;
@@ -288,7 +289,7 @@ export class MultiplayerArenaScene {
         ? "WebGPU"
         : "WebGL";
 
-    this.arena = new FoundryPitBuilder(app, this.arenaId);
+    this.arena = new FoundryPitBuilder(app, this.arenaId, this.assetLoader);
     this.dynamicEvents = new DynamicEventController(this.arenaId);
     this.chaseCamera = new ChaseCamera(app, getArenaConfig(this.arenaId).palette.skyHex);
     this.skidMarks = new SkidMarkPool(app, 200);
@@ -303,13 +304,21 @@ export class MultiplayerArenaScene {
       this.localVisual.applyLoadout(this.activeLoadout);
     }
     this.chaseCamera.snapTo(this.localPredicted, this.localConfig);
-    void loadAndGenerateEnvAtlas(this.assetLoader, "hdri-garage-studio").then((atlas) => {
+    const arenaHdriId = getArenaHdriAssetId(this.arenaId);
+    void loadAndGenerateEnvAtlas(this.assetLoader, arenaHdriId).then((atlas) => {
       if (this.destroyed || !atlas) {
         atlas?.destroy();
         return;
       }
       this.envAtlasTex = atlas;
-      setEnvironmentAtlas(this.app, atlas, 0.85);
+      setEnvironmentAtlas(this.app, atlas, 1.05);
+      const hdr = this.assetLoader.getTexture(arenaHdriId);
+      if (hdr) {
+        const sky = pc.EnvLighting.generateSkyboxCubemap(hdr, 256);
+        this.skyboxTex = sky;
+        this.app.scene.skybox = sky;
+        this.app.scene.skyboxMip = 0;
+      }
     });
 
     this.input = new InputManager({
@@ -471,7 +480,8 @@ export class MultiplayerArenaScene {
       camera: this.chaseCamera.entity.camera,
       primaryLight: this.arena.primaryKeyLight
     });
-    setEnvironmentAtlas(this.app, cfg.useEnvAtlas ? this.envAtlasTex : null, 0.85);
+    setEnvironmentAtlas(this.app, cfg.useEnvAtlas ? this.envAtlasTex : null, 1.05);
+    this.app.scene.skybox = cfg.useEnvAtlas ? this.skyboxTex : null;
     this.localVisual.setGraphicsPreset(settings.graphicsPreset);
     for (const rig of this.remoteRigs.values()) {
       rig.visual.setGraphicsPreset(settings.graphicsPreset);
@@ -941,8 +951,11 @@ export class MultiplayerArenaScene {
     for (const rig of this.remoteRigs.values()) rig.visual.destroy();
     this.remoteRigs.clear();
     setEnvironmentAtlas(this.app, null, 1.0);
+    this.app.scene.skybox = null;
     this.envAtlasTex?.destroy();
+    this.skyboxTex?.destroy();
     this.envAtlasTex = null;
+    this.skyboxTex = null;
     this.assetLoader.dispose();
     this.arena.destroy();
     this.chaseCamera.destroy();

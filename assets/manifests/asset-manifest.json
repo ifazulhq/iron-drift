@@ -223,6 +223,69 @@
       }
     },
     {
+      "id": "hdri-foundry-sunset",
+      "displayName": "Industrial Sunset Pure Sky 1K HDRI (envAtlas)",
+      "category": "hdri",
+      "format": "hdr",
+      "path": "/hdri/industrial_sunset_puresky_1k.hdr",
+      "fileSizeBytes": 1158432,
+      "textureDimensions": "1024x512",
+      "qualityTier": "shared",
+      "approvalStatus": "approved",
+      "version": "1",
+      "license": {
+        "source": "https://polyhaven.com/a/industrial_sunset_puresky",
+        "author": "Poly Haven",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "attributionRequired": false,
+        "commercialUseAllowed": true,
+        "modifications": "Converted at runtime to PlayCanvas envAtlas + skybox cubemap"
+      }
+    },
+    {
+      "id": "hdri-hangar",
+      "displayName": "Small Hangar 01 1K HDRI (envAtlas)",
+      "category": "hdri",
+      "format": "hdr",
+      "path": "/hdri/small_hangar_01_1k.hdr",
+      "fileSizeBytes": 1697028,
+      "textureDimensions": "1024x512",
+      "qualityTier": "shared",
+      "approvalStatus": "approved",
+      "version": "1",
+      "license": {
+        "source": "https://polyhaven.com/a/small_hangar_01",
+        "author": "Poly Haven",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "attributionRequired": false,
+        "commercialUseAllowed": true,
+        "modifications": "Converted at runtime to PlayCanvas envAtlas + skybox cubemap"
+      }
+    },
+    {
+      "id": "hdri-desert-road",
+      "displayName": "Nowhere Road 1K HDRI (envAtlas)",
+      "category": "hdri",
+      "format": "hdr",
+      "path": "/hdri/nowhere_road_1k.hdr",
+      "fileSizeBytes": 1490435,
+      "textureDimensions": "1024x512",
+      "qualityTier": "shared",
+      "approvalStatus": "approved",
+      "version": "1",
+      "license": {
+        "source": "https://polyhaven.com/a/nowhere_road",
+        "author": "Poly Haven",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "attributionRequired": false,
+        "commercialUseAllowed": true,
+        "modifications": "Converted at runtime to PlayCanvas envAtlas + skybox cubemap"
+      }
+    },
+    {
       "id": "tex-garage-brushed_concrete-diffuse",
       "displayName": "Garage brushed_concrete (Diffuse)",
       "category": "texture",
@@ -443,6 +506,177 @@
       "version": "1",
       "license": {
         "source": "https://polyhaven.com/a/metal_plate_02",
+        "author": "Poly Haven",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "attributionRequired": false,
+        "commercialUseAllowed": true
+      }
+    },
+    {
+      "id": "tex-arena-asphalt_floor-diffuse",
+      "displayName": "Arena asphalt_floor (Diffuse)",
+      "category": "texture",
+      "format": "jpg",
+      "path": "/textures/arena/asphalt_floor_Diffuse.jpg",
+      "textureDimensions": "1024x1024",
+      "qualityTier": "shared",
+      "approvalStatus": "approved",
+      "version": "1",
+      "license": {
+        "source": "https://polyhaven.com/a/asphalt_floor",
+        "author": "Poly Haven",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "attributionRequired": false,
+        "commercialUseAllowed": true
+      }
+    },
+    {
+      "id": "tex-arena-asphalt_floor-nor_gl",
+      "displayName": "Arena asphalt_floor (nor_gl)",
+      "category": "texture",
+      "format": "jpg",
+      "path": "/textures/arena/asphalt_floor_nor_gl.jpg",
+      "textureDimensions": "1024x1024",
+      "qualityTier": "shared",
+      "approvalStatus": "approved",
+      "version": "1",
+      "license": {
+        "source": "https://polyhaven.com/a/asphalt_floor",
+        "author": "Poly Haven",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "attributionRequired": false,
+        "commercialUseAllowed": true
+      }
+    },
+    {
+      "id": "tex-arena-asphalt_floor-rough",
+      "displayName": "Arena asphalt_floor (Rough)",
+      "category": "texture",
+      "format": "jpg",
+      "path": "/textures/arena/asphalt_floor_Rough.jpg",
+      "textureDimensions": "1024x1024",
+      "qualityTier": "shared",
+      "approvalStatus": "approved",
+      "version": "1",
+      "license": {
+        "source": "https://polyhaven.com/a/asphalt_floor",
+        "author": "Poly Haven",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "attributionRequired": false,
+        "commercialUseAllowed": true
+      }
+    },
+    {
+      "id": "tex-arena-factory_wall-diffuse",
+      "displayName": "Arena factory_wall (Diffuse)",
+      "category": "texture",
+      "format": "jpg",
+      "path": "/textures/arena/factory_wall_Diffuse.jpg",
+      "textureDimensions": "1024x1024",
+      "qualityTier": "shared",
+      "approvalStatus": "approved",
+      "version": "1",
+      "license": {
+        "source": "https://polyhaven.com/a/factory_wall",
+        "author": "Poly Haven",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "attributionRequired": false,
+        "commercialUseAllowed": true
+      }
+    },
+    {
+      "id": "tex-arena-factory_wall-nor_gl",
+      "displayName": "Arena factory_wall (nor_gl)",
+      "category": "texture",
+      "format": "jpg",
+      "path": "/textures/arena/factory_wall_nor_gl.jpg",
+      "textureDimensions": "1024x1024",
+      "qualityTier": "shared",
+      "approvalStatus": "approved",
+      "version": "1",
+      "license": {
+        "source": "https://polyhaven.com/a/factory_wall",
+        "author": "Poly Haven",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "attributionRequired": false,
+        "commercialUseAllowed": true
+      }
+    },
+    {
+      "id": "tex-arena-factory_wall-rough",
+      "displayName": "Arena factory_wall (Rough)",
+      "category": "texture",
+      "format": "jpg",
+      "path": "/textures/arena/factory_wall_Rough.jpg",
+      "textureDimensions": "1024x1024",
+      "qualityTier": "shared",
+      "approvalStatus": "approved",
+      "version": "1",
+      "license": {
+        "source": "https://polyhaven.com/a/factory_wall",
+        "author": "Poly Haven",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "attributionRequired": false,
+        "commercialUseAllowed": true
+      }
+    },
+    {
+      "id": "tex-arena-metal_grate_rusty-diffuse",
+      "displayName": "Arena metal_grate_rusty (Diffuse)",
+      "category": "texture",
+      "format": "jpg",
+      "path": "/textures/arena/metal_grate_rusty_Diffuse.jpg",
+      "textureDimensions": "1024x1024",
+      "qualityTier": "shared",
+      "approvalStatus": "approved",
+      "version": "1",
+      "license": {
+        "source": "https://polyhaven.com/a/metal_grate_rusty",
+        "author": "Poly Haven",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "attributionRequired": false,
+        "commercialUseAllowed": true
+      }
+    },
+    {
+      "id": "tex-arena-metal_grate_rusty-nor_gl",
+      "displayName": "Arena metal_grate_rusty (nor_gl)",
+      "category": "texture",
+      "format": "jpg",
+      "path": "/textures/arena/metal_grate_rusty_nor_gl.jpg",
+      "textureDimensions": "1024x1024",
+      "qualityTier": "shared",
+      "approvalStatus": "approved",
+      "version": "1",
+      "license": {
+        "source": "https://polyhaven.com/a/metal_grate_rusty",
+        "author": "Poly Haven",
+        "license": "CC0 1.0",
+        "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "attributionRequired": false,
+        "commercialUseAllowed": true
+      }
+    },
+    {
+      "id": "tex-arena-metal_grate_rusty-rough",
+      "displayName": "Arena metal_grate_rusty (Rough)",
+      "category": "texture",
+      "format": "jpg",
+      "path": "/textures/arena/metal_grate_rusty_Rough.jpg",
+      "textureDimensions": "1024x1024",
+      "qualityTier": "shared",
+      "approvalStatus": "approved",
+      "version": "1",
+      "license": {
+        "source": "https://polyhaven.com/a/metal_grate_rusty",
         "author": "Poly Haven",
         "license": "CC0 1.0",
         "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
