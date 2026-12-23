@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   ARENA_CONSTANTS,
   GAME_IDENTITY,
+  LAUNCH_VEHICLE_IDS,
   MATCH_CONSTANTS,
   NETWORK_CONSTANTS,
   PHYSICS_CONSTANTS,
@@ -17,7 +18,8 @@ describe("shared package foundation", () => {
   });
 
   it("defines exact launch vehicle base stats", () => {
-    expect(VEHICLE_IDS).toEqual(["viper", "bruiser", "titan"]);
+    expect(LAUNCH_VEHICLE_IDS).toEqual(["viper", "bruiser", "titan"]);
+    expect(VEHICLE_IDS).toHaveLength(7);
 
     const viper = getVehicleConfig("viper");
     expect(viper.maxHp).toBe(100);

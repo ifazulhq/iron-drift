@@ -13,11 +13,11 @@
 
 Project: IRON DRIFT
 
-Current development stage: PHASE 10 IMPLEMENTED — ALL 58/58 TESTS PASS & LIVE POSTGRESQL MIGRATED/VERIFIED / PENDING USER APPROVAL.
+Current development stage: PHASE 11 IMPLEMENTED — PENDING VERIFICATION / USER APPROVAL.
 
-Current phase: PHASE 10 — SOCIAL AND COMPETITIVE MULTIPLAYER.
+Current phase: PHASE 11 — CONTENT EXPANSION.
 
-Overall project status: Phases 0–9 approved & pushed; Phase 10 implemented across all subphases (10.1–10.8), live PostgreSQL migration `20261223110727_add_social_models` applied, verified (`58/58` tests passing, 0 lint/TS errors), and pushed per subphase.
+Overall project status: Phases 0–10 approved & pushed; Phase 11 implemented across all subphases (11.1–11.7) using the existing modular architecture.
 
 ---
 
@@ -35,34 +35,32 @@ Overall project status: Phases 0–9 approved & pushed; Phase 10 implemented acr
 | 7 | Guest Accounts and Persistence | COMPLETED (live Postgres verified, pushed) |
 | 8 | Main Menu and Garage | COMPLETED (approved, pushed) |
 | 9 | Progression and Achievements | COMPLETED (approved, pushed) |
-| 10 | Social and Competitive Multiplayer | PENDING VERIFICATION |
-| 11 | Content Expansion | BLOCKED |
+| 10 | Social and Competitive Multiplayer | COMPLETED (live Postgres verified, pushed) |
+| 11 | Content Expansion | PENDING VERIFICATION |
 | 12 | Production Hardening and Launch | BLOCKED |
 
 ---
 
-# 3. PHASE 10 TASK TRACKER
+# 3. PHASE 11 TASK TRACKER
 
 | Task | Description | Status |
 |---|---|---|
-| 10.1 | Public Matchmaking (FFA, TDM, Ranked queues + `/api/rooms`) | COMPLETED |
-| 10.2 | Private Rooms (create, join code, capacity, ready, host start) | COMPLETED |
-| 10.3 | Party System (`Party`/`PartyMember`, max 3, join code, host promotion) | COMPLETED |
-| 10.4 | Friends (`Friendship` CRUD, online presence tracker, invites) | COMPLETED |
-| 10.5 | Ranked Mode (Elo/MMR deltas, Iron–Apex tiers, min 2 players) | COMPLETED |
-| 10.6 | Leaderboards (Global & Seasonal paginated `/api/leaderboard` + UI) | COMPLETED |
-| 10.7 | Spectator System (read-only `joinById`, camera cycling, input blocking) | COMPLETED |
-| 10.8 | Competitive Validation (`RankedMatchLog` duplicate guard, party cap) | COMPLETED |
+| 11.1 | New Vehicles (`raptor`, `phantom`, `havoc`, `warden`) + signature abilities | COMPLETED |
+| 11.2 | New Arenas (`neon_district`, `dust_devil`, `frostbite`) | COMPLETED |
+| 11.3 | Additional Weapons (`tesla_arc`, `aegis_shield`, `orbital_strike`, `gravity_pulse`) | COMPLETED |
+| 11.4 | New Modes (`core_control`, `last_car_standing`, `chaos_rush`) | COMPLETED |
+| 11.5 | Dynamic Arena Events (moving obstacles, rotating hazard zones, modifiers) | COMPLETED |
+| 11.6 | Replay System (`MatchReplayRecorder`, pose reconstruction, highlights, `/api/replays`) | COMPLETED |
+| 11.7 | Seasonal Content (new paints, titles, limited-time events) | COMPLETED |
 
 ---
 
-# 4. COMPLETED WORK — PHASE 10 (2026-12-23)
+# 4. COMPLETED WORK — PHASE 11 (2026-12-23)
 
-- **10.5, 10.8 Shared** (`d83f045`): Created `packages/shared/src/competitive/index.ts` (`getRankInfo`, `clampRating`, `computeExpectedScore`, `computeFfaRatingDeltas`, `computeTdmRatingDeltas`, `isRankedEligible`, `canJoinParty`, `sanitizeInviteCode`, `validateLeaderboardQuery`).
-- **10.3, 10.4, 10.8 DB** (`17b0b2d`): Added `Friendship`, `Party`, `PartyMember`, and `RankedMatchLog` to `database/prisma/schema.prisma` and applied live migration `20261223110727_add_social_models` to PostgreSQL 16.
-- **10.1–10.8 Server** (`7529f66`): Added `presenceTracker.ts`, `competitiveStore.ts`, `ArenaRoom` ranked enforcement + spectator slot headroom (`lock()` at 6 fighters so `joinOrCreate` overflow still allocates new rooms) + strict input blocking for spectators + active room registry (`GET /api/rooms`), plus `/api/leaderboard`, `/api/friends*`, and `/api/parties*`.
-- **UI** (`f3314f4`): Added `SocialService.ts`, Ranked FFA card, paginated Global/Season 0 `LEADERBOARD` tab with rank tier pills, full `SOCIAL` tab (Party squad, Friends + live presence, Live Matches spectator browser), spectator follow camera cycling (`Tab`/`←`/`→`), and fixed leftover XP preview text in `main.ts`.
-- **Tests & Docs:** Added `tests/unit/competitive.test.ts` (5 tests) and ranked/spectator/`/api/rooms` multiplayer test (`arenaRoom.test.ts`, 4 tests).
+- **11.1–11.7 Shared** (`b767f73`): Expanded `VEHICLE_CONFIGS` to 7 vehicles (`viper`, `bruiser`, `titan`, `raptor`, `phantom`, `havoc`, `warden`) and 7 abilities; added `ARENA_CONFIGS` (`foundry_pit`, `neon_district`, `dust_devil`, `frostbite`) and `DynamicEventController`; added `tesla_arc`, `aegis_shield`, `orbital_strike`, and `gravity_pulse` to `WEAPON_CONFIGS` + `WeaponSystem` + `healthDamage.ts` (shield absorption); added `MODE_RULESETS` & `CoreControlTracker` (`core_control`, `last_car_standing`, `chaos_rush`); created `MatchReplayRecorder` + `sampleReplayPoses` + `extractReplayHighlights`; expanded `PAINT_OPTIONS`, `MASTERY_REWARDS`, `PLAYER_TITLES`, and `LIMITED_TIME_EVENTS`.
+- **Server Integration:** Updated `ArenaState.ts`, `ArenaRoom.ts`, `progressionStore.ts`, and `index.ts` (`arenaId` support, dynamic hazard DPS, Core Control scoring & win condition, Chaos Rush 6s pickups / 2× score, expansion weapon pool, in-memory replay ring buffer exposed at `GET /api/replays` & `GET /api/replays/:matchUuid`, seeding all 7 vehicles & cosmetics).
+- **Client UI:** Upgraded `NetworkClient.ts`, `MultiplayerArenaScene.ts`, `MainMenu.ts`, `main.ts`, and `styles.css` with 4-arena selector, 5-mode selector, Limited-Time Event banner, and Exclusive Titles list in Career.
+- **Tests:** Added `tests/unit/contentExpansion.test.ts` (5 tests covering vehicles, abilities, arenas, dynamic events, 4 expansion weapons, 3 modes, replays, titles & LTEs).
 
 ---
 
@@ -70,11 +68,11 @@ Overall project status: Phases 0–9 approved & pushed; Phase 10 implemented acr
 
 | Test | Status | Result |
 |---|---|---|
-| Live PostgreSQL migration (`add_social_models`) | PASS | Applied to Postgres 16 |
-| Live PostgreSQL Phase 10 round-trip | PASS | Verified friends, party, Elo update, duplicate guard, leaderboard query |
-| Unit tests (10 suites) | PASS | `54/54` passed (`shared` 3, `vehiclePhysics` 11, `foundryArena` 7, `combatWeapons` 8, `matchLifecycle` 6, `uiSettings` 3, `persistence` 4, `cosmetics` 3, `progression` 4, `competitive` 5) |
+| Live PostgreSQL reference seed (`seed_phase11.mjs`) | PASS | `PHASE11_SEED_OK` (`7` vehicles, `31` cosmetics) |
+| Unit tests (11 suites) | PASS | `59/59` passed (`shared` 3, `vehiclePhysics` 11, `foundryArena` 7, `combatWeapons` 8, `matchLifecycle` 6, `uiSettings` 3, `persistence` 4, `cosmetics` 3, `progression` 4, `competitive` 5, `contentExpansion` 5) |
 | Multiplayer integration (`arenaRoom.test.ts`) | PASS | `4/4` passed |
-| `web` Vite build | PASS | `1,532` modules, `2,430.20 kB` raw / `641.53 kB` gzip |
+| `server` build (`tsc -b`) | PASS | 0 errors |
+| `web` Vite build | PASS | `1,536` modules, `2,443.42 kB` raw / `645.03 kB` gzip |
 | Workspace typecheck (`-r typecheck`) | PASS | 5/5 projects, 0 errors |
 | ESLint (`eslint .`) | PASS | 0 errors, 0 warnings |
 
@@ -83,9 +81,10 @@ Overall project status: Phases 0–9 approved & pushed; Phase 10 implemented acr
 # 6. KNOWN ISSUES / BLOCKERS
 
 - **BLK-001:** Automated Chrome visual inspection pending (`DevToolsActivePort` missing).
+- **Arena Geometry Note:** The 3 expansion arenas (`neon_district`, `dust_devil`, `frostbite`) currently share Foundry Pit collision/geometry layout while driving distinct hazard profiles, palettes, grip modifiers, and dynamic event rulesets. Dedicated per-arena 3D meshes are a polish enhancement for Phase 12 / post-launch.
 
 ---
 
 # 7. NEXT ACTION
 
-Approve Phase 10 to begin **Phase 11 — Content Expansion** (new vehicles: Raptor, Phantom, Havoc, Warden; new arenas: Neon District, Dust Devil, Frostbite; additional weapons: Tesla Arc, Aegis Shield, Orbital Strike, Gravity Pulse; new modes: Core Control, Last Car Standing).
+Approve Phase 11 to begin **Phase 12 — Production Hardening and Launch** (performance profiling, mobile optimization, multi-room load testing, security review, Docker/CI deployment, monitoring, backup/recovery, and launch checklist).
