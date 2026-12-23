@@ -40,6 +40,8 @@ export class PlayerSchema extends Schema {
   @type("number") kills: number = 0;
   @type("number") deaths: number = 0;
   @type("number") assists: number = 0;
+  @type("number") damageDealt: number = 0;
+  @type("boolean") ready: boolean = false;
 
   @type("number") lastAckSeq: number = 0;
   @type("boolean") connected: boolean = true;
@@ -77,9 +79,19 @@ export class PickupSchema extends Schema {
 }
 
 export class ArenaState extends Schema {
-  @type("string") phase: string = "ACTIVE";
+  @type("string") phase: string = "WAITING";
+  @type("string") mode: string = "ffa";
+  @type("boolean") isPrivate: boolean = false;
+  @type("string") roomCode: string = "";
+  @type("string") hostId: string = "";
   @type("string") arena: string = GAME_IDENTITY.ARENA_NAME;
   @type("number") maxPlayers: number = MATCH_CONSTANTS.MAX_PLAYERS;
+  @type("number") matchTimeRemaining: number = 0;
+  @type("number") teamAlphaScore: number = 0;
+  @type("number") teamBravoScore: number = 0;
+  @type("string") winnerId: string = "";
+  @type("string") winnerName: string = "";
+  @type("string") winnerTeam: string = "none";
   @type("number") tick: number = 0;
   @type("number") serverTimeMs: number = 0;
   @type("string") furnacePhase: string = "IDLE";

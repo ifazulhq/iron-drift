@@ -2,8 +2,10 @@ import { Room, type Client } from "@colyseus/core";
 import {
   BoostPadTracker,
   CollisionCooldownTracker,
+  FOUNDRY_PIT_LAYOUT,
   FurnaceStateMachine,
   MATCH_CONSTANTS,
+  MatchLifecycleController,
   MessageRateLimiter,
   NET_MESSAGES,
   NETWORK_CONSTANTS,
@@ -12,11 +14,14 @@ import {
   WeaponSystem,
   activateSignatureAbility,
   applyDamage,
+  assignBalancedTeam,
   calculateRamDamage,
+  computeTeamScores,
   createCombatState,
   createEmptyInput,
   createSimulationScratch,
   createVehicleState,
+  generateRoomCode,
   getVehicleConfig,
   resetCombatState,
   resetVehicleState,
@@ -28,12 +33,16 @@ import {
   stepVehicleSimulation,
   sanitizeDisplayName,
   validateClientInput,
+  validateGameMode,
   validateVehicleId,
   type CombatActor,
   type ExplosionEvent,
+  type GameMode,
+  type MatchParticipantSummary,
   type NetEliminationEvent,
   type NetExplosionEvent,
   type NetHitEvent,
+  type TeamId,
   type VehicleCombatState,
   type VehicleDefinition,
   type VehicleInput,
@@ -57,6 +66,7 @@ interface ServerPlayerRuntime {
   sessionId: string;
   displayName: string;
   config: VehicleDefinition;
+  team: TeamId;
   physics: VehicleSimState;
   combat: VehicleCombatState;
   latestInput: VehicleInput;
@@ -66,6 +76,8 @@ interface ServerPlayerRuntime {
   kills: number;
   deaths: number;
   assists: number;
+  damageDealt: number;
+  ready: boolean;
   respawnTimer: number;
   connected: boolean;
 }
@@ -73,18 +85,27 @@ interface ServerPlayerRuntime {
 export interface ArenaJoinOptions {
   displayName?: unknown;
   vehicleId?: unknown;
+  mode?: unknown;
+  isPrivate?: unknown;
+  roomCode?: unknown;
 }
 
 /**
- * Authoritative 6-player Colyseus 0.16 combat room for THE FOUNDRY PIT.
- *  - 30 Hz fixed simulation loop using @iron-drift/shared
- *  - 20 Hz state patch synchronization
- *  - Strict input validation, sequence tracking, and per-session rate limiting
- *  - Reconnection support (20s grace window) and clean disposal
+ * Authoritative 6-player Colyseus 0.16 combat room with complete Phase 5 Match Lifecycle:
+ *  - WAITING -> COUNTDOWN (5s) -> ACTIVE (180s) -> OVERTIME (30s, no respawns) -> RESULTS -> DISPOSED
+ *  - Free For All & 3v3 Team Deathmatch (balanced teams, friendly-fire protection)
+ *  - Private room join codes + host start control
+ *  - 30 Hz fixed simulation / 20 Hz state patch broadcast
  */
 export class ArenaRoom extends Room<ArenaState> {
   override maxClients = MATCH_CONSTANTS.MAX_PLAYERS;
-  override patchRate = Math.round(1000 / NETWORK_CONSTANTS.STATE_SYNC_HZ); // 50ms = 20 Hz
+  override patchRate = Math.round(1000 / NETWORK_CONSTANTS.STATE_SYNC_HZ);
+
+  private mode: GameMode = "ffa";
+  private isPrivate = false;
+  private roomCode = "";
+  private hostId = "";
+  private lifecycle = new MatchLifecycleController("ffa");
 
   private readonly playersRuntime = new Map<string, ServerPlayerRuntime>();
   private readonly weapons = new WeaponSystem();
@@ -100,22 +121,25 @@ export class ArenaRoom extends Room<ArenaState> {
   private tickCount = 0;
   private playerCounter = 1;
 
-  override onCreate(): void {
+  override onCreate(options?: ArenaJoinOptions): void {
+    this.mode = validateGameMode(options?.mode);
+    this.isPrivate = Boolean(options?.isPrivate);
+    if (this.isPrivate) {
+      const provided = typeof options?.roomCode === "string" ? options.roomCode.trim().toUpperCase() : "";
+      this.roomCode = provided.length >= 4 ? provided.slice(0, 8) : generateRoomCode(6);
+      void this.setPrivate(true);
+    }
+
+    this.lifecycle = new MatchLifecycleController(this.mode);
+
     const state = new ArenaState();
+    state.phase = this.lifecycle.phase;
+    state.mode = this.mode;
+    state.isPrivate = this.isPrivate;
+    state.roomCode = this.roomCode;
     this.setState(state);
 
-    // Populate initial pickup pad schemas
-    for (const p of this.pickups.pickups) {
-      const schema = new PickupSchema();
-      schema.id = p.id;
-      schema.x = p.x;
-      schema.y = p.y;
-      schema.z = p.z;
-      schema.slotType = p.slotType;
-      schema.weaponId = p.weaponId;
-      schema.available = p.available;
-      state.pickups.set(p.id, schema);
-    }
+    this.resetPickupsSchema();
 
     this.onMessage(NET_MESSAGES.INPUT, (client, raw) => {
       this.handleInputMessage(client, raw);
@@ -129,18 +153,27 @@ export class ArenaRoom extends Room<ArenaState> {
       this.handleSelectVehicle(client, raw);
     });
 
+    this.onMessage(NET_MESSAGES.READY, (client, raw) => {
+      this.handleReadyMessage(client, raw);
+    });
+
+    this.onMessage(NET_MESSAGES.START_MATCH, (client) => {
+      this.handleStartMatch(client);
+    });
+
+    this.onMessage(NET_MESSAGES.REMATCH, (client) => {
+      this.handleRematch(client);
+    });
+
     this.onMessage(NET_MESSAGES.PING, (client, raw) => {
       const obj = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : null;
       const clientTimeMs = typeof obj?.clientTimeMs === "number" && Number.isFinite(obj.clientTimeMs)
         ? obj.clientTimeMs
         : Date.now();
-      client.send(NET_MESSAGES.PONG, {
-        clientTimeMs,
-        serverTimeMs: Date.now()
-      });
+      client.send(NET_MESSAGES.PONG, { clientTimeMs, serverTimeMs: Date.now() });
     });
 
-    // Authoritative fixed 30 Hz simulation loop
+    // Authoritative 30 Hz fixed simulation loop
     this.setSimulationInterval(() => {
       this.stepSimulation(NETWORK_CONSTANTS.SIMULATION_DT);
     }, 1000 / NETWORK_CONSTANTS.SIMULATION_HZ);
@@ -152,9 +185,15 @@ export class ArenaRoom extends Room<ArenaState> {
     const fallbackName = `DRIVER-${this.playerCounter++}`;
     const displayName = sanitizeDisplayName(options?.displayName, fallbackName);
 
-    const enemyPositions = this.getActiveEnemyPositions(client.sessionId);
-    const spawn = selectFarthestSafeSpawn(enemyPositions);
+    if (!this.hostId || !this.playersRuntime.has(this.hostId)) {
+      this.hostId = client.sessionId;
+      this.state.hostId = this.hostId;
+    }
 
+    const existingTeams = Array.from(this.playersRuntime.values()).map((p) => p.team);
+    const team = assignBalancedTeam(this.mode, existingTeams);
+
+    const spawn = this.selectInitialSpawn(team, client.sessionId);
     const physics = createVehicleState(
       client.sessionId,
       config,
@@ -170,6 +209,7 @@ export class ArenaRoom extends Room<ArenaState> {
       sessionId: client.sessionId,
       displayName,
       config,
+      team,
       physics,
       combat,
       latestInput: createEmptyInput(),
@@ -179,6 +219,8 @@ export class ArenaRoom extends Room<ArenaState> {
       kills: 0,
       deaths: 0,
       assists: 0,
+      damageDealt: 0,
+      ready: false,
       respawnTimer: 0,
       connected: true
     };
@@ -188,9 +230,18 @@ export class ArenaRoom extends Room<ArenaState> {
     schema.sessionId = client.sessionId;
     schema.displayName = displayName;
     schema.vehicleId = config.id;
-    schema.team = "none";
+    schema.team = team;
     this.syncPlayerSchema(runtime, schema);
     this.state.players.set(client.sessionId, schema);
+
+    // Full 6-player public lobby automatically triggers countdown
+    if (
+      !this.isPrivate &&
+      this.lifecycle.phase === "WAITING" &&
+      this.playersRuntime.size >= MATCH_CONSTANTS.MAX_PLAYERS
+    ) {
+      this.beginCountdown();
+    }
   }
 
   override async onLeave(client: Client, consented: boolean): Promise<void> {
@@ -207,7 +258,6 @@ export class ArenaRoom extends Room<ArenaState> {
       if (consented) {
         throw new Error("consented_leave");
       }
-      // Allow unexpected disconnects to reconnect seamlessly within 20 seconds
       await this.allowReconnection(client, RECONNECT_GRACE_SECONDS);
       runtime.connected = true;
       if (schema) schema.connected = true;
@@ -215,10 +265,23 @@ export class ArenaRoom extends Room<ArenaState> {
       this.playersRuntime.delete(client.sessionId);
       this.state.players.delete(client.sessionId);
       this.rateLimiter.remove(client.sessionId);
+
+      // Reassign host if host departed
+      if (this.hostId === client.sessionId) {
+        const nextHost = this.playersRuntime.keys().next().value ?? "";
+        this.hostId = nextHost;
+        this.state.hostId = nextHost;
+      }
+
+      // Abort countdown if lobby drops below 1 player
+      if (this.lifecycle.phase === "COUNTDOWN" && this.playersRuntime.size === 0) {
+        this.lifecycle.transitionTo("WAITING");
+      }
     }
   }
 
   override onDispose(): void {
+    this.lifecycle.transitionTo("DISPOSED");
     this.playersRuntime.clear();
     this.weapons.clear();
     this.cooldowns.clear();
@@ -226,28 +289,142 @@ export class ArenaRoom extends Room<ArenaState> {
     this.rateLimiter.clear();
   }
 
+  private resetPickupsSchema(): void {
+    this.pickups.reset();
+    this.state.pickups.clear();
+    for (const p of this.pickups.pickups) {
+      const schema = new PickupSchema();
+      schema.id = p.id;
+      schema.x = p.x;
+      schema.y = p.y;
+      schema.z = p.z;
+      schema.slotType = p.slotType;
+      schema.weaponId = p.weaponId;
+      schema.available = p.available;
+      this.state.pickups.set(p.id, schema);
+    }
+  }
+
+  private selectInitialSpawn(team: TeamId, excludeId: string) {
+    if (this.mode === "tdm") {
+      const teamSpawns = FOUNDRY_PIT_LAYOUT.spawnPoints.filter((s) => s.teamHint === team);
+      if (teamSpawns.length > 0) {
+        const usedCount = Array.from(this.playersRuntime.values()).filter((p) => p.team === team).length;
+        const pick = teamSpawns[usedCount % teamSpawns.length];
+        if (pick) return pick;
+      }
+    }
+    return selectFarthestSafeSpawn(this.getActiveEnemyPositions(excludeId));
+  }
+
   private getActiveEnemyPositions(excludeId: string): Array<{ x: number; z: number }> {
+    const self = this.playersRuntime.get(excludeId);
     const positions: Array<{ x: number; z: number }> = [];
     for (const p of this.playersRuntime.values()) {
       if (p.sessionId === excludeId || !p.combat.alive) continue;
+      if (this.mode === "tdm" && self && p.team === self.team) continue;
       positions.push({ x: p.physics.x, z: p.physics.z });
     }
     return positions;
+  }
+
+  private areFriendly(idA: string | null, idB: string | null): boolean {
+    if (this.mode !== "tdm" || !idA || !idB || idA === idB) return false;
+    const a = this.playersRuntime.get(idA);
+    const b = this.playersRuntime.get(idB);
+    if (!a || !b) return false;
+    return a.team !== "none" && a.team === b.team;
+  }
+
+  private handleReadyMessage(client: Client, raw: unknown): void {
+    const runtime = this.playersRuntime.get(client.sessionId);
+    if (!runtime || this.lifecycle.phase !== "WAITING") return;
+
+    const obj = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : null;
+    runtime.ready = typeof obj?.ready === "boolean" ? obj.ready : !runtime.ready;
+
+    // Auto-start countdown when all connected players (>= 2) are ready
+    const activePlayers = Array.from(this.playersRuntime.values()).filter((p) => p.connected);
+    if (activePlayers.length >= 2 && activePlayers.every((p) => p.ready)) {
+      this.beginCountdown();
+    }
+  }
+
+  private handleStartMatch(client: Client): void {
+    if (this.lifecycle.phase !== "WAITING") return;
+    if (client.sessionId !== this.hostId) return;
+    if (this.playersRuntime.size < 1) return;
+    this.beginCountdown();
+  }
+
+  private handleRematch(client: Client): void {
+    if (this.lifecycle.phase !== "RESULTS") return;
+    if (this.playersRuntime.size < 1) return;
+    void client;
+    this.resetMatchToWaiting();
+  }
+
+  private beginCountdown(): void {
+    if (!this.lifecycle.transitionTo("COUNTDOWN")) return;
+    this.prepareMatchEntities();
+  }
+
+  private resetMatchToWaiting(): void {
+    if (!this.lifecycle.transitionTo("WAITING")) return;
+    this.state.winnerId = "";
+    this.state.winnerName = "";
+    this.state.winnerTeam = "none";
+    this.state.teamAlphaScore = 0;
+    this.state.teamBravoScore = 0;
+    this.prepareMatchEntities();
+    for (const p of this.playersRuntime.values()) {
+      p.ready = false;
+    }
+  }
+
+  private prepareMatchEntities(): void {
+    this.weapons.clear();
+    this.cooldowns.clear();
+    this.boostPads.clear();
+    this.furnace.reset();
+    this.resetPickupsSchema();
+
+    const players = Array.from(this.playersRuntime.values());
+    let idx = 0;
+    for (const p of players) {
+      const spawns =
+        this.mode === "tdm"
+          ? FOUNDRY_PIT_LAYOUT.spawnPoints.filter((s) => s.teamHint === p.team)
+          : FOUNDRY_PIT_LAYOUT.spawnPoints;
+      const sp = spawns[idx % spawns.length] ?? FOUNDRY_PIT_LAYOUT.spawnPoints[0];
+      idx++;
+      resetVehicleState(p.physics, p.config, sp?.x ?? 0, sp?.y ?? 0, sp?.z ?? 52, sp?.yaw ?? 0);
+      resetCombatState(
+        p.combat,
+        p.config.maxHp,
+        MATCH_CONSTANTS.SPAWN_INVULNERABILITY_SECONDS
+      );
+      p.latestInput = createEmptyInput();
+      p.firePrimary = false;
+      p.score = 0;
+      p.kills = 0;
+      p.deaths = 0;
+      p.assists = 0;
+      p.damageDealt = 0;
+      p.respawnTimer = 0;
+    }
   }
 
   private handleInputMessage(client: Client, raw: unknown): void {
     const runtime = this.playersRuntime.get(client.sessionId);
     if (!runtime) return;
 
-    const nowMs = Date.now();
-    if (!this.rateLimiter.allow(client.sessionId, MAX_INPUT_MSG_PER_SEC, nowMs)) {
+    if (!this.rateLimiter.allow(client.sessionId, MAX_INPUT_MSG_PER_SEC, Date.now())) {
       return;
     }
 
     const res = validateClientInput(raw, runtime.lastAckSeq, this.tempInput);
-    if (!res.valid) {
-      return;
-    }
+    if (!res.valid) return;
 
     runtime.lastAckSeq = res.seq;
     runtime.latestInput.throttle = res.input.throttle;
@@ -259,6 +436,7 @@ export class ArenaRoom extends Room<ArenaState> {
   }
 
   private handleActionMessage(client: Client, raw: unknown): void {
+    if (!this.lifecycle.combatEnabled) return;
     const runtime = this.playersRuntime.get(client.sessionId);
     if (!runtime || !runtime.combat.alive) return;
 
@@ -323,179 +501,184 @@ export class ArenaRoom extends Room<ArenaState> {
     return list;
   }
 
+  private buildParticipants(): MatchParticipantSummary[] {
+    const list: MatchParticipantSummary[] = [];
+    for (const p of this.playersRuntime.values()) {
+      list.push({
+        sessionId: p.sessionId,
+        displayName: p.displayName,
+        vehicleId: p.config.id,
+        team: p.team,
+        score: p.score,
+        kills: p.kills,
+        deaths: p.deaths,
+        assists: p.assists,
+        damageDealt: Math.round(p.damageDealt),
+        alive: p.combat.alive,
+        hp: Math.round(p.combat.hp)
+      });
+    }
+    return list;
+  }
+
   private stepSimulation(dt: number): void {
     this.simTime += dt;
     this.tickCount++;
 
     const players = Array.from(this.playersRuntime.values());
+    const lifecycleEvt = this.lifecycle.step(dt, this.buildParticipants());
 
-    // 1. Step combat timers, respawns, movement, collisions, pads, pickups, firing
-    for (let i = 0; i < players.length; i++) {
-      const p = players[i];
-      if (!p) continue;
-
-      stepCombatTimers(p.combat, dt, this.simTime);
-      p.physics.hp = p.combat.hp;
-
-      if (!p.combat.alive) {
-        p.respawnTimer -= dt;
-        if (p.respawnTimer <= 0) {
-          const sp = selectFarthestSafeSpawn(this.getActiveEnemyPositions(p.sessionId));
-          resetVehicleState(p.physics, p.config, sp.x, sp.y, sp.z, sp.yaw);
-          resetCombatState(
-            p.combat,
-            p.config.maxHp,
-            MATCH_CONSTANTS.SPAWN_INVULNERABILITY_SECONDS
-          );
-          p.respawnTimer = 0;
-        }
-        continue;
-      }
-
-      const slowMult = p.combat.slowFactor < 1 ? p.combat.slowFactor : 1;
-      stepVehicleSimulation(p.physics, p.latestInput, p.config, dt * slowMult, this.scratch);
-
-      // Vertical knock-up gravity (from proximity mines)
-      const groundY = sampleFoundryElevation(p.physics.x, p.physics.z);
-      if (p.physics.y > groundY + 0.02 || p.physics.vy > 0.05) {
-        p.physics.vy -= GRAVITY * dt;
-        p.physics.y += p.physics.vy * dt;
-        if (p.physics.y <= groundY) {
-          p.physics.y = groundY;
-          p.physics.vy = 0;
-        }
-      }
-
-      resolveFoundryCollisions(p.physics, p.config.dimensions.collisionRadius, this.simTime, dt);
-
-      const pad = this.boostPads.tryActivate(p.physics, p.config.boostSpeed, this.simTime);
-      if (pad) {
-        this.broadcast(NET_MESSAGES.BOOST_PAD, { playerId: p.sessionId, padId: pad.id });
-      }
-
-      const picked = this.pickups.tryCollect(p.physics, p.combat);
-      if (picked) {
-        this.broadcast(NET_MESSAGES.PICKUP, {
-          playerId: p.sessionId,
-          pickupId: picked.id,
-          weaponId: p.combat.specialWeapon
-        });
-      }
-
-      if (p.firePrimary && p.connected) {
-        this.weapons.fireAutocannon({
-          id: p.sessionId,
-          physics: p.physics,
-          combat: p.combat,
-          collisionRadius: p.config.dimensions.collisionRadius
-        });
-      }
+    if (lifecycleEvt.transitioned && lifecycleEvt.to === "RESULTS" && lifecycleEvt.results) {
+      this.state.winnerId = lifecycleEvt.results.winnerId ?? "";
+      this.state.winnerName = lifecycleEvt.results.winnerName;
+      this.state.winnerTeam = lifecycleEvt.results.winnerTeam;
+      this.broadcast(NET_MESSAGES.MATCH_RESULTS, lifecycleEvt.results);
     }
 
-    // 2. Pairwise vehicle-to-vehicle collisions + authoritative ramming damage
-    for (let i = 0; i < players.length; i++) {
-      const a = players[i];
-      if (!a || !a.combat.alive) continue;
-      for (let j = i + 1; j < players.length; j++) {
-        const b = players[j];
-        if (!b || !b.combat.alive) continue;
+    const canMove = this.lifecycle.movementEnabled;
+    const canFight = this.lifecycle.combatEnabled;
+    const canRespawn = this.lifecycle.respawnsAllowed;
 
-        const evt = resolveVehicleCollision(
-          a.physics,
-          a.config,
-          b.physics,
-          b.config,
-          this.simTime,
-          this.cooldowns
-        );
-        if (!evt) continue;
+    if (canMove) {
+      for (let i = 0; i < players.length; i++) {
+        const p = players[i];
+        if (!p) continue;
 
-        const dmgToB =
-          calculateRamDamage(evt.closingSpeed, a.config.ramMultiplier) *
-          (a.combat.shockRamActive ? SHOCK_RAM_DAMAGE_MULTIPLIER : 1);
-        const dmgToA =
-          calculateRamDamage(evt.closingSpeed, b.config.ramMultiplier) *
-          (b.combat.shockRamActive ? SHOCK_RAM_DAMAGE_MULTIPLIER : 1);
-
-        if (dmgToB > 0) {
-          const r = applyDamage(b.combat, dmgToB, "ram", a.sessionId, this.simTime);
-          b.physics.hp = b.combat.hp;
-          if (r.applied > 0 || r.eliminated) {
-            this.processSingleResult(
-              "ram",
-              a.sessionId,
-              b.sessionId,
-              r.applied,
-              r.eliminated,
-              r.killerId,
-              r.assistIds,
-              b.physics.x,
-              b.physics.y + 1,
-              b.physics.z
-            );
-          }
-        }
-        if (dmgToA > 0) {
-          const r = applyDamage(a.combat, dmgToA, "ram", b.sessionId, this.simTime);
-          a.physics.hp = a.combat.hp;
-          if (r.applied > 0 || r.eliminated) {
-            this.processSingleResult(
-              "ram",
-              b.sessionId,
-              a.sessionId,
-              r.applied,
-              r.eliminated,
-              r.killerId,
-              r.assistIds,
-              a.physics.x,
-              a.physics.y + 1,
-              a.physics.z
-            );
-          }
-        }
-      }
-    }
-
-    // 3. Pickups & furnace hazard (45s cycle / 30 DPS)
-    this.pickups.step(dt);
-    const furnaceStatus = this.furnace.update(dt);
-    for (let i = 0; i < players.length; i++) {
-      const p = players[i];
-      if (!p || !p.combat.alive) continue;
-      const dmg = this.furnace.computeDamage(p.physics, dt);
-      if (dmg > 0) {
-        const r = applyDamage(p.combat, dmg, "furnace", null, this.simTime);
+        stepCombatTimers(p.combat, dt, this.simTime);
         p.physics.hp = p.combat.hp;
-        if (r.applied > 0 || r.eliminated) {
-          this.processSingleResult(
-            "furnace",
-            null,
-            p.sessionId,
-            r.applied,
-            r.eliminated,
-            r.killerId,
-            r.assistIds,
-            p.physics.x,
-            p.physics.y + 1,
-            p.physics.z
-          );
+
+        if (!p.combat.alive) {
+          if (canRespawn) {
+            p.respawnTimer -= dt;
+            if (p.respawnTimer <= 0) {
+              const sp = selectFarthestSafeSpawn(this.getActiveEnemyPositions(p.sessionId));
+              resetVehicleState(p.physics, p.config, sp.x, sp.y, sp.z, sp.yaw);
+              resetCombatState(
+                p.combat,
+                p.config.maxHp,
+                MATCH_CONSTANTS.SPAWN_INVULNERABILITY_SECONDS
+              );
+              p.respawnTimer = 0;
+            }
+          }
+          continue;
         }
+
+        const slowMult = p.combat.slowFactor < 1 ? p.combat.slowFactor : 1;
+        stepVehicleSimulation(p.physics, p.latestInput, p.config, dt * slowMult, this.scratch);
+
+        const groundY = sampleFoundryElevation(p.physics.x, p.physics.z);
+        if (p.physics.y > groundY + 0.02 || p.physics.vy > 0.05) {
+          p.physics.vy -= GRAVITY * dt;
+          p.physics.y += p.physics.vy * dt;
+          if (p.physics.y <= groundY) {
+            p.physics.y = groundY;
+            p.physics.vy = 0;
+          }
+        }
+
+        resolveFoundryCollisions(p.physics, p.config.dimensions.collisionRadius, this.simTime, dt);
+
+        const pad = this.boostPads.tryActivate(p.physics, p.config.boostSpeed, this.simTime);
+        if (pad) {
+          this.broadcast(NET_MESSAGES.BOOST_PAD, { playerId: p.sessionId, padId: pad.id });
+        }
+
+        const picked = this.pickups.tryCollect(p.physics, p.combat);
+        if (picked) {
+          this.broadcast(NET_MESSAGES.PICKUP, {
+            playerId: p.sessionId,
+            pickupId: picked.id,
+            weaponId: p.combat.specialWeapon
+          });
+        }
+
+        if (canFight && p.firePrimary && p.connected) {
+          this.weapons.fireAutocannon({
+            id: p.sessionId,
+            physics: p.physics,
+            combat: p.combat,
+            collisionRadius: p.config.dimensions.collisionRadius
+          });
+        }
+      }
+
+      // Vehicle collisions & authoritative ramming damage
+      for (let i = 0; i < players.length; i++) {
+        const a = players[i];
+        if (!a || !a.combat.alive) continue;
+        for (let j = i + 1; j < players.length; j++) {
+          const b = players[j];
+          if (!b || !b.combat.alive) continue;
+
+          const evt = resolveVehicleCollision(
+            a.physics,
+            a.config,
+            b.physics,
+            b.config,
+            this.simTime,
+            this.cooldowns
+          );
+          if (!evt || !canFight || this.areFriendly(a.sessionId, b.sessionId)) continue;
+
+          const dmgToB =
+            calculateRamDamage(evt.closingSpeed, a.config.ramMultiplier) *
+            (a.combat.shockRamActive ? SHOCK_RAM_DAMAGE_MULTIPLIER : 1);
+          const dmgToA =
+            calculateRamDamage(evt.closingSpeed, b.config.ramMultiplier) *
+            (b.combat.shockRamActive ? SHOCK_RAM_DAMAGE_MULTIPLIER : 1);
+
+          if (dmgToB > 0) {
+            const r = applyDamage(b.combat, dmgToB, "ram", a.sessionId, this.simTime);
+            b.physics.hp = b.combat.hp;
+            if (r.applied > 0 || r.eliminated) {
+              this.processSingleResult("ram", a.sessionId, b.sessionId, r.applied, r.eliminated, r.killerId, r.assistIds, b.physics.x, b.physics.y + 1, b.physics.z);
+            }
+          }
+          if (dmgToA > 0) {
+            const r = applyDamage(a.combat, dmgToA, "ram", b.sessionId, this.simTime);
+            a.physics.hp = a.combat.hp;
+            if (r.applied > 0 || r.eliminated) {
+              this.processSingleResult("ram", b.sessionId, a.sessionId, r.applied, r.eliminated, r.killerId, r.assistIds, a.physics.x, a.physics.y + 1, a.physics.z);
+            }
+          }
+        }
+      }
+
+      // Pickups & furnace hazard
+      this.pickups.step(dt);
+      this.furnace.update(dt);
+      if (canFight) {
+        for (const p of players) {
+          if (!p.combat.alive) continue;
+          const dmg = this.furnace.computeDamage(p.physics, dt);
+          if (dmg > 0) {
+            const r = applyDamage(p.combat, dmg, "furnace", null, this.simTime);
+            p.physics.hp = p.combat.hp;
+            if (r.applied > 0 || r.eliminated) {
+              this.processSingleResult("furnace", null, p.sessionId, r.applied, r.eliminated, r.killerId, r.assistIds, p.physics.x, p.physics.y + 1, p.physics.z);
+            }
+          }
+        }
+
+        const weaponRes = this.weapons.step(dt, this.buildActorList(), this.simTime);
+        this.broadcastExplosions(weaponRes.explosions);
+        this.processHits(weaponRes.hits);
       }
     }
 
-    // 4. Weapons, projectiles, homing rockets, proximity mines
-    const weaponRes = this.weapons.step(dt, this.buildActorList(), this.simTime);
-    this.broadcastExplosions(weaponRes.explosions);
-    this.processHits(weaponRes.hits);
-
-    // 5. Synchronize Colyseus state schema
+    // Update authoritative state schema
+    const teamScores = computeTeamScores(this.buildParticipants());
+    const fStatus = this.furnace.getStatus();
+    this.state.phase = this.lifecycle.phase;
+    this.state.matchTimeRemaining = this.lifecycle.timeRemaining;
+    this.state.teamAlphaScore = teamScores.alpha;
+    this.state.teamBravoScore = teamScores.bravo;
     this.state.tick = this.tickCount;
     this.state.serverTimeMs = Date.now();
-    this.state.furnacePhase = furnaceStatus.phase;
+    this.state.furnacePhase = fStatus.phase;
     this.state.furnaceCountdown =
-      furnaceStatus.phase === "ACTIVE"
-        ? furnaceStatus.timeRemainingInPhase
-        : furnaceStatus.timeUntilActive;
+      fStatus.phase === "ACTIVE" ? fStatus.timeRemainingInPhase : fStatus.timeUntilActive;
 
     for (const p of players) {
       const schema = this.state.players.get(p.sessionId);
@@ -523,6 +706,8 @@ export class ArenaRoom extends Room<ArenaState> {
 
   private processHits(hits: readonly WeaponHitEvent[]): void {
     for (const h of hits) {
+      // Friendly fire protection in TDM
+      if (this.areFriendly(h.attackerId, h.targetId)) continue;
       this.processSingleResult(
         h.kind,
         h.attackerId,
@@ -550,15 +735,12 @@ export class ArenaRoom extends Room<ArenaState> {
     y: number,
     z: number
   ): void {
-    const hitMsg: NetHitEvent = {
-      kind,
-      attackerId,
-      targetId,
-      damage,
-      x,
-      y,
-      z
-    };
+    if (attackerId && attackerId !== targetId && damage > 0) {
+      const attacker = this.playersRuntime.get(attackerId);
+      if (attacker) attacker.damageDealt += damage;
+    }
+
+    const hitMsg: NetHitEvent = { kind, attackerId, targetId, damage, x, y, z };
     this.broadcast(NET_MESSAGES.HIT, hitMsg);
 
     if (!eliminated) return;
@@ -575,11 +757,13 @@ export class ArenaRoom extends Room<ArenaState> {
       killer.score += MATCH_CONSTANTS.KILL_SCORE;
     }
 
+    const assistNames: string[] = [];
     for (const aId of assistIds) {
       const helper = this.playersRuntime.get(aId);
       if (helper) {
         helper.assists++;
         helper.score += MATCH_CONSTANTS.ASSIST_SCORE;
+        assistNames.push(helper.displayName);
       }
     }
 
@@ -589,6 +773,7 @@ export class ArenaRoom extends Room<ArenaState> {
       killerId,
       killerName: killer?.displayName ?? null,
       assistIds,
+      assistNames,
       source: kind
     };
     this.broadcast(NET_MESSAGES.ELIMINATION, elimMsg);
@@ -596,6 +781,7 @@ export class ArenaRoom extends Room<ArenaState> {
 
   private syncPlayerSchema(p: ServerPlayerRuntime, s: PlayerSchema): void {
     s.vehicleId = p.config.id;
+    s.team = p.team;
     s.x = p.physics.x;
     s.y = p.physics.y;
     s.z = p.physics.z;
@@ -625,6 +811,8 @@ export class ArenaRoom extends Room<ArenaState> {
     s.kills = p.kills;
     s.deaths = p.deaths;
     s.assists = p.assists;
+    s.damageDealt = Math.round(p.damageDealt);
+    s.ready = p.ready;
     s.lastAckSeq = p.lastAckSeq;
     s.connected = p.connected;
   }
@@ -648,11 +836,8 @@ export class ArenaRoom extends Room<ArenaState> {
       s.vy = proj.vy;
       s.vz = proj.vz;
     }
-
     for (const id of this.state.projectiles.keys()) {
-      if (!aliveIds.has(id)) {
-        this.state.projectiles.delete(id);
-      }
+      if (!aliveIds.has(id)) this.state.projectiles.delete(id);
     }
   }
 
@@ -672,11 +857,8 @@ export class ArenaRoom extends Room<ArenaState> {
       s.z = mine.z;
       s.armed = mine.armed;
     }
-
     for (const id of this.state.mines.keys()) {
-      if (!aliveIds.has(id)) {
-        this.state.mines.delete(id);
-      }
+      if (!aliveIds.has(id)) this.state.mines.delete(id);
     }
   }
 

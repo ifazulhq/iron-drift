@@ -1,16 +1,20 @@
 import { sanitizeVehicleInput } from "../physics/input.js";
 import type { VehicleInput } from "../physics/types.js";
-import type { VehicleId, WeaponId } from "../types/index.js";
+import type { GameMode, VehicleId, WeaponId } from "../types/index.js";
 
 export const NET_MESSAGES = {
   INPUT: "input",
   ACTION: "action",
   SELECT_VEHICLE: "select_vehicle",
+  READY: "ready",
+  START_MATCH: "start_match",
+  REMATCH: "rematch",
   PING: "ping",
   PONG: "pong",
   EXPLOSION: "explosion",
   HIT: "hit",
   ELIMINATION: "elimination",
+  MATCH_RESULTS: "match_results",
   BOOST_PAD: "boost_pad",
   PICKUP: "pickup"
 } as const;
@@ -58,6 +62,7 @@ export interface NetEliminationEvent {
   readonly killerId: string | null;
   readonly killerName: string | null;
   readonly assistIds: readonly string[];
+  readonly assistNames: readonly string[];
   readonly source: string;
 }
 
@@ -120,6 +125,10 @@ export function validateVehicleId(raw: unknown): VehicleId | null {
     return raw;
   }
   return null;
+}
+
+export function validateGameMode(raw: unknown): GameMode {
+  return raw === "tdm" ? "tdm" : "ffa";
 }
 
 export function sanitizeDisplayName(raw: unknown, fallback: string): string {
