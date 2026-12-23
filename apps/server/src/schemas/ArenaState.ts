@@ -1,0 +1,92 @@
+import { MapSchema, Schema, type } from "@colyseus/schema";
+import { GAME_IDENTITY, MATCH_CONSTANTS } from "@iron-drift/shared";
+
+export class PlayerSchema extends Schema {
+  @type("string") sessionId: string = "";
+  @type("string") displayName: string = "";
+  @type("string") vehicleId: string = "bruiser";
+  @type("string") team: string = "none";
+
+  @type("number") x: number = 0;
+  @type("number") y: number = 0;
+  @type("number") z: number = 0;
+  @type("number") vx: number = 0;
+  @type("number") vy: number = 0;
+  @type("number") vz: number = 0;
+  @type("number") yaw: number = 0;
+  @type("number") yawRate: number = 0;
+  @type("number") speed: number = 0;
+
+  @type("number") boost: number = 50;
+  @type("number") hp: number = 140;
+  @type("number") maxHp: number = 140;
+  @type("boolean") alive: boolean = true;
+  @type("boolean") isDrifting: boolean = false;
+  @type("boolean") isBoosting: boolean = false;
+
+  @type("number") visualRearYawDeg: number = 0;
+  @type("number") visualBodyRollDeg: number = 0;
+  @type("number") visualBodyPitchDeg: number = 0;
+  @type("number") visualWheelSteerDeg: number = 0;
+  @type("number") wheelSpinRad: number = 0;
+
+  @type("string") specialWeapon: string = "";
+  @type("number") abilityCooldown: number = 0;
+  @type("boolean") abilityActive: boolean = false;
+  @type("boolean") slowed: boolean = false;
+  @type("boolean") invulnerable: boolean = false;
+
+  @type("number") score: number = 0;
+  @type("number") kills: number = 0;
+  @type("number") deaths: number = 0;
+  @type("number") assists: number = 0;
+
+  @type("number") lastAckSeq: number = 0;
+  @type("boolean") connected: boolean = true;
+}
+
+export class ProjectileSchema extends Schema {
+  @type("string") id: string = "";
+  @type("string") kind: string = "autocannon";
+  @type("string") ownerId: string = "";
+  @type("number") x: number = 0;
+  @type("number") y: number = 0;
+  @type("number") z: number = 0;
+  @type("number") vx: number = 0;
+  @type("number") vy: number = 0;
+  @type("number") vz: number = 0;
+}
+
+export class MineSchema extends Schema {
+  @type("string") id: string = "";
+  @type("string") ownerId: string = "";
+  @type("number") x: number = 0;
+  @type("number") y: number = 0;
+  @type("number") z: number = 0;
+  @type("boolean") armed: boolean = false;
+}
+
+export class PickupSchema extends Schema {
+  @type("string") id: string = "";
+  @type("number") x: number = 0;
+  @type("number") y: number = 0;
+  @type("number") z: number = 0;
+  @type("string") slotType: string = "weapon";
+  @type("string") weaponId: string = "homing_rocket";
+  @type("boolean") available: boolean = true;
+}
+
+export class ArenaState extends Schema {
+  @type("string") phase: string = "ACTIVE";
+  @type("string") arena: string = GAME_IDENTITY.ARENA_NAME;
+  @type("number") maxPlayers: number = MATCH_CONSTANTS.MAX_PLAYERS;
+  @type("number") tick: number = 0;
+  @type("number") serverTimeMs: number = 0;
+  @type("string") furnacePhase: string = "IDLE";
+  @type("number") furnaceCountdown: number = 35;
+
+  @type({ map: PlayerSchema }) players = new MapSchema<PlayerSchema>();
+  @type({ map: ProjectileSchema }) projectiles = new MapSchema<ProjectileSchema>();
+  @type({ map: MineSchema }) mines = new MapSchema<MineSchema>();
+  @type({ map: PickupSchema }) pickups = new MapSchema<PickupSchema>();
+}
