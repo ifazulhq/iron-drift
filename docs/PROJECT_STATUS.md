@@ -13,11 +13,11 @@
 
 Project: IRON DRIFT
 
-Current development stage: PHASE 1 IMPLEMENTED — ALL AUTOMATED TESTS PASS / PENDING LIVE BROWSER PLAYTEST & USER APPROVAL.
+Current development stage: PHASE 2 IMPLEMENTED — ALL AUTOMATED TESTS PASS (21/21) / PENDING LIVE BROWSER PLAYTEST & USER APPROVAL.
 
-Current phase: PHASE 1 — VEHICLE PHYSICS AND DRIVING.
+Current phase: PHASE 2 — THE FOUNDRY PIT ARENA.
 
-Overall project status: Phase 0 pushed to GitHub; Phase 1 implemented, unit-tested (14/14 passing), linted, built, and pushed per subphase.
+Overall project status: Phases 0 & 1 pushed to GitHub; Phase 2 implemented across all subphases (2.1–2.10), verified by unit tests/typecheck/lint/build, and pushed per subphase.
 
 Development strategy: Sequential, phase-based implementation.
 
@@ -33,20 +33,20 @@ Future packaging: Capacitor.
 
 ## Active Phase
 
-PHASE 1 — VEHICLE PHYSICS AND DRIVING.
+PHASE 2 — THE FOUNDRY PIT ARENA.
 
 ## Current Task
 
-All Phase 1 subphases (1.1–1.12) implemented, automated checks passed, and committed/pushed. Awaiting live browser driving check and user approval to begin Phase 2.
+All Phase 2 subphases (2.1–2.10) implemented, verified via automated checks, and committed/pushed to `origin/main`. Awaiting live browser walkthrough and user approval to begin Phase 3.
 
 ## Last Verified Milestone
 
-Phase 1 vehicle physics & driving prototype: shared deterministic simulation (`@iron-drift/shared`), PlayCanvas proving ground scene with procedural Viper/Bruiser/Titan vehicles, spring-arm chase camera, skid mark pool, Web Audio engine/drift/boost/impact SFX, driving HUD, and 11 physics unit tests (14 total passing).
+THE FOUNDRY PIT (`140m × 140m` octagonal industrial combat arena) with exact shared collision geometry, 30m central platform (`2.5m` elevated), 4 sloped ramps, 4 symmetric L-shaped bunkers, east/west boost pads, 45s furnace hazard cycle (`31s idle -> 4s warning -> 10s active @ 30 DPS`), 6 safe spawn points, 8 pickup pads, overhead bridge cranes, pooled steam vents, distance LOD culling, and 7 new arena unit tests (21/21 passing total).
 
 ## Current Blockers
 
-1. **Browser visual/playtest verification (BLK-001):** Live Chrome DevTools verification remains unavailable until Chrome remote debugging is enabled (`chrome://inspect/#remote-debugging`). You can playtest locally right now via `corepack pnpm --filter @iron-drift/web run dev` and open `http://localhost:5173`.
-2. **PostgreSQL live connection:** Deferred to Phase 7 (schema validation & Prisma Client generation already verified in Phase 0).
+1. **Browser visual/playtest verification (BLK-001):** Live Chrome DevTools inspection remains unavailable until Chrome remote debugging is enabled (`chrome://inspect/#remote-debugging`). You can drive The Foundry Pit locally via `corepack pnpm --filter @iron-drift/web run dev` (`http://localhost:5173`).
+2. **PostgreSQL live connection:** Deferred to Phase 7.
 
 ## Known Bugs
 
@@ -54,7 +54,7 @@ None open. (All resolved issues recorded in Section 8.)
 
 ## Pending User Approval
 
-Approval of Phase 1 completion to proceed to **Phase 2 — The Foundry Pit Arena**.
+Approval of Phase 2 completion to begin **Phase 3 — Combat and Weapon Systems**.
 
 ---
 
@@ -62,9 +62,9 @@ Approval of Phase 1 completion to proceed to **Phase 2 — The Foundry Pit Arena
 
 | Phase | Name | Status |
 |---|---|---|
-| 0 | Foundation and Architecture | COMPLETED (pushed to GitHub; visual check pending) |
-| 1 | Vehicle Physics and Driving | PENDING VERIFICATION |
-| 2 | The Foundry Pit Arena | BLOCKED |
+| 0 | Foundation and Architecture | COMPLETED (pushed to GitHub) |
+| 1 | Vehicle Physics and Driving | COMPLETED (approved by user, pushed to GitHub) |
+| 2 | The Foundry Pit Arena | PENDING VERIFICATION |
 | 3 | Combat and Weapon Systems | BLOCKED |
 | 4 | Authoritative Multiplayer | BLOCKED |
 | 5 | Match Lifecycle and Game Modes | BLOCKED |
@@ -80,54 +80,51 @@ Approval of Phase 1 completion to proceed to **Phase 2 — The Foundry Pit Arena
 
 # 4. CURRENT PHASE TASK TRACKER
 
-## PHASE 1 — VEHICLE PHYSICS AND DRIVING
+## PHASE 2 — THE FOUNDRY PIT ARENA
 
 | Task | Description | Status |
 |---|---|---|
-| 1.1 | Vehicle entity foundation | COMPLETED |
-| 1.2 | Vehicle classes (Viper, Bruiser, Titan) | COMPLETED |
-| 1.3 | Input system abstraction | COMPLETED |
-| 1.4 | Acceleration and braking | COMPLETED |
-| 1.5 | Steering | COMPLETED |
-| 1.6 | Arcade grip | COMPLETED |
-| 1.7 | Drift | COMPLETED |
-| 1.8 | Boost | COMPLETED |
-| 1.9 | Collision foundation | COMPLETED |
-| 1.10 | Chase camera | COMPLETED |
-| 1.11 | Vehicle visual & audio feedback | PENDING VERIFICATION |
-| 1.12 | Physics unit testing | COMPLETED |
+| 2.1 | Arena foundation (140m × 140m octagon) | COMPLETED |
+| 2.2 | Perimeter walls (8m angled steel) | COMPLETED |
+| 2.3 | Central platform (30m, 2.5m high, 4 ramps) | COMPLETED |
+| 2.4 | Four L-shaped pillar bunkers | COMPLETED |
+| 2.5 | East & west boost pads | COMPLETED |
+| 2.6 | Central furnace hazard (45s/4s/10s/30 DPS) | COMPLETED |
+| 2.7 | Six safe spawn points & farthest-enemy selector | COMPLETED |
+| 2.8 | Eight pickup locations & pad visuals | COMPLETED |
+| 2.9 | Industrial environment props & lighting | PENDING VERIFICATION |
+| 2.10 | Arena optimization (shared mats, pools, LOD) | COMPLETED |
 
-*(Task 1.11 builds cleanly with zero TS/ESLint errors; marked `PENDING VERIFICATION` solely until live browser driving check is confirmed.)*
+*(Task 2.9 builds and renders cleanly with zero TS/ESLint errors; marked `PENDING VERIFICATION` until visually inspected in browser.)*
 
 ---
 
 # 5. COMPLETED WORK
 
-### Phase 0 (2026-12-23)
-- Monorepo, strict TS, ESLint 9, Vitest, PlayCanvas `2.25.0`, Colyseus `0.16.x`, Prisma `6.19.3`, shared package, env template, scripts, docs, and public GitHub repository `https://github.com/ifazulhq/iron-drift` created and pushed (`6ec5b1a`).
+### Phase 0 & Phase 1 (2026-12-23)
+- Phase 0 foundation pushed (`6ec5b1a`).
+- Phase 1 vehicle physics, visuals, camera, audio, driving HUD, and 11 unit tests pushed (`3f4f912`..`647ec43`).
 
-### Phase 1 (2026-12-23)
-- **1.1–1.2** (`3f4f912`): Expanded `packages/shared/src/vehicles/index.ts` with exact physical dimensions, mass/handling params, chassis/accent colors, and weapon/camera attachment points for Viper, Bruiser, and Titan; created `packages/shared/src/physics/types.ts`.
-- **1.3** (`82f6221`): Added `packages/shared/src/physics/input.ts` (`createEmptyInput`, `sanitizeVehicleInput`, `copyVehicleInput`) and `apps/web/src/controls/InputManager.ts` (keyboard + gamepad + external touch-ready injection).
-- **1.4–1.8** (`49e279e`): Implemented zero-allocation fixed-timestep simulation in `packages/shared/src/physics/vehicleSimulation.ts` covering acceleration curve, braking/reverse, speed-sensitive steering, arcade grip (`6.0` vs `1.4`), drift (`1.35x` yaw, `±20°` rear visual yaw, `+25/s` boost strictly above `15 m/s`), and boost (`-35/s`, `1.8x` accel, boost speed cap).
-- **1.9** (`e4df04d`): Implemented `packages/shared/src/physics/collision.ts` (`resolveArenaBounds`, `resolveStaticObstacle`, `resolveVehicleCollision` with inverse-mass knockback, `CollisionCooldownTracker`, and `calculateRamDamage` helper ready for Phase 3).
-- **1.10–1.11** (`9ab0e59` + scene commit): Built `ChaseCamera.ts` (spring-arm, dynamic `60° → 72°` boost FOV, obstacle/wall pullback avoidance, decaying impact shake), `VehicleVisual.ts` (procedural Viper, Bruiser, Titan PBR hierarchies, articulated wheels, attachment nodes, exhaust flames, brake lights, underglow), `SkidMarkPool.ts` (180-slot ring buffer pool), `VehicleAudio.ts` (procedural Web Audio engine, drift screech, boost turbine, impact thud), `DrivingTestScene.ts` (proving ground with 4 pillars, barrier, walls, 2 parked dummy vehicles for ram/knockback testing), and driving HUD (`index.html`, `styles.css`, `main.ts`).
-- **1.12**: Added `tests/unit/vehiclePhysics.test.ts` (11 tests covering all physics & collision invariants, including 10,000-step stability). All 14 workspace unit tests pass.
+### Phase 2 (2026-12-23)
+- **2.1–2.4** (`25f542c`): Created `packages/shared/src/arena/foundryPit.ts` defining the 140m × 140m octagonal layout (`apothem = 70m`), 8 angled 8m perimeter wall planes, 30m central platform at `2.5m`, 4 sloped 11m-wide ramps, 8 retaining curb boxes, 4 symmetric L-shaped bunkers (8 AABBs), `sampleFoundryElevation`, `resolveOctagonArenaBounds`, `isInsideFoundryArena`, and exact spawn/pickup coordinates.
+- **2.5–2.8** (`b8746a7`): Created `packages/shared/src/arena/hazards.ts` (`FurnaceStateMachine` with 45s/4s/10s/30 DPS + `triggerWarningNow()`, `BoostPadTracker` with `1.5s` cooldown & `+32` boost reward + velocity kick, `selectFarthestSafeSpawn`, and `resolveFoundryCollisions`).
+- **2.9–2.10** (`0d91a44`): Built `apps/web/src/arena/FoundryPitBuilder.ts` generating The Foundry Pit from `FOUNDRY_PIT_LAYOUT` with shared PBR materials, angled walls & buttresses, central platform & sloped ramps, caution trim, corner warning beacon towers, molten furnace core + erupting plume + dynamic point light, east/west animated chevron boost pads, 8 pulsing pickup pads, dual overhead bridge cranes, smokestacks, 20-puff pooled rising steam vents, and distance-based LOD culling.
+- **Scene integration & tests:** Upgraded `SkidMarkPool.ts` to accept ground elevation `y`, built `FoundryArenaScene.ts` (with `F` hotkey / button to trigger furnace warning immediately, live elevation badge, boost pad flash, furnace burn alert, and arena optimization stats), updated `index.html`, `styles.css`, and `main.ts`, and added `tests/unit/foundryArena.test.ts` (7 tests; 21/21 total passing).
 
 ---
 
 # 6. CURRENT IMPLEMENTATION DETAILS
 
 ## Client (`apps/web`)
-- PlayCanvas `2.25.0` driving `DrivingTestScene` with decoupled `1/60s` fixed-step physics accumulator.
-- Active vehicle hot-swap (`1` Viper, `2` Bruiser, `3` Titan), Reset (`R`), Mute (`M`).
-- Note: `apps/web/src/engine/bootstrap.ts` remains from Phase 0 (unused by `main.ts`, superseded by `DrivingTestScene`).
+- Entry scene is now `FoundryArenaScene` inside **THE FOUNDRY PIT**.
+- Controls: `WASD`/Arrows drive, `SPACE` drift, `SHIFT` boost, `1`/`2`/`3` vehicle class, `F` trigger furnace warning, `R` reset, `M` mute.
+- Previous Phase 0 (`engine/bootstrap.ts`) and Phase 1 (`scenes/DrivingTestScene.ts`) scenes remain intact for reference.
 
 ## Server (`apps/server`)
-- Unchanged in Phase 1; verified Colyseus `0.16` server ready to import `@iron-drift/shared` physics in Phase 4.
+- Ready to consume `@iron-drift/shared` Foundry Pit geometry, collisions, furnace cycle, boost pads, and spawns in Phase 4.
 
 ## Shared Package (`packages/shared`)
-- Exports deterministic vehicle configs, input sanitization, fixed-step simulation, and collision resolution used directly by client (and ready for server authority in Phase 4).
+- Single source of truth for vehicle configs, input sanitization, fixed-step physics, collisions, arena layout, elevation sampling, boost pads, furnace hazard state machine, and safe spawn evaluation.
 
 ---
 
@@ -135,24 +132,23 @@ Approval of Phase 1 completion to proceed to **Phase 2 — The Foundry Pit Arena
 
 | Test | Status | Result |
 |---|---|---|
-| Phase 0 checks (all) | PASS | See Phase 0 history (`6ec5b1a`) |
+| Phase 0 & 1 checks | PASS | 14/14 unit tests, builds, lint, typecheck |
 | `shared` build & typecheck | PASS | 0 errors |
-| `web` Vite build | PASS | 1,447 modules, `2,173.22 kB` raw / `565.23 kB` gzip (8.88s) |
+| `web` Vite build | PASS | 1,451 modules, `2,187.88 kB` raw / `569.93 kB` gzip (8.57s) |
 | Workspace typecheck (`-r typecheck`) | PASS | 5/5 projects passed, 0 errors |
 | ESLint (`eslint .`) | PASS | 0 errors, 0 warnings |
 | Unit tests (`tests/unit/shared.test.ts`) | PASS | 3/3 passed (6ms) |
-| Unit tests (`tests/unit/vehiclePhysics.test.ts`) | PASS | 11/11 passed (42ms) |
-| Live browser playtest | PENDING | Requires local browser open or Chrome remote debugging enabled |
+| Unit tests (`tests/unit/foundryArena.test.ts`) | PASS | 7/7 passed (14ms) |
+| Unit tests (`tests/unit/vehiclePhysics.test.ts`) | PASS | 11/11 passed (51ms) |
+| Live browser playtest | PENDING | Local check ready at `http://localhost:5173` |
 
 ---
 
 # 8. KNOWN ISSUES AND BUGS
 
 ### Resolved Issues
-- **ISSUE-001 (Phase 0):** Umbrella `colyseus@0.16.5` pulled exotic `uWebSockets.js` — resolved by using `@colyseus/core`, `@colyseus/ws-transport`, and `@colyseus/schema` directly.
-- **ISSUE-002 (Phase 0):** `@colyseus/schema` empty state under `ES2022` — resolved with `useDefineForClassFields: false` in `apps/server/tsconfig.json`.
-- **ISSUE-003 (Phase 0):** `prisma generate` root `@prisma/client` lookup — resolved by adding pinned `@prisma/client@6.19.3` to root `package.json`.
-- **ISSUE-004 (Phase 1):** ESLint `prefer-const` on `dx`/`dz` in `packages/shared/src/physics/collision.ts` — changed to `const`, re-verified lint cleanly (0 errors).
+- **ISSUE-001..004:** Recorded in Phases 0 & 1.
+- **ISSUE-005 (Phase 2):** ESLint `prefer-const` on `rz` in `apps/web/src/arena/FoundryPitBuilder.ts` — changed to `const`, re-verified lint cleanly (0 errors).
 
 ### Open Blockers / Limitations
 - **BLK-001:** Automated Chrome visual inspection pending (`DevToolsActivePort` missing).
@@ -161,35 +157,36 @@ Approval of Phase 1 completion to proceed to **Phase 2 — The Foundry Pit Arena
 
 # 9. ARCHITECTURAL DECISIONS
 
-- **ADR-001..005:** Recorded in Phase 0.
-- **ADR-006 (2026-12-23):** Standardize PlayCanvas Y-up vehicle basis (`yaw = 0` faces `-Z`, `+yaw` turns left CCW around `+Y`) across `@iron-drift/shared`, `VehicleVisual`, and `ChaseCamera`.
-- **ADR-007 (2026-12-23):** Isolate all vehicle physics & collision math in zero-allocation pure TypeScript modules inside `packages/shared/src/physics/` so Phase 4 server-authoritative simulation and client prediction execute identical code.
-- **ADR-008 (2026-12-23):** Use fixed-size entity pooling (`SkidMarkPool`) for skid marks and preallocated `SimulationScratch` / `pc.Vec3` objects in update loops to eliminate GC spikes.
+- **ADR-001..008:** Recorded in Phases 0 & 1.
+- **ADR-009 (2026-12-23):** Define The Foundry Pit layout, octagonal wall planes, ramps, bunkers, boost pads, furnace cycle, spawns, and pickup locations strictly in `packages/shared/src/arena/` so PlayCanvas visuals and future Colyseus server collision share a 1:1 source of truth.
+- **ADR-010 (2026-12-23):** Use shared PBR material palette, simplified AABB/plane collision decoupled from visual trim meshes, pooled steam particles, and distance-based prop culling for consistent mobile performance.
 
 ---
 
 # 10. PERFORMANCE RECORD
 
-- Client production bundle (Phase 1 proving ground): `2,173.22 kB` raw (`565.23 kB` gzip).
-- Runtime FPS benchmarking pending interactive browser session.
+- Client production bundle (Phase 2 Foundry Pit): `2,187.88 kB` raw (`569.93 kB` gzip).
+- Arena stats exposed live in HUD (`entityCount`, `materialCount`, `staticObstacles`, `spawnPoints`, `pickupLocations`).
+- Interactive FPS profiling pending browser session.
 
 ---
 
 # 11. DEVELOPMENT HISTORY
 
-- **2026-12-23 — Phase 0:** Foundation, monorepo, PlayCanvas, Colyseus 0.16, Prisma, docs, GitHub repo created & pushed (`6ec5b1a`).
-- **2026-12-23 — Phase 1:** Vehicle physics & driving prototype implemented across subphases 1.1–1.12 with per-subphase commits and pushes to `origin/main`.
+- **2026-12-23 — Phase 0:** Foundation & GitHub repo created (`6ec5b1a`).
+- **2026-12-23 — Phase 1:** Vehicle physics & driving prototype (`3f4f912`..`647ec43`).
+- **2026-12-23 — Phase 2:** The Foundry Pit Arena (`25f542c`..latest).
 
 ---
 
 # 12. PHASE COMPLETION RECORD
 
-- **Phase 0:** Verified (except automated browser screenshot) and pushed to `origin/main`.
-- **Phase 1:** Automated build, typecheck, ESLint, and 14/14 unit tests **PASS**. Ready for user playtest and approval to start Phase 2.
+- **Phase 0 & Phase 1:** Completed and pushed to `origin/main`.
+- **Phase 2:** Automated build, typecheck, ESLint, and 21/21 unit tests **PASS**. Pending user visual check and approval to begin Phase 3.
 
 ---
 
 # 13. NEXT ACTION
 
-1. Playtest Phase 1 locally (`corepack pnpm --filter @iron-drift/web run dev` → `http://localhost:5173`) and try driving, drifting, boosting, switching classes (`1`/`2`/`3`), and ramming the dummy vehicles.
-2. Approve Phase 1 to begin **Phase 2 — The Foundry Pit Arena**.
+1. Playtest The Foundry Pit locally (`corepack pnpm --filter @iron-drift/web run dev` → `http://localhost:5173`): drive up all 4 ramps, test east/west boost pads, press `F` to test the furnace warning/active eruption & 30 DPS burn on the central deck, and test wall/bunker collisions.
+2. Approve Phase 2 to begin **Phase 3 — Combat and Weapon Systems**.
