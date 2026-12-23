@@ -8,10 +8,12 @@ export interface InputActionCallbacks {
   onSelectVehicle?: (index: number) => void;
   onReset?: () => void;
   onToggleMute?: () => void;
+  onFireSpecial?: () => void;
+  onUseAbility?: () => void;
 }
 
 /**
- * Device-independent input abstraction combining keyboard, optional gamepad,
+ * Device-independent input abstraction combining keyboard, mouse, optional gamepad,
  * and external touch/virtual input injection (prepared for Phase 6 mobile HUD).
  */
 export class InputManager {
@@ -20,10 +22,14 @@ export class InputManager {
   private readonly rawInput: VehicleInput = createEmptyInput();
   private readonly injectedInput: VehicleInput = createEmptyInput();
   private hasInjectedInput = false;
+  private mousePrimaryDown = false;
   private readonly callbacks: InputActionCallbacks;
 
   private readonly onKeyDown: (event: KeyboardEvent) => void;
   private readonly onKeyUp: (event: KeyboardEvent) => void;
+  private readonly onMouseDown: (event: MouseEvent) => void;
+  private readonly onMouseUp: (event: MouseEvent) => void;
+  private readonly onContextMenu: (event: MouseEvent) => void;
   private readonly onBlur: () => void;
 
   constructor(callbacks: InputActionCallbacks = {}) {
@@ -47,6 +53,8 @@ export class InputManager {
         else if (code === "Digit3") this.callbacks.onSelectVehicle?.(2);
         else if (code === "KeyR") this.callbacks.onReset?.();
         else if (code === "KeyM") this.callbacks.onToggleMute?.();
+        else if (code === "KeyE") this.callbacks.onFireSpecial?.();
+        else if (code === "KeyQ") this.callbacks.onUseAbility?.();
       }
 
       this.pressedKeys.add(code);
@@ -56,14 +64,44 @@ export class InputManager {
       this.pressedKeys.delete(event.code);
     };
 
+    this.onMouseDown = (event: MouseEvent) => {
+      const target = event.target;
+      if (target instanceof HTMLButtonElement) return;
+      if (event.button === 0) {
+        this.mousePrimaryDown = true;
+      } else if (event.button === 2) {
+        this.callbacks.onFireSpecial?.();
+      }
+    };
+
+    this.onMouseUp = (event: MouseEvent) => {
+      if (event.button === 0) {
+        this.mousePrimaryDown = false;
+      }
+    };
+
+    this.onContextMenu = (event: MouseEvent) => {
+      if (event.target instanceof HTMLCanvasElement) {
+        event.preventDefault();
+      }
+    };
+
     this.onBlur = () => {
       this.pressedKeys.clear();
+      this.mousePrimaryDown = false;
       this.hasInjectedInput = false;
     };
 
     window.addEventListener("keydown", this.onKeyDown, { passive: false });
     window.addEventListener("keyup", this.onKeyUp);
+    window.addEventListener("mousedown", this.onMouseDown);
+    window.addEventListener("mouseup", this.onMouseUp);
+    window.addEventListener("contextmenu", this.onContextMenu);
     window.addEventListener("blur", this.onBlur);
+  }
+
+  isPrimaryFiring(): boolean {
+    return this.mousePrimaryDown || this.pressedKeys.has("KeyJ");
   }
 
   /**
@@ -155,6 +193,9 @@ export class InputManager {
   destroy(): void {
     window.removeEventListener("keydown", this.onKeyDown);
     window.removeEventListener("keyup", this.onKeyUp);
+    window.removeEventListener("mousedown", this.onMouseDown);
+    window.removeEventListener("mouseup", this.onMouseUp);
+    window.removeEventListener("contextmenu", this.onContextMenu);
     window.removeEventListener("blur", this.onBlur);
     this.pressedKeys.clear();
   }

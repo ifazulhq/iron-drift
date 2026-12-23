@@ -1,0 +1,101 @@
+/**
+ * Procedural Web Audio combat SFX synthesizer (autocannon, rocket, mine,
+ * explosion, EMP sweep, nano-repair chime, hit marker tick, kill chord, ability).
+ */
+export class CombatAudio {
+  private ctx: AudioContext | null = null;
+  private muted = false;
+
+  setMuted(muted: boolean): void {
+    this.muted = muted;
+  }
+
+  private ensureContext(): AudioContext | null {
+    if (this.muted) return null;
+    if (!this.ctx) {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return null;
+      this.ctx = new AudioCtx();
+    }
+    if (this.ctx.state === "suspended") {
+      void this.ctx.resume();
+    }
+    return this.ctx;
+  }
+
+  private tone(
+    type: OscillatorType,
+    startFreq: number,
+    endFreq: number,
+    durationSec: number,
+    volume: number
+  ): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(startFreq, now);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + durationSec);
+    gain.gain.setValueAtTime(volume, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + durationSec);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + durationSec + 0.02);
+  }
+
+  playAutocannon(): void {
+    this.tone("square", 340, 95, 0.07, 0.08);
+  }
+
+  playRocketLaunch(): void {
+    this.tone("sawtooth", 180, 520, 0.22, 0.14);
+  }
+
+  playMineDrop(): void {
+    this.tone("triangle", 520, 260, 0.12, 0.12);
+  }
+
+  playEmp(): void {
+    this.tone("sawtooth", 920, 75, 0.42, 0.18);
+    this.tone("sine", 140, 45, 0.45, 0.2);
+  }
+
+  playRepair(): void {
+    this.tone("sine", 520, 880, 0.2, 0.14);
+    this.tone("triangle", 760, 1120, 0.26, 0.09);
+  }
+
+  playExplosion(big = false): void {
+    this.tone("sawtooth", big ? 110 : 140, 28, big ? 0.55 : 0.34, big ? 0.28 : 0.2);
+    this.tone("triangle", big ? 80 : 100, 24, big ? 0.6 : 0.38, big ? 0.24 : 0.16);
+  }
+
+  playHitMarker(): void {
+    this.tone("triangle", 1280, 940, 0.045, 0.09);
+  }
+
+  playKillConfirm(): void {
+    this.tone("triangle", 520, 780, 0.18, 0.16);
+    this.tone("sine", 780, 1040, 0.24, 0.14);
+  }
+
+  playAbility(): void {
+    this.tone("sawtooth", 240, 680, 0.2, 0.13);
+  }
+
+  playPickup(): void {
+    this.tone("sine", 620, 980, 0.12, 0.12);
+  }
+
+  destroy(): void {
+    if (this.ctx) {
+      void this.ctx.close();
+      this.ctx = null;
+    }
+  }
+}
