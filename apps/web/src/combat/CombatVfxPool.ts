@@ -48,6 +48,10 @@ export class CombatVfxPool {
   private readonly pickupMatMine: pc.StandardMaterial;
   private readonly pickupMatEmp: pc.StandardMaterial;
   private readonly pickupMatRepair: pc.StandardMaterial;
+  private readonly pickupMatTesla: pc.StandardMaterial;
+  private readonly pickupMatAegis: pc.StandardMaterial;
+  private readonly pickupMatOrbital: pc.StandardMaterial;
+  private readonly pickupMatGravity: pc.StandardMaterial;
 
   private animTime = 0;
 
@@ -61,6 +65,10 @@ export class CombatVfxPool {
     this.pickupMatMine = makeGlowMat("#E44949", "#E44949", 2.0);
     this.pickupMatEmp = makeGlowMat(COLOR_PALETTE.secondary, COLOR_PALETTE.secondary, 2.2);
     this.pickupMatRepair = makeGlowMat(COLOR_PALETTE.success, COLOR_PALETTE.success, 2.2);
+    this.pickupMatTesla = makeGlowMat("#8B5CF6", "#A78BFA", 2.8);
+    this.pickupMatAegis = makeGlowMat("#69D2E7", "#39B9D8", 2.6);
+    this.pickupMatOrbital = makeGlowMat("#F4B942", "#FFD15C", 3.0);
+    this.pickupMatGravity = makeGlowMat("#C93BFF", "#9333EA", 2.8);
 
     this.sharedMaterials.push(
       this.boltMat,
@@ -70,7 +78,11 @@ export class CombatVfxPool {
       this.pickupMatRocket,
       this.pickupMatMine,
       this.pickupMatEmp,
-      this.pickupMatRepair
+      this.pickupMatRepair,
+      this.pickupMatTesla,
+      this.pickupMatAegis,
+      this.pickupMatOrbital,
+      this.pickupMatGravity
     );
 
     // Preallocate autocannon tracer bolts (48)
@@ -152,9 +164,15 @@ export class CombatVfxPool {
       slot.entity.setLocalScale(0.5, 0.5, 0.5);
       slot.entity.enabled = true;
 
-      if (evt.kind === "emp") {
-        slot.material.diffuse.set(0.22, 0.73, 0.85);
-        slot.material.emissive.set(0.22, 0.73, 0.85);
+      if (evt.kind === "emp" || evt.kind === "tesla_arc") {
+        slot.material.diffuse.set(0.22, 0.73, 0.95);
+        slot.material.emissive.set(0.45, 0.52, 1.0);
+      } else if (evt.kind === "gravity_pulse") {
+        slot.material.diffuse.set(0.79, 0.23, 1.0);
+        slot.material.emissive.set(0.68, 0.16, 0.95);
+      } else if (evt.kind === "orbital_strike") {
+        slot.material.diffuse.set(1.0, 0.82, 0.24);
+        slot.material.emissive.set(1.0, 0.72, 0.12);
       } else if (evt.kind === "vehicle_wreck") {
         slot.material.diffuse.set(1.0, 0.25, 0.08);
         slot.material.emissive.set(1.0, 0.35, 0.05);
@@ -239,7 +257,15 @@ export class CombatVfxPool {
             ? this.pickupMatMine
             : p.weaponId === "emp"
               ? this.pickupMatEmp
-              : this.pickupMatRepair;
+              : p.weaponId === "tesla_arc"
+                ? this.pickupMatTesla
+                : p.weaponId === "aegis_shield"
+                  ? this.pickupMatAegis
+                  : p.weaponId === "orbital_strike"
+                    ? this.pickupMatOrbital
+                    : p.weaponId === "gravity_pulse"
+                      ? this.pickupMatGravity
+                      : this.pickupMatRepair;
       e.render.material = mat;
       e.setPosition(p.x, p.y + 1.25 + Math.sin(this.animTime * 3.4 + i) * 0.25, p.z);
       e.setEulerAngles(25, (this.animTime * 75 + i * 45) % 360, 25);

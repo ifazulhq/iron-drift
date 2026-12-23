@@ -159,12 +159,13 @@ function bootstrap(): void {
   });
 
   const refreshSocialPanel = async (): Promise<void> => {
-    const [friends, party, rooms] = await Promise.all([
+    const [friends, party, rooms, replays] = await Promise.all([
       socialService.fetchFriends(),
       socialService.fetchMyParty(),
-      socialService.fetchActiveRooms()
+      socialService.fetchActiveRooms(),
+      socialService.fetchReplays()
     ]);
-    mainMenu.updateSocialState(friends, party, rooms);
+    mainMenu.updateSocialState(friends, party, rooms, replays);
   };
 
   const mainMenu = new MainMenu(document.body, loadoutService.loadout, {
@@ -230,6 +231,10 @@ function bootstrap(): void {
     onLeaveParty: async () => {
       await socialService.leaveParty();
       await refreshSocialPanel();
+    },
+    onLoadReplayDetail: async (matchUuid) => {
+      const detail = await socialService.fetchReplayDetail(matchUuid);
+      mainMenu.updateActiveReplay(detail);
     }
   });
 
@@ -288,8 +293,11 @@ function bootstrap(): void {
               : t.phase;
     }
     if (teamScoreEl) {
-      teamScoreEl.classList.toggle("hidden", t.mode !== "tdm");
-      teamScoreEl.textContent = `ALPHA ${t.teamAlphaScore} : ${t.teamBravoScore} BRAVO`;
+      teamScoreEl.classList.toggle("hidden", t.mode !== "tdm" && t.mode !== "core_control");
+      teamScoreEl.textContent =
+        t.mode === "core_control"
+          ? `CORE · ALPHA ${t.teamAlphaScore} : ${t.teamBravoScore} BRAVO / 300`
+          : `ALPHA ${t.teamAlphaScore} : ${t.teamBravoScore} BRAVO`;
     }
     if (netEl) {
       netEl.classList.toggle("ok", t.connectionStatus === "CONNECTED");
@@ -430,8 +438,9 @@ function bootstrap(): void {
         .join("");
     }
     if (arenaMetaEl) {
+      const eventSuffix = t.dynamicEventActive ? ` · EVENT: ${t.dynamicEventLabel}` : "";
       arenaMetaEl.textContent = t.roomId
-        ? `Room ${t.roomId}${t.isPrivate ? ` (${t.roomCode})` : ""} · 30Hz/20Hz`
+        ? `Room ${t.roomId}${t.isPrivate ? ` (${t.roomCode})` : ""} · 30Hz/20Hz${eventSuffix}`
         : t.statusDetail ?? "Waiting for Colyseus server (port 2567)";
     }
     if (fpsEl) fpsEl.textContent = `${t.fps} FPS · ${t.rendererType}`;

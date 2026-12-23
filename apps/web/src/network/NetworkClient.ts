@@ -96,6 +96,10 @@ export interface NetPickupSnapshot {
 export interface NetArenaSnapshot {
   phase: string;
   mode: string;
+  arenaId: string;
+  dynamicEventType: string;
+  dynamicEventLabel: string;
+  dynamicElapsedSec: number;
   isPrivate: boolean;
   isRanked: boolean;
   spectatorCount: number;
@@ -120,6 +124,10 @@ export interface NetArenaSnapshot {
 interface RawArenaState {
   phase: string;
   mode: string;
+  arenaId: string;
+  dynamicEventType: string;
+  dynamicEventLabel: string;
+  dynamicElapsedSec: number;
   isPrivate: boolean;
   isRanked: boolean;
   spectatorCount: number;
@@ -286,6 +294,10 @@ export class NetworkClient {
       this.callbacks.onStateSnapshot?.({
         phase: state.phase,
         mode: state.mode,
+        arenaId: state.arenaId || "foundry_pit",
+        dynamicEventType: state.dynamicEventType || "none",
+        dynamicEventLabel: state.dynamicEventLabel || "STABLE",
+        dynamicElapsedSec: state.dynamicElapsedSec ?? 0,
         isPrivate: state.isPrivate,
         isRanked: Boolean(state.isRanked),
         spectatorCount: state.spectatorCount ?? 0,

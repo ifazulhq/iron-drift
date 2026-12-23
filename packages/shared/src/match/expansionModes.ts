@@ -151,6 +151,10 @@ export class CoreControlTracker {
       this.contested = false;
     }
 
+    return this.getStatus();
+  }
+
+  getStatus(): CoreControlStatus {
     const limit = MODE_RULESETS.core_control.scoreLimit;
     return {
       ownerTeam: this.ownerTeam,

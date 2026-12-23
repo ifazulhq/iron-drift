@@ -35,6 +35,7 @@ import {
   resetCombatState,
   resetVehicleState,
   resolveFoundryCollisions,
+  resolveMovingObstacleCollisions,
   resolveVehicleCollision,
   sampleFoundryElevation,
   selectFarthestSafeSpawn,
@@ -51,6 +52,7 @@ import {
   type GameMode,
   type MatchParticipantSummary,
   type MatchReplayData,
+  type MatchResultsSummary,
   type NetEliminationEvent,
   type NetExplosionEvent,
   type NetHitEvent,
@@ -193,6 +195,8 @@ export class ArenaRoom extends Room<ArenaState> {
   private simTime = 0;
   private tickCount = 0;
   private playerCounter = 1;
+  private lastDynamicEventType = "none";
+  private dynamicElapsedSec = 0;
   private currentMatchUuid = crypto.randomUUID();
   private matchStartedAt = new Date();
 
@@ -476,7 +480,7 @@ export class ArenaRoom extends Room<ArenaState> {
   }
 
   private selectInitialSpawn(team: TeamId, excludeId: string) {
-    if (this.mode === "tdm") {
+    if (getModeRuleset(this.mode).teamBased) {
       const teamSpawns = FOUNDRY_PIT_LAYOUT.spawnPoints.filter((s) => s.teamHint === team);
       if (teamSpawns.length > 0) {
         const usedCount = Array.from(this.playersRuntime.values()).filter((p) => p.team === team).length;
@@ -489,10 +493,11 @@ export class ArenaRoom extends Room<ArenaState> {
 
   private getActiveEnemyPositions(excludeId: string): Array<{ x: number; z: number }> {
     const self = this.playersRuntime.get(excludeId);
+    const isTeamMode = getModeRuleset(this.mode).teamBased;
     const positions: Array<{ x: number; z: number }> = [];
     for (const p of this.playersRuntime.values()) {
       if (p.sessionId === excludeId || !p.combat.alive) continue;
-      if (this.mode === "tdm" && self && p.team === self.team) continue;
+      if (isTeamMode && self && p.team === self.team) continue;
       positions.push({ x: p.physics.x, z: p.physics.z });
     }
     return positions;
@@ -542,6 +547,8 @@ export class ArenaRoom extends Room<ArenaState> {
     this.currentMatchUuid = crypto.randomUUID();
     this.matchStartedAt = new Date();
     this.dynamicEvents.reset();
+    this.lastDynamicEventType = "none";
+    this.dynamicElapsedSec = 0;
     this.coreControl.reset();
     this.replay.start(this.currentMatchUuid, this.mode, this.arenaId);
     this.prepareMatchEntities();
@@ -570,10 +577,9 @@ export class ArenaRoom extends Room<ArenaState> {
     const players = Array.from(this.playersRuntime.values());
     let idx = 0;
     for (const p of players) {
-      const spawns =
-        this.mode === "tdm"
-          ? FOUNDRY_PIT_LAYOUT.spawnPoints.filter((s) => s.teamHint === p.team)
-          : FOUNDRY_PIT_LAYOUT.spawnPoints;
+      const spawns = getModeRuleset(this.mode).teamBased
+        ? FOUNDRY_PIT_LAYOUT.spawnPoints.filter((s) => s.teamHint === p.team)
+        : FOUNDRY_PIT_LAYOUT.spawnPoints;
       const sp = spawns[idx % spawns.length] ?? FOUNDRY_PIT_LAYOUT.spawnPoints[0];
       idx++;
       resetVehicleState(p.physics, p.config, sp?.x ?? 0, sp?.y ?? 0, sp?.z ?? 52, sp?.yaw ?? 0);
@@ -702,6 +708,60 @@ export class ArenaRoom extends Room<ArenaState> {
     return list;
   }
 
+  private finalizeMatch(results: MatchResultsSummary): void {
+    const builtReplay = this.replay.build(results.durationSeconds);
+    completedReplays.unshift(builtReplay);
+    if (completedReplays.length > MAX_STORED_REPLAYS) completedReplays.pop();
+
+    this.state.winnerId = results.winnerId ?? "";
+    this.state.winnerName = results.winnerName;
+    this.state.winnerTeam = results.winnerTeam;
+    this.broadcast(NET_MESSAGES.MATCH_RESULTS, results);
+
+    if (matchPersistenceHandler) {
+      const isTeamMode = getModeRuleset(results.mode).teamBased;
+      const participants = results.standings
+        .map((st, idx) => {
+          const rt = this.playersRuntime.get(st.sessionId);
+          if (!rt?.persistentPlayerId) return null;
+          const won = isTeamMode
+            ? st.team !== "none" && st.team === results.winnerTeam
+            : st.sessionId === results.winnerId;
+          return {
+            playerId: rt.persistentPlayerId,
+            vehicleId: st.vehicleId,
+            team: st.team,
+            score: st.score,
+            kills: st.kills,
+            deaths: st.deaths,
+            assists: st.assists,
+            damageDealt: st.damageDealt,
+            placement: idx + 1,
+            won
+          };
+        })
+        .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
+
+      if (participants.length > 0) {
+        void matchPersistenceHandler({
+          matchUuid: this.currentMatchUuid,
+          mode: results.mode,
+          arena: this.state.arena,
+          winnerId: results.winnerId,
+          winnerTeam: results.winnerTeam,
+          teamAlphaScore: results.teamAlphaScore,
+          teamBravoScore: results.teamBravoScore,
+          endedInOvertime: results.endedInOvertime,
+          durationSeconds: results.durationSeconds,
+          startedAt: this.matchStartedAt,
+          completedAt: new Date(),
+          isRanked: this.isRanked,
+          participants
+        });
+      }
+    }
+  }
+
   private stepSimulation(dt: number, clockDt = dt): void {
     this.simTime += dt;
     this.tickCount++;
@@ -710,59 +770,7 @@ export class ArenaRoom extends Room<ArenaState> {
     const lifecycleEvt = this.lifecycle.step(clockDt, this.buildParticipants());
 
     if (lifecycleEvt.transitioned && lifecycleEvt.to === "RESULTS" && lifecycleEvt.results) {
-      const builtReplay = this.replay.build(lifecycleEvt.results.durationSeconds);
-      completedReplays.unshift(builtReplay);
-      if (completedReplays.length > MAX_STORED_REPLAYS) completedReplays.pop();
-
-      this.state.winnerId = lifecycleEvt.results.winnerId ?? "";
-      this.state.winnerName = lifecycleEvt.results.winnerName;
-      this.state.winnerTeam = lifecycleEvt.results.winnerTeam;
-      this.broadcast(NET_MESSAGES.MATCH_RESULTS, lifecycleEvt.results);
-
-      // Persist completed match transactionally for players with persistent guest IDs
-      if (matchPersistenceHandler) {
-        const res = lifecycleEvt.results;
-        const participants = res.standings
-          .map((st, idx) => {
-            const rt = this.playersRuntime.get(st.sessionId);
-            if (!rt?.persistentPlayerId) return null;
-            const won =
-              res.mode === "tdm"
-                ? st.team !== "none" && st.team === res.winnerTeam
-                : st.sessionId === res.winnerId;
-            return {
-              playerId: rt.persistentPlayerId,
-              vehicleId: st.vehicleId,
-              team: st.team,
-              score: st.score,
-              kills: st.kills,
-              deaths: st.deaths,
-              assists: st.assists,
-              damageDealt: st.damageDealt,
-              placement: idx + 1,
-              won
-            };
-          })
-          .filter((entry): entry is NonNullable<typeof entry> => entry !== null);
-
-        if (participants.length > 0) {
-          void matchPersistenceHandler({
-            matchUuid: this.currentMatchUuid,
-            mode: res.mode,
-            arena: this.state.arena,
-            winnerId: res.winnerId,
-            winnerTeam: res.winnerTeam,
-            teamAlphaScore: res.teamAlphaScore,
-            teamBravoScore: res.teamBravoScore,
-            endedInOvertime: res.endedInOvertime,
-            durationSeconds: res.durationSeconds,
-            startedAt: this.matchStartedAt,
-            completedAt: new Date(),
-            isRanked: this.isRanked,
-            participants
-          });
-        }
-      }
+      this.finalizeMatch(lifecycleEvt.results);
     }
 
     if (lifecycleEvt.transitioned) {
@@ -773,7 +781,23 @@ export class ArenaRoom extends Room<ArenaState> {
     const canFight = this.lifecycle.combatEnabled;
     const canRespawn = this.lifecycle.respawnsAllowed;
     const modeRules = getModeRuleset(this.mode);
+    if (canMove) this.dynamicElapsedSec += dt;
     const dynamicSnap = canMove ? this.dynamicEvents.step(dt) : this.dynamicEvents.getSnapshot();
+    if (canMove && dynamicSnap.eventType !== this.lastDynamicEventType) {
+      this.lastDynamicEventType = dynamicSnap.eventType;
+      if (dynamicSnap.eventType !== "none") {
+        this.replay.recordEvent({
+          timeSec: this.lifecycle.elapsedActiveSeconds,
+          kind: "dynamic_event",
+          actorId: null,
+          targetId: null,
+          label: dynamicSnap.label,
+          x: 0,
+          y: 0,
+          z: 0
+        });
+      }
+    }
     const useExpansionWeapons =
       this.arenaId !== "foundry_pit" ||
       this.mode === "chaos_rush" ||
@@ -817,7 +841,19 @@ export class ArenaRoom extends Room<ArenaState> {
         }
 
         const slowMult = p.combat.slowFactor < 1 ? p.combat.slowFactor : 1;
-        stepVehicleSimulation(p.physics, p.latestInput, p.config, dt * slowMult, this.scratch);
+        stepVehicleSimulation(
+          p.physics,
+          p.latestInput,
+          p.config,
+          dt * slowMult,
+          this.scratch,
+          {
+            gripMultiplier: dynamicSnap.gripMultiplier,
+            speedMultiplier: dynamicSnap.speedMultiplier,
+            boostRegenBonus: dynamicSnap.boostRegenBonus,
+            boostRegenMultiplier: modeRules.boostRegenMultiplier
+          }
+        );
 
         const groundY = sampleFoundryElevation(p.physics.x, p.physics.z);
         if (p.physics.y > groundY + 0.02 || p.physics.vy > 0.05) {
@@ -830,6 +866,11 @@ export class ArenaRoom extends Room<ArenaState> {
         }
 
         resolveFoundryCollisions(p.physics, p.config.dimensions.collisionRadius, this.simTime, dt);
+        resolveMovingObstacleCollisions(
+          p.physics,
+          p.config.dimensions.collisionRadius,
+          dynamicSnap.movingObstacles
+        );
 
         const pad = this.boostPads.tryActivate(p.physics, p.config.boostSpeed, this.simTime);
         if (pad) {
@@ -962,16 +1003,22 @@ export class ArenaRoom extends Room<ArenaState> {
             }))
           );
           if (core.reachedLimit && this.lifecycle.transitionTo("RESULTS")) {
-            const results = buildMatchResults(
+            const winTeam: TeamId = core.alphaScore >= core.bravoScore ? "alpha" : "bravo";
+            const baseResults = buildMatchResults(
               this.mode,
               this.buildParticipants(),
               false,
               this.lifecycle.elapsedActiveSeconds
             );
-            this.state.winnerId = results.winnerId ?? "";
-            this.state.winnerName = results.winnerName;
-            this.state.winnerTeam = core.alphaScore >= core.bravoScore ? "alpha" : "bravo";
-            this.broadcast(NET_MESSAGES.MATCH_RESULTS, results);
+            const results: MatchResultsSummary = {
+              ...baseResults,
+              winnerTeam: winTeam,
+              winnerName: winTeam === "alpha" ? "TEAM ALPHA" : "TEAM BRAVO",
+              teamAlphaScore: Math.max(baseResults.teamAlphaScore, core.alphaScore),
+              teamBravoScore: Math.max(baseResults.teamBravoScore, core.bravoScore)
+            };
+            this.finalizeMatch(results);
+            this.updateRoomRegistry();
           }
         }
       }
@@ -979,19 +1026,15 @@ export class ArenaRoom extends Room<ArenaState> {
 
     // Update authoritative state schema
     const teamScores = computeTeamScores(this.buildParticipants());
+    const coreStatus = this.mode === "core_control" ? this.coreControl.getStatus() : null;
     const fStatus = this.furnace.getStatus();
     this.state.phase = this.lifecycle.phase;
     this.state.dynamicEventType = dynamicSnap.eventType;
     this.state.dynamicEventLabel = dynamicSnap.label;
+    this.state.dynamicElapsedSec = this.dynamicElapsedSec;
     this.state.matchTimeRemaining = this.lifecycle.timeRemaining;
-    this.state.teamAlphaScore =
-      this.mode === "core_control"
-        ? Math.max(teamScores.alpha, this.coreControl.step(0, []).alphaScore)
-        : teamScores.alpha;
-    this.state.teamBravoScore =
-      this.mode === "core_control"
-        ? Math.max(teamScores.bravo, this.coreControl.step(0, []).bravoScore)
-        : teamScores.bravo;
+    this.state.teamAlphaScore = coreStatus ? coreStatus.alphaScore : teamScores.alpha;
+    this.state.teamBravoScore = coreStatus ? coreStatus.bravoScore : teamScores.bravo;
     this.state.tick = this.tickCount;
     this.state.serverTimeMs = Date.now();
     this.state.furnacePhase = fStatus.phase;

@@ -116,17 +116,29 @@ export function updateBasisVectors(yaw: number, out: SimulationScratch): void {
  *
  * Performs zero heap allocations per call.
  */
+export interface VehicleEnvModifiers {
+  readonly gripMultiplier?: number;
+  readonly speedMultiplier?: number;
+  readonly boostRegenBonus?: number;
+  readonly boostRegenMultiplier?: number;
+}
+
 export function stepVehicleSimulation(
   state: VehicleSimState,
   input: VehicleInput,
   config: VehicleDefinition,
   rawDt: number,
-  scratch: SimulationScratch
+  scratch: SimulationScratch,
+  env?: VehicleEnvModifiers
 ): void {
   const dt = rawDt > MAX_DT ? MAX_DT : rawDt < 0 ? 0 : rawDt;
   if (dt === 0) return;
 
   const h = config.handling;
+  const gripMult = env?.gripMultiplier ?? 1.0;
+  const speedMult = env?.speedMultiplier ?? 1.0;
+  const boostBonus = env?.boostRegenBonus ?? 0;
+  const boostMult = env?.boostRegenMultiplier ?? 1.0;
 
   // --- Decompose velocity into local vehicle frame ---
   updateBasisVectors(state.yaw, scratch);
@@ -165,12 +177,17 @@ export function stepVehicleSimulation(
   if (state.isDrifting && currentSpeed > PHYSICS_CONSTANTS.DRIFT_BOOST_MIN_SPEED) {
     state.boost = Math.min(
       PHYSICS_CONSTANTS.BOOST_MAX,
-      state.boost + PHYSICS_CONSTANTS.DRIFT_BOOST_GEN_PER_SEC * dt
+      state.boost + PHYSICS_CONSTANTS.DRIFT_BOOST_GEN_PER_SEC * boostMult * dt
     );
   }
 
+  // Optional environmental boost modifier (boost_surge / emp_blackout)
+  if (boostBonus !== 0) {
+    state.boost = Math.max(0, Math.min(PHYSICS_CONSTANTS.BOOST_MAX, state.boost + boostBonus * dt));
+  }
+
   // --- 1.4 Longitudinal acceleration, braking, reverse ---
-  const maxForwardSpeed = state.isBoosting ? config.boostSpeed : config.topSpeed;
+  const maxForwardSpeed = (state.isBoosting ? config.boostSpeed : config.topSpeed) * speedMult;
   const accelMultiplier = state.isBoosting ? PHYSICS_CONSTANTS.BOOST_ACCEL_MULTIPLIER : 1.0;
 
   // Mild arcade taper near top speed so acceleration feels snappy off the line
@@ -238,9 +255,10 @@ export function stepVehicleSimulation(
   else if (state.yaw < -Math.PI) state.yaw += Math.PI * 2;
 
   // --- 1.6 Arcade grip & lateral friction ---
-  const lateralFriction = state.isDrifting
-    ? PHYSICS_CONSTANTS.DRIFT_LATERAL_FRICTION
-    : PHYSICS_CONSTANTS.LATERAL_FRICTION;
+  const lateralFriction =
+    (state.isDrifting
+      ? PHYSICS_CONSTANTS.DRIFT_LATERAL_FRICTION
+      : PHYSICS_CONSTANTS.LATERAL_FRICTION) * gripMult;
 
   scratch.newLateral = currentLateral * Math.exp(-lateralFriction * dt);
 

@@ -13,7 +13,7 @@
 
 Project: IRON DRIFT
 
-Current development stage: PHASE 11 IMPLEMENTED — PENDING VERIFICATION / USER APPROVAL.
+Current development stage: PHASE 11 AUDITED & HARDENED — ALL 64/64 TESTS PASS / PENDING USER APPROVAL FOR PHASE 12.
 
 Current phase: PHASE 11 — CONTENT EXPANSION.
 
@@ -60,7 +60,8 @@ Overall project status: Phases 0–10 approved & pushed; Phase 11 implemented ac
 - **11.1–11.7 Shared** (`b767f73`): Expanded `VEHICLE_CONFIGS` to 7 vehicles (`viper`, `bruiser`, `titan`, `raptor`, `phantom`, `havoc`, `warden`) and 7 abilities; added `ARENA_CONFIGS` (`foundry_pit`, `neon_district`, `dust_devil`, `frostbite`) and `DynamicEventController`; added `tesla_arc`, `aegis_shield`, `orbital_strike`, and `gravity_pulse` to `WEAPON_CONFIGS` + `WeaponSystem` + `healthDamage.ts` (shield absorption); added `MODE_RULESETS` & `CoreControlTracker` (`core_control`, `last_car_standing`, `chaos_rush`); created `MatchReplayRecorder` + `sampleReplayPoses` + `extractReplayHighlights`; expanded `PAINT_OPTIONS`, `MASTERY_REWARDS`, `PLAYER_TITLES`, and `LIMITED_TIME_EVENTS`.
 - **Server Integration:** Updated `ArenaState.ts`, `ArenaRoom.ts`, `progressionStore.ts`, and `index.ts` (`arenaId` support, dynamic hazard DPS, Core Control scoring & win condition, Chaos Rush 6s pickups / 2× score, expansion weapon pool, in-memory replay ring buffer exposed at `GET /api/replays` & `GET /api/replays/:matchUuid`, seeding all 7 vehicles & cosmetics).
 - **Client UI:** Upgraded `NetworkClient.ts`, `MultiplayerArenaScene.ts`, `MainMenu.ts`, `main.ts`, and `styles.css` with 4-arena selector, 5-mode selector, Limited-Time Event banner, and Exclusive Titles list in Career.
-- **Tests:** Added `tests/unit/contentExpansion.test.ts` (5 tests covering vehicles, abilities, arenas, dynamic events, 4 expansion weapons, 3 modes, replays, titles & LTEs).
+- **Phase 11 Audit Hardening:** Fixed `sanitizeLoadout` resetting expansion vehicles to `bruiser`; added `arenaId` to Colyseus `filterBy`; wired `envModifiers` (grip/speed/boost) and `resolveMovingObstacleCollisions` on both server & client; fixed `core_control` team spawns/enemy filtering/early-win persistence via shared `finalizeMatch()` + side-effect-free `CoreControlTracker.getStatus()`; removed client narrowing bugs for expansion modes & weapons in `MultiplayerArenaScene.ts`; applied per-arena PBR palettes, fog, patrolling barriers, rotating hazard zone, and Core Control ring in `FoundryPitBuilder.ts`; added expansion weapon pickup/explosion colors in `CombatVfxPool.ts`; added interactive **Replays & Highlights** scrubber viewer canvas in `MainMenu.ts`, clickable **PLAY EVENT** LTE button, responsive 7-vehicle Garage grid, and Core Control/dynamic event HUD indicators.
+- **Tests:** Added `tests/unit/contentExpansion.test.ts` (6 tests covering vehicles, abilities, arenas, dynamic events, 4 expansion weapons, 3 modes, replays, titles, LTEs, `sanitizeLoadout`, moving barrier collision & env modifiers).
 
 ---
 
@@ -69,10 +70,10 @@ Overall project status: Phases 0–10 approved & pushed; Phase 11 implemented ac
 | Test | Status | Result |
 |---|---|---|
 | Live PostgreSQL reference seed (`seed_phase11.mjs`) | PASS | `PHASE11_SEED_OK` (`7` vehicles, `31` cosmetics) |
-| Unit tests (11 suites) | PASS | `59/59` passed (`shared` 3, `vehiclePhysics` 11, `foundryArena` 7, `combatWeapons` 8, `matchLifecycle` 6, `uiSettings` 3, `persistence` 4, `cosmetics` 3, `progression` 4, `competitive` 5, `contentExpansion` 5) |
+| Unit tests (11 suites) | PASS | `60/60` passed (`shared` 3, `vehiclePhysics` 11, `foundryArena` 7, `combatWeapons` 8, `matchLifecycle` 6, `uiSettings` 3, `persistence` 4, `cosmetics` 3, `progression` 4, `competitive` 5, `contentExpansion` 6) |
 | Multiplayer integration (`arenaRoom.test.ts`) | PASS | `4/4` passed |
 | `server` build (`tsc -b`) | PASS | 0 errors |
-| `web` Vite build | PASS | `1,536` modules, `2,443.42 kB` raw / `645.03 kB` gzip |
+| `web` Vite build | PASS | `1,536` modules, `2,454.43 kB` raw / `648.09 kB` gzip |
 | Workspace typecheck (`-r typecheck`) | PASS | 5/5 projects, 0 errors |
 | ESLint (`eslint .`) | PASS | 0 errors, 0 warnings |
 

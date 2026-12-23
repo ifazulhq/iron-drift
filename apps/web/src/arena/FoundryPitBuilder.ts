@@ -2,6 +2,9 @@ import * as pc from "playcanvas";
 import {
   COLOR_PALETTE,
   FOUNDRY_PIT_LAYOUT,
+  getArenaConfig,
+  type ArenaId,
+  type DynamicArenaSnapshot,
   type FurnaceStatus
 } from "@iron-drift/shared";
 
@@ -61,28 +64,46 @@ export class FoundryPitBuilder {
   private readonly boostMat: pc.StandardMaterial;
   private readonly pickupRings: pc.Entity[] = [];
   private readonly boostChevrons: pc.Entity[] = [];
+  private readonly movingBarrierMeshes: pc.Entity[] = [];
+  private readonly hazardZoneMesh: pc.Entity;
+  private readonly coreControlRing: pc.Entity;
   private readonly steamPuffs: SteamPuff[] = [];
   private readonly overheadProps: pc.Entity[] = [];
   private animTime = 0;
   private entityCount = 0;
+  private readonly arenaId: ArenaId;
 
-  constructor(private readonly app: pc.Application) {
+  constructor(private readonly app: pc.Application, arenaId: ArenaId = "foundry_pit") {
+    this.arenaId = arenaId;
+    const arenaCfg = getArenaConfig(arenaId);
+    const pal = arenaCfg.palette;
     this.root = new pc.Entity("foundry-pit-root");
     this.app.root.addChild(this.root);
 
-    // Shared industrial PBR material palette (reused across all geometry)
-    const floorMat = createMat("#1D2024", 0.22, 0.26);
-    const laneMat = createMat("#2B3137", 0.28, 0.3);
-    const steelMat = createMat("#24292E", 0.78, 0.42);
+    // Shared PBR material palette driven by selected ArenaDefinition (reused across geometry)
+    const floorMat = createMat(pal.floorHex, arenaId === "frostbite" ? 0.52 : 0.22, arenaId === "frostbite" ? 0.62 : 0.26);
+    const laneMat = createMat(pal.wallHex, 0.28, 0.3);
+    const steelMat = createMat(pal.wallHex, 0.78, 0.42);
     const ribMat = createMat("#343B42", 0.85, 0.52);
-    const deckMat = createMat("#292D32", 0.7, 0.36);
-    const rampMat = createMat("#31363C", 0.58, 0.3);
-    const bunkerMat = createMat("#2C3034", 0.45, 0.28);
-    const hazardMat = createMat(COLOR_PALETTE.primary, 0.3, 0.48, COLOR_PALETTE.primary, 0.38);
-    const craneMat = createMat("#5D351E", 0.72, 0.35);
-    const weaponPadMat = createMat(COLOR_PALETTE.primary, 0.2, 0.7, COLOR_PALETTE.primary, 1.0);
+    const deckMat = createMat(pal.floorHex, 0.62, 0.36);
+    const rampMat = createMat(pal.wallHex, 0.58, 0.3);
+    const bunkerMat = createMat(pal.wallHex, 0.45, 0.28);
+    const hazardMat = createMat(pal.accentHex, 0.3, 0.48, pal.accentHex, 0.48);
+    const craneMat = createMat(pal.accentHex, 0.68, 0.35);
+    const weaponPadMat = createMat(pal.accentHex, 0.2, 0.7, pal.accentHex, 1.0);
     const utilityPadMat = createMat(COLOR_PALETTE.secondary, 0.2, 0.7, COLOR_PALETTE.secondary, 1.0);
-    const plumeMat = createMat("#FF661A", 0.0, 0.8, "#FF4500", 3.6);
+    const plumeMat = createMat(pal.hazardHex, 0.0, 0.8, pal.hazardHex, 3.6);
+    const barrierMat = createMat("#3C444D", 0.82, 0.46, pal.accentHex, 0.55);
+    const zoneMat = createMat(pal.hazardHex, 0.1, 0.6, pal.hazardHex, 2.2);
+    zoneMat.opacity = 0.28;
+    zoneMat.blendType = pc.BLEND_NORMAL;
+    zoneMat.depthWrite = false;
+    zoneMat.update();
+    const coreRingMat = createMat(COLOR_PALETTE.secondary, 0.1, 0.8, COLOR_PALETTE.secondary, 2.4);
+    coreRingMat.opacity = 0.35;
+    coreRingMat.blendType = pc.BLEND_NORMAL;
+    coreRingMat.depthWrite = false;
+    coreRingMat.update();
     const steamMat = new pc.StandardMaterial();
     steamMat.diffuse = new pc.Color(0.75, 0.78, 0.82);
     steamMat.emissive = new pc.Color(0.18, 0.2, 0.22);
@@ -91,8 +112,8 @@ export class FoundryPitBuilder {
     steamMat.depthWrite = false;
     steamMat.update();
 
-    this.furnaceCoreMat = createMat("#2B0D05", 0.2, 0.4, "#FF5500", 0.35);
-    this.beaconMat = createMat("#3A2A1A", 0.2, 0.7, COLOR_PALETTE.primary, 0.25);
+    this.furnaceCoreMat = createMat("#2B0D05", 0.2, 0.4, pal.hazardHex, 0.45);
+    this.beaconMat = createMat("#3A2A1A", 0.2, 0.7, pal.accentHex, 0.35);
     this.boostMat = createMat(COLOR_PALETTE.secondary, 0.15, 0.75, COLOR_PALETTE.secondary, 1.4);
 
     this.materials.push(
@@ -108,6 +129,9 @@ export class FoundryPitBuilder {
       weaponPadMat,
       utilityPadMat,
       plumeMat,
+      barrierMat,
+      zoneMat,
+      coreRingMat,
       steamMat,
       this.furnaceCoreMat,
       this.beaconMat,
@@ -125,6 +149,50 @@ export class FoundryPitBuilder {
     this.furnaceLight = light;
     this.buildPickupPads(weaponPadMat, utilityPadMat);
     this.buildIndustrialProps(craneMat, ribMat, steamMat);
+
+    // Phase 11.5 — Dynamic patrolling blast-shield barriers
+    for (let i = 0; i < 2; i++) {
+      const barrier = this.addMesh(
+        `dynamic-barrier-${i}`,
+        "box",
+        barrierMat,
+        0,
+        1.6,
+        i === 0 ? -26 : 26,
+        7.0,
+        3.2,
+        2.8
+      );
+      this.movingBarrierMeshes.push(barrier);
+    }
+
+    // Phase 11.5 — Rotating outer hazard zone disc
+    this.hazardZoneMesh = this.addMesh(
+      "dynamic-hazard-zone",
+      "cylinder",
+      zoneMat,
+      0,
+      0.16,
+      0,
+      15,
+      0.2,
+      15
+    );
+    this.hazardZoneMesh.enabled = false;
+
+    // Phase 11.4 — Core Control central capture ring
+    this.coreControlRing = this.addMesh(
+      "core-control-ring",
+      "cylinder",
+      coreRingMat,
+      0,
+      2.62,
+      0,
+      24,
+      0.15,
+      24
+    );
+    this.coreControlRing.enabled = false;
   }
 
   get stats(): FoundryArenaStats {
@@ -167,11 +235,20 @@ export class FoundryPitBuilder {
   }
 
   private setupLightingAndAtmosphere(): void {
-    // Cinematic industrial steel contrast with subtle warm furnace bounce
-    this.app.scene.ambientLight = new pc.Color(0.24, 0.26, 0.3);
+    const pal = getArenaConfig(this.arenaId).palette;
+    const fogColor = new pc.Color().fromString(pal.skyHex);
+    // Cinematic industrial steel contrast with subtle arena-tuned bounce
+    this.app.scene.ambientLight =
+      this.arenaId === "frostbite"
+        ? new pc.Color(0.32, 0.4, 0.48)
+        : this.arenaId === "dust_devil"
+          ? new pc.Color(0.36, 0.28, 0.22)
+          : this.arenaId === "neon_district"
+            ? new pc.Color(0.2, 0.2, 0.34)
+            : new pc.Color(0.24, 0.26, 0.3);
     this.app.scene.fog.type = pc.FOG_EXP2;
-    this.app.scene.fog.color.set(0.065, 0.072, 0.082);
-    this.app.scene.fog.density = 0.0048;
+    this.app.scene.fog.color.copy(fogColor);
+    this.app.scene.fog.density = this.arenaId === "dust_devil" ? 0.0064 : 0.0048;
 
     const keyLight = new pc.Entity("foundry-key-light");
     keyLight.addComponent("light", {
@@ -573,8 +650,35 @@ export class FoundryPitBuilder {
    * Animates furnace hazard state, warning beacons, boost chevrons,
    * pickup pads, pooled steam plumes, and simple distance-based LOD culling.
    */
-  update(furnace: FurnaceStatus, cameraPos: pc.Vec3, dt: number): void {
+  update(
+    furnace: FurnaceStatus,
+    cameraPos: pc.Vec3,
+    dt: number,
+    dynamicSnap?: DynamicArenaSnapshot,
+    showCoreRing = false
+  ): void {
     this.animTime += dt;
+
+    this.coreControlRing.enabled = showCoreRing;
+
+    if (dynamicSnap) {
+      for (let i = 0; i < this.movingBarrierMeshes.length; i++) {
+        const mesh = this.movingBarrierMeshes[i];
+        const state = dynamicSnap.movingObstacles[i];
+        if (!mesh || !state) continue;
+        mesh.setPosition(state.x, 1.6, state.z);
+        mesh.setLocalScale(state.halfWidth * 2, 3.2, state.halfDepth * 2);
+      }
+
+      const zone = dynamicSnap.hazardZones[0];
+      if (zone) {
+        this.hazardZoneMesh.enabled = true;
+        this.hazardZoneMesh.setPosition(zone.x, 0.16, zone.z);
+        this.hazardZoneMesh.setLocalScale(zone.radius * 2, 0.22, zone.radius * 2);
+      } else {
+        this.hazardZoneMesh.enabled = false;
+      }
+    }
 
     // Furnace visual sync
     if (furnace.phase === "ACTIVE") {

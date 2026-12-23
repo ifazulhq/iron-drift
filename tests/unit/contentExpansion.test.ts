@@ -16,10 +16,15 @@ import {
   activateSignatureAbility,
   applyDamage,
   createCombatState,
+  createEmptyInput,
+  createSimulationScratch,
   createVehicleState,
   extractReplayHighlights,
   getVehicleConfig,
+  resolveMovingObstacleCollisions,
   sampleReplayPoses,
+  sanitizeLoadout,
+  stepVehicleSimulation,
   validateArenaId,
   validateGameMode,
   validateVehicleId
@@ -168,5 +173,28 @@ describe("Phase 11 — Content Expansion (Vehicles, Arenas, Weapons, Modes, Even
 
     expect(PLAYER_TITLES.length).toBeGreaterThanOrEqual(5);
     expect(LIMITED_TIME_EVENTS.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("preserves expansion vehicles and paints in sanitizeLoadout, collides with moving barriers, and applies env modifiers", () => {
+    const loadout = sanitizeLoadout({ vehicleId: "phantom", paint: "neon_magenta" });
+    expect(loadout.vehicleId).toBe("phantom");
+    expect(loadout.paint).toBe("neon_magenta");
+
+    const cfg = getVehicleConfig("phantom");
+    const v = createVehicleState("p", cfg, 0, 0, -26, 0);
+    const hit = resolveMovingObstacleCollisions(v, cfg.dimensions.collisionRadius, [
+      { id: "barrier-north", x: 0, z: -26, halfWidth: 3.5, halfDepth: 1.4 }
+    ]);
+    expect(hit).toBe(true);
+
+    const scratch = createSimulationScratch();
+    const input = createEmptyInput();
+    v.boost = 20;
+    stepVehicleSimulation(v, input, cfg, 0.5, scratch, {
+      gripMultiplier: 0.72,
+      speedMultiplier: 1.12,
+      boostRegenBonus: 18
+    });
+    expect(v.boost).toBeGreaterThan(20);
   });
 });

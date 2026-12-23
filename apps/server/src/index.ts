@@ -454,7 +454,7 @@ const gameServer = new Server({
 });
 
 gameServer.define("foundation", FoundationRoom);
-gameServer.define("arena", ArenaRoom).filterBy(["mode", "roomCode", "isRanked"]);
+gameServer.define("arena", ArenaRoom).filterBy(["mode", "roomCode", "isRanked", "arenaId"]);
 
 httpServer.listen(config.port, config.host, () => {
   console.log(

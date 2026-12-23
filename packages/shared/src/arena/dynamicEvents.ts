@@ -1,4 +1,5 @@
 import type { ArenaId } from "../types/index.js";
+import type { VehicleSimState } from "../physics/types.js";
 import { getArenaConfig } from "./arenas.js";
 
 export type DynamicEventType =
@@ -126,4 +127,48 @@ export class DynamicEventController {
       hazardZones
     };
   }
+}
+
+/**
+ * Resolves circle-vs-AABB collisions against deterministic patrolling arena barriers.
+ */
+export function resolveMovingObstacleCollisions(
+  state: VehicleSimState,
+  radius: number,
+  obstacles: readonly MovingObstacleState[]
+): boolean {
+  let hit = false;
+  for (let i = 0; i < obstacles.length; i++) {
+    const o = obstacles[i];
+    if (!o) continue;
+    const minX = o.x - o.halfWidth;
+    const maxX = o.x + o.halfWidth;
+    const minZ = o.z - o.halfDepth;
+    const maxZ = o.z + o.halfDepth;
+
+    const closestX = Math.max(minX, Math.min(state.x, maxX));
+    const closestZ = Math.max(minZ, Math.min(state.z, maxZ));
+    const dx = state.x - closestX;
+    const dz = state.z - closestZ;
+    const distSq = dx * dx + dz * dz;
+    if (distSq >= radius * radius) continue;
+
+    hit = true;
+    const dist = Math.sqrt(distSq);
+    if (dist > 0.0001) {
+      const nx = dx / dist;
+      const nz = dz / dist;
+      const overlap = radius - dist;
+      state.x += nx * overlap;
+      state.z += nz * overlap;
+      const vn = state.vx * nx + state.vz * nz;
+      if (vn < 0) {
+        state.vx -= 1.35 * vn * nx;
+        state.vz -= 1.35 * vn * nz;
+      }
+    } else {
+      state.z += radius;
+    }
+  }
+  return hit;
 }

@@ -2,7 +2,7 @@ import * as pc from "playcanvas";
 import { graphicsPresetPixelRatio, type ControlSettings } from "@iron-drift/ui";
 import {
   ABILITY_CONFIGS,
-  COLOR_PALETTE,
+  DynamicEventController,
   FOUNDRY_CAMERA_OBSTACLES,
   FOUNDRY_PIT_LAYOUT,
   MATCH_CONSTANTS,
@@ -11,10 +11,17 @@ import {
   WEAPON_CONFIGS,
   createSimulationScratch,
   createVehicleState,
+  getArenaConfig,
+  getModeRuleset,
   getVehicleConfig,
+  isWeaponIdString,
   pruneKillFeed,
   resolveFoundryCollisions,
+  resolveMovingObstacleCollisions,
   stepVehicleSimulation,
+  validateArenaId,
+  validateGameMode,
+  validateVehicleId,
   type ArenaBounds,
   type ArenaId,
   type FurnacePhase,
@@ -25,6 +32,7 @@ import {
   type MineState,
   type PickupState,
   type ProjectileState,
+  type SpecialWeaponId,
   type VehicleDefinition,
   type VehicleId,
   type VehicleLoadout,
@@ -97,6 +105,8 @@ export interface MultiplayerTelemetry {
   readonly results: MatchResultsSummary | null;
   readonly furnacePhase: FurnacePhase;
   readonly furnaceCountdown: number;
+  readonly dynamicEventLabel: string;
+  readonly dynamicEventActive: boolean;
   readonly scoreboard: ReadonlyArray<{
     readonly sessionId: string;
     readonly displayName: string;
@@ -179,6 +189,9 @@ export class MultiplayerArenaScene {
   private teamBravoScore = 0;
   private furnacePhase: FurnacePhase = "IDLE";
   private furnaceCountdown = 35;
+  private dynamicEvents = new DynamicEventController("foundry_pit");
+  private dynamicEventType = "none";
+  private dynamicEventLabel = "STABLE";
   private killFeed: KillFeedEntry[] = [];
   private nextKillFeedId = 1;
   private results: MatchResultsSummary | null = null;
@@ -265,8 +278,9 @@ export class MultiplayerArenaScene {
         ? "WebGPU"
         : "WebGL";
 
-    this.arena = new FoundryPitBuilder(app);
-    this.chaseCamera = new ChaseCamera(app, COLOR_PALETTE.background);
+    this.arena = new FoundryPitBuilder(app, this.arenaId);
+    this.dynamicEvents = new DynamicEventController(this.arenaId);
+    this.chaseCamera = new ChaseCamera(app, getArenaConfig(this.arenaId).palette.skyHex);
     this.skidMarks = new SkidMarkPool(app, 200);
     this.vehicleAudio = new VehicleAudio();
     this.combatAudio = new CombatAudio();
@@ -477,7 +491,17 @@ export class MultiplayerArenaScene {
     }
 
     this.phase = nextPhase;
-    this.mode = snap.mode === "tdm" ? "tdm" : "ffa";
+    this.mode = validateGameMode(snap.mode);
+    const nextArenaId = validateArenaId(snap.arenaId);
+    if (nextArenaId !== this.arenaId) {
+      this.arenaId = nextArenaId;
+    }
+    this.dynamicEventType = snap.dynamicEventType || "none";
+    this.dynamicEventLabel = snap.dynamicEventLabel || "STABLE";
+    this.dynamicEvents.reset();
+    if (snap.dynamicElapsedSec > 0) {
+      this.dynamicEvents.step(snap.dynamicElapsedSec);
+    }
     this.isPrivate = snap.isPrivate;
     this.isRanked = snap.isRanked;
     this.spectatorCount = snap.spectatorCount;
@@ -564,19 +588,22 @@ export class MultiplayerArenaScene {
       active: true
     }));
 
-    this.latestPickups = snap.pickups.map((pk) => ({
-      id: pk.id,
-      x: pk.x,
-      y: pk.y,
-      z: pk.z,
-      slotType: pk.slotType === "utility" ? "utility" : "weapon",
-      weaponId:
-        pk.weaponId === "proximity_mine" || pk.weaponId === "emp" || pk.weaponId === "nano_repair"
+    this.latestPickups = snap.pickups.map((pk) => {
+      const validWeapon: SpecialWeaponId =
+        isWeaponIdString(pk.weaponId) && pk.weaponId !== "autocannon"
           ? pk.weaponId
-          : "homing_rocket",
-      available: pk.available,
-      respawnTimer: 0
-    }));
+          : "homing_rocket";
+      return {
+        id: pk.id,
+        x: pk.x,
+        y: pk.y,
+        z: pk.z,
+        slotType: pk.slotType === "utility" ? "utility" : "weapon",
+        weaponId: validWeapon,
+        available: pk.available,
+        respawnTimer: 0
+      };
+    });
   }
 
   private reconcileLocalPlayer(server: NetPlayerSnapshot): void {
@@ -606,6 +633,13 @@ export class MultiplayerArenaScene {
 
     const pending = this.net.unacknowledgedInputs;
     const slowMult = server.slowed ? 0.6 : 1;
+    const dynamicSnap = this.dynamicEvents.getSnapshot();
+    const env = {
+      gripMultiplier: dynamicSnap.gripMultiplier,
+      speedMultiplier: dynamicSnap.speedMultiplier,
+      boostRegenBonus: dynamicSnap.boostRegenBonus,
+      boostRegenMultiplier: getModeRuleset(this.mode).boostRegenMultiplier
+    };
     for (let i = 0; i < pending.length; i++) {
       const rec = pending[i];
       if (!rec) continue;
@@ -614,13 +648,19 @@ export class MultiplayerArenaScene {
         rec.input,
         this.localConfig,
         rec.dt * slowMult,
-        this.scratch
+        this.scratch,
+        env
       );
       resolveFoundryCollisions(
         this.localPredicted,
         this.localConfig.dimensions.collisionRadius,
         0,
         rec.dt
+      );
+      resolveMovingObstacleCollisions(
+        this.localPredicted,
+        this.localConfig.dimensions.collisionRadius,
+        dynamicSnap.movingObstacles
       );
     }
 
@@ -632,8 +672,7 @@ export class MultiplayerArenaScene {
   }
 
   private ensureRemoteRig(p: NetPlayerSnapshot): void {
-    const vId: VehicleId =
-      p.vehicleId === "viper" || p.vehicleId === "titan" ? p.vehicleId : "bruiser";
+    const vId: VehicleId = validateVehicleId(p.vehicleId) ?? "bruiser";
     const existing = this.remoteRigs.get(p.sessionId);
     if (existing && existing.vehicleId === vId) {
       existing.alive = p.alive;
@@ -652,6 +691,14 @@ export class MultiplayerArenaScene {
     const firingPrimary = this.input.isPrimaryFiring();
     const canMove = this.phase === "ACTIVE" || this.phase === "OVERTIME";
 
+    const dynamicSnap = canMove ? this.dynamicEvents.step(dt) : this.dynamicEvents.getSnapshot();
+    const env = {
+      gripMultiplier: dynamicSnap.gripMultiplier,
+      speedMultiplier: dynamicSnap.speedMultiplier,
+      boostRegenBonus: dynamicSnap.boostRegenBonus,
+      boostRegenMultiplier: getModeRuleset(this.mode).boostRegenMultiplier
+    };
+
     this.netSendAccum += dt;
     while (this.netSendAccum >= FIXED_NET_DT) {
       this.netSendAccum -= FIXED_NET_DT;
@@ -664,13 +711,19 @@ export class MultiplayerArenaScene {
           currentInput,
           this.localConfig,
           FIXED_NET_DT * slowMult,
-          this.scratch
+          this.scratch,
+          env
         );
         resolveFoundryCollisions(
           this.localPredicted,
           this.localConfig.dimensions.collisionRadius,
           0,
           FIXED_NET_DT
+        );
+        resolveMovingObstacleCollisions(
+          this.localPredicted,
+          this.localConfig.dimensions.collisionRadius,
+          dynamicSnap.movingObstacles
         );
       }
     }
@@ -756,7 +809,9 @@ export class MultiplayerArenaScene {
         intensity: this.furnacePhase === "ACTIVE" ? 1 : this.furnacePhase === "WARNING" ? 0.7 : 0
       },
       this.chaseCamera.entity.getPosition(),
-      dt
+      dt,
+      dynamicSnap,
+      this.mode === "core_control"
     );
 
     this.vehicleAudio.update(this.localPredicted, this.localConfig);
@@ -777,13 +832,7 @@ export class MultiplayerArenaScene {
       this.hudEmitAccum = 0;
       const ability = ABILITY_CONFIGS[this.localConfig.signatureAbility];
       const spRaw = this.localServerSnap?.specialWeapon ?? "";
-      const spKey: WeaponId | null =
-        spRaw === "homing_rocket" ||
-        spRaw === "proximity_mine" ||
-        spRaw === "emp" ||
-        spRaw === "nano_repair"
-          ? spRaw
-          : null;
+      const spKey: WeaponId | null = isWeaponIdString(spRaw) && spRaw !== "autocannon" ? spRaw : null;
 
       this.onTelemetry({
         connectionStatus: this.connectionStatus,
@@ -832,6 +881,8 @@ export class MultiplayerArenaScene {
         results: this.results,
         furnacePhase: this.furnacePhase,
         furnaceCountdown: this.furnaceCountdown,
+        dynamicEventLabel: this.dynamicEventLabel,
+        dynamicEventActive: this.dynamicEventType !== "none",
         scoreboard: [...this.latestPlayers]
           .sort((a, b) => b.score - a.score)
           .map((p) => ({

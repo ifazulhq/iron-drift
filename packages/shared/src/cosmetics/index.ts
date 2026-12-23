@@ -1,4 +1,5 @@
 import type { VehicleId } from "../types/index.js";
+import { VEHICLE_IDS } from "../vehicles/index.js";
 
 export type PaintId =
   | "gunmetal"
@@ -115,7 +116,9 @@ export function findCosmeticHex<T extends string>(
 export function sanitizeLoadout(raw: Partial<VehicleLoadout> | null | undefined): VehicleLoadout {
   const s = raw ?? {};
   const validVehicle = (v: unknown): VehicleId =>
-    v === "viper" || v === "bruiser" || v === "titan" ? v : DEFAULT_LOADOUT.vehicleId;
+    typeof v === "string" && (VEHICLE_IDS as readonly string[]).includes(v)
+      ? (v as VehicleId)
+      : DEFAULT_LOADOUT.vehicleId;
   const pick = <T extends string>(list: readonly CosmeticOption<T>[], val: unknown, def: T): T =>
     list.some((o) => o.id === val) ? (val as T) : def;
 

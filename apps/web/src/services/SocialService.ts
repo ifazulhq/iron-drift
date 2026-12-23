@@ -1,4 +1,24 @@
-import { NETWORK_CONSTANTS, type LeaderboardScope, type RankInfo } from "@iron-drift/shared";
+import {
+  NETWORK_CONSTANTS,
+  type LeaderboardScope,
+  type MatchReplayData,
+  type RankInfo,
+  type ReplayHighlightClip
+} from "@iron-drift/shared";
+
+export interface ReplaySummaryDto {
+  readonly matchUuid: string;
+  readonly mode: string;
+  readonly arenaId: string;
+  readonly durationSec: number;
+  readonly eventCount: number;
+  readonly keyframeCount: number;
+}
+
+export interface ReplayDetailDto {
+  readonly replay: MatchReplayData;
+  readonly highlights: readonly ReplayHighlightClip[];
+}
 
 export interface PresenceInfo {
   readonly online: boolean;
@@ -231,6 +251,33 @@ export class SocialService {
       return res.ok;
     } catch {
       return false;
+    }
+  }
+
+  async fetchReplays(): Promise<ReplaySummaryDto[]> {
+    try {
+      const res = await fetch(`${this.httpUrl}/api/replays`, {
+        method: "GET",
+        credentials: "include"
+      });
+      if (!res.ok) return [];
+      const data = (await res.json()) as { replays?: ReplaySummaryDto[] };
+      return data.replays ?? [];
+    } catch {
+      return [];
+    }
+  }
+
+  async fetchReplayDetail(matchUuid: string): Promise<ReplayDetailDto | null> {
+    try {
+      const res = await fetch(
+        `${this.httpUrl}/api/replays/${encodeURIComponent(matchUuid)}`,
+        { method: "GET", credentials: "include" }
+      );
+      if (!res.ok) return null;
+      return (await res.json()) as ReplayDetailDto;
+    } catch {
+      return null;
     }
   }
 }

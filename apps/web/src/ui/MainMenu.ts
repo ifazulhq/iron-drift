@@ -13,6 +13,7 @@ import {
   VEHICLE_IDS,
   WHEEL_OPTIONS,
   getVehicleConfig,
+  sampleReplayPoses,
   type ArenaId,
   type CosmeticOption,
   type GameMode,
@@ -24,7 +25,9 @@ import type {
   ActiveRoomDto,
   FriendsDataDto,
   LeaderboardDataDto,
-  PartyDataDto
+  PartyDataDto,
+  ReplayDetailDto,
+  ReplaySummaryDto
 } from "../services/SocialService";
 
 export type MenuTab =
@@ -58,6 +61,7 @@ export interface MainMenuCallbacks {
   onCreateParty: () => Promise<{ ok: boolean; error?: string }>;
   onJoinParty: (code: string) => Promise<{ ok: boolean; error?: string }>;
   onLeaveParty: () => Promise<void>;
+  onLoadReplayDetail: (matchUuid: string) => Promise<void>;
 }
 
 function renderSwatches<T extends string>(
@@ -103,6 +107,9 @@ export class MainMenu {
   private friendsData: FriendsDataDto | null = null;
   private partyData: PartyDataDto | null = null;
   private activeRooms: ActiveRoomDto[] = [];
+  private replaysList: ReplaySummaryDto[] = [];
+  private activeReplay: ReplayDetailDto | null = null;
+  private replayTimeSec = 0;
   private socialFeedback = "";
   private selectedArena: ArenaId = "foundry_pit";
   private exhaustPreview = false;
@@ -218,13 +225,51 @@ export class MainMenu {
   updateSocialState(
     friends: FriendsDataDto | null,
     party: PartyDataDto | null,
-    rooms: ActiveRoomDto[]
+    rooms: ActiveRoomDto[],
+    replays: ReplaySummaryDto[] = []
   ): void {
     this.friendsData = friends;
     this.partyData = party;
     this.activeRooms = rooms;
+    this.replaysList = replays;
     if (this.activeTab === "social") {
       this.render();
+    }
+  }
+
+  updateActiveReplay(detail: ReplayDetailDto | null): void {
+    this.activeReplay = detail;
+    this.replayTimeSec = 0;
+    if (this.activeTab === "social") {
+      this.render();
+    }
+  }
+
+  private drawReplayCanvas(canvas: HTMLCanvasElement, detail: ReplayDetailDto, timeSec: number): void {
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.fillStyle = "#0c0e11";
+    ctx.fillRect(0, 0, w, h);
+
+    // Arena octagon outline
+    ctx.strokeStyle = "rgba(232,117,50,0.45)";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(12, 12, w - 24, h - 24);
+
+    // Map [-70, 70] -> canvas
+    const toX = (x: number) => w / 2 + (x / 72) * (w / 2 - 18);
+    const toY = (z: number) => h / 2 + (z / 72) * (h / 2 - 18);
+
+    const poses = sampleReplayPoses(detail.replay, timeSec);
+    for (const p of poses) {
+      const px = toX(p.x);
+      const py = toY(p.z);
+      ctx.fillStyle = p.alive ? "#39B9D8" : "#E44949";
+      ctx.beginPath();
+      ctx.arc(px, py, 5, 0, Math.PI * 2);
+      ctx.fill();
     }
   }
 
@@ -259,7 +304,7 @@ export class MainMenu {
         <section class="menu-panel menu-panel-wide">
           <div class="panel-title">DEPLOY TO ARENA</div>
           <div class="panel-sub">REAL-TIME 6-PLAYER MULTIPLAYER · 4 ARENAS · 5 MODES</div>
-          ${lte ? `<div class="lte-banner"><strong>EVENT: ${lte.name}</strong><span>${lte.tagline} · ${lte.xpMultiplier}× XP</span></div>` : ""}
+          ${lte ? `<div class="lte-banner"><div class="lte-row"><div><strong>EVENT: ${lte.name}</strong><div>${lte.tagline} · ${lte.xpMultiplier}× XP</div></div><button type="button" id="play-lte-btn" class="secondary-btn mini-btn">PLAY EVENT</button></div></div>` : ""}
           <div class="panel-label" style="margin-top:10px">ARENA MAP</div>
           <div class="class-cards" style="grid-template-columns:repeat(4,1fr);margin-top:4px">
             ${ARENA_IDS.map((id) => {
@@ -316,6 +361,11 @@ export class MainMenu {
           }
         });
       }
+      this.bodyEl.querySelector("#play-lte-btn")?.addEventListener("click", () => {
+        if (lte) {
+          this.callbacks.onLaunchMatch({ mode: lte.mode, arenaId: lte.arenaId });
+        }
+      });
       this.bodyEl.querySelector("#play-ranked")?.addEventListener("click", () => this.callbacks.onLaunchMatch({ mode: "ffa", arenaId: this.selectedArena, isRanked: true }));
       this.bodyEl.querySelector("#play-ffa")?.addEventListener("click", () => this.callbacks.onLaunchMatch({ mode: "ffa", arenaId: this.selectedArena }));
       this.bodyEl.querySelector("#play-tdm")?.addEventListener("click", () => this.callbacks.onLaunchMatch({ mode: "tdm", arenaId: this.selectedArena }));
@@ -693,8 +743,72 @@ export class MainMenu {
             <button type="button" id="social-join" class="primary-btn">JOIN</button>
           </div>
         </div>
+
+        <div class="private-box">
+          <div class="panel-label">RECENT REPLAYS &amp; HIGHLIGHTS (${this.replaysList.length})</div>
+          <div class="results-table">
+            ${
+              this.replaysList.length > 0
+                ? this.replaysList
+                    .map(
+                      (rp) => `
+                        <div class="result-row">
+                          <span>${rp.mode.toUpperCase()} · ${rp.arenaId.toUpperCase()} (${Math.round(rp.durationSec)}s · ${rp.eventCount} events)</span>
+                          <button type="button" data-load-replay="${rp.matchUuid}" class="secondary-btn mini-btn">VIEW</button>
+                        </div>`
+                    )
+                    .join("")
+                : `<div class="empty-note">Complete a multiplayer match to record a replay with highlight clips.</div>`
+            }
+          </div>
+          ${
+            this.activeReplay
+              ? `
+                <canvas id="replay-canvas" class="replay-canvas" width="520" height="180"></canvas>
+                <input id="replay-scrubber" class="replay-scrubber" type="range" min="0" max="${Math.max(1, Math.round(this.activeReplay.replay.durationSec * 10))}" value="${Math.round(this.replayTimeSec * 10)}" />
+                <div class="empty-note">Scrubbing ${this.replayTimeSec.toFixed(1)}s / ${this.activeReplay.replay.durationSec.toFixed(1)}s · Highlights: ${this.activeReplay.highlights.length}</div>
+                <div class="inline-actions" style="margin-top:6px;flex-wrap:wrap">
+                  ${this.activeReplay.highlights
+                    .map(
+                      (h) =>
+                        `<button type="button" data-jump-sec="${h.startSec}" class="mini-btn">★ ${h.title} (${h.startSec.toFixed(1)}s)</button>`
+                    )
+                    .join("")}
+                </div>`
+              : ""
+          }
+        </div>
       </section>
     `;
+
+    const replayCanvas = this.bodyEl.querySelector("#replay-canvas") as HTMLCanvasElement | null;
+    if (replayCanvas && this.activeReplay) {
+      this.drawReplayCanvas(replayCanvas, this.activeReplay, this.replayTimeSec);
+    }
+    const scrubber = this.bodyEl.querySelector("#replay-scrubber") as HTMLInputElement | null;
+    if (scrubber && this.activeReplay) {
+      scrubber.addEventListener("input", () => {
+        this.replayTimeSec = Number(scrubber.value) / 10;
+        if (replayCanvas && this.activeReplay) {
+          this.drawReplayCanvas(replayCanvas, this.activeReplay, this.replayTimeSec);
+        }
+      });
+    }
+    for (const btn of this.bodyEl.querySelectorAll<HTMLButtonElement>("[data-load-replay]")) {
+      btn.addEventListener("click", () => {
+        const id = btn.dataset.loadReplay;
+        if (id) void this.callbacks.onLoadReplayDetail(id);
+      });
+    }
+    for (const btn of this.bodyEl.querySelectorAll<HTMLButtonElement>("[data-jump-sec]")) {
+      btn.addEventListener("click", () => {
+        const sec = Number(btn.dataset.jumpSec);
+        if (Number.isFinite(sec) && this.activeReplay) {
+          this.replayTimeSec = sec;
+          this.render();
+        }
+      });
+    }
 
     this.bodyEl.querySelector("#party-create")?.addEventListener("click", () => {
       void this.callbacks.onCreateParty().then((res) => {

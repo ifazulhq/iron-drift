@@ -994,7 +994,7 @@ button.active {
 .class-cards {
   margin-top: 12px;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
   gap: 6px;
 }
 
@@ -1461,4 +1461,25 @@ kbd {
 
 .lte-banner span {
   color: var(--id-text-secondary);
+}
+
+.lte-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.replay-canvas {
+  width: 100%;
+  height: 180px;
+  margin-top: 8px;
+  background: #0c0e11;
+  border: 1px solid rgba(57, 185, 216, 0.35);
+  display: block;
+}
+
+.replay-scrubber {
+  width: 100%;
+  margin-top: 6px;
 }
