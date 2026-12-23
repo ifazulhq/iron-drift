@@ -7,24 +7,24 @@
 - **Schema Path:** `database/prisma/schema.prisma`
 - **Generated Client:** `database/prisma/generated/client` (gitignored)
 
-## Implemented Models (Phase 7)
+## Applied Migrations
+- `20261223101217_init_guest_persistence`
+- `20261223105730_add_progression_models`
+
+## Complete Models (Phases 7–9)
 
 | Model | Table | Key Columns & Constraints |
 | --- | --- | --- |
-| `Player` | `players` | `id`, `displayName`, `isGuest`, `accountLevel`, `xp`, `createdAt`, `updatedAt` |
-| `PlayerSession` | `player_sessions` | `tokenHash` **@unique** (SHA-256 hex, raw token never stored), `expiresAt`, `revokedAt`, `lastSeenAt` |
-| `Match` | `matches` | `matchUuid` **@unique** (idempotency guard against duplicate results), `mode`, `arena`, `winnerId`, `winnerTeam`, team scores, `endedInOvertime`, `durationSeconds` |
+| `Player` | `players` | `id`, `displayName`, `isGuest`, `accountLevel`, `xp` |
+| `PlayerSession` | `player_sessions` | `tokenHash` **@unique** (SHA-256 hex), `expiresAt`, `revokedAt`, `lastSeenAt` |
+| `Match` | `matches` | `matchUuid` **@unique** (idempotency guard), `mode`, `arena`, `winnerId`, `winnerTeam`, scores |
 | `MatchParticipant` | `match_participants` | `@@unique([matchId, playerId])`, `vehicleId`, `team`, `score`, `kills`, `deaths`, `assists`, `damageDealt`, `placement`, `won` |
-| `PlayerStats` | `player_stats` | `playerId` **@id**, `totalMatches`, `wins`, `losses`, `kills`, `deaths`, `assists`, `damageDealt`, `totalScore` |
-
-## Session Security
-
-- Raw cookie tokens are 32-byte CSPRNG `base64url` strings.
-- Only SHA-256 hex digests are stored in `player_sessions.tokenHash`.
-- Cookies use `HttpOnly; SameSite=Lax; Path=/` (plus `Secure` in production) with 30-day TTL.
-- Completed match persistence executes inside `prisma.$transaction(...)` and ignores duplicate `matchUuid` writes cleanly (`P2002`).
-
-## Planned Models (Phases 8–10)
-
-- `Vehicle`, `PlayerVehicle`, `Cosmetic`, `PlayerInventory`
-- `Achievement`, `PlayerAchievement`, `Season`, `LeaderboardEntry`
+| `PlayerStats` | `player_stats` | `playerId` **@id**, lifetime matches, wins, losses, kills, deaths, assists, damage, score |
+| `Vehicle` | `vehicles` | Launch vehicle catalog (`viper`, `bruiser`, `titan`) |
+| `PlayerVehicle` | `player_vehicles` | `@@id([playerId, vehicleId])`, `xp`, `masteryLevel`, `unlocked` |
+| `Cosmetic` | `cosmetics` | Cosmetic catalog across paint, wheels, decal, bodyKit, underglow, exhaust |
+| `PlayerInventory` | `player_inventory` | `@@id([playerId, cosmeticId])`, `source`, `unlockedAt` |
+| `Achievement` | `achievements` | Achievement catalog (`8` launch achievements) |
+| `PlayerAchievement` | `player_achievements` | `@@id([playerId, achievementId])`, `progress`, `unlockedAt` |
+| `Season` | `seasons` | Active season metadata (`season-0` / `foundry-ignition`) |
+| `LeaderboardEntry` | `leaderboard_entries` | `@@id([seasonId, playerId])`, `rating`, `wins`, `kills`, `matches` (Phase 10) |
