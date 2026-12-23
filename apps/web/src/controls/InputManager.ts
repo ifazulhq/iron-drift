@@ -10,6 +10,7 @@ export interface InputActionCallbacks {
   onToggleMute?: () => void;
   onFireSpecial?: () => void;
   onUseAbility?: () => void;
+  onTogglePause?: () => void;
 }
 
 /**
@@ -23,6 +24,7 @@ export class InputManager {
   private readonly injectedInput: VehicleInput = createEmptyInput();
   private hasInjectedInput = false;
   private mousePrimaryDown = false;
+  private externalPrimaryDown = false;
   private readonly callbacks: InputActionCallbacks;
 
   private readonly onKeyDown: (event: KeyboardEvent) => void;
@@ -55,6 +57,7 @@ export class InputManager {
         else if (code === "KeyM") this.callbacks.onToggleMute?.();
         else if (code === "KeyE") this.callbacks.onFireSpecial?.();
         else if (code === "KeyQ") this.callbacks.onUseAbility?.();
+        else if (code === "Escape") this.callbacks.onTogglePause?.();
       }
 
       this.pressedKeys.add(code);
@@ -101,7 +104,11 @@ export class InputManager {
   }
 
   isPrimaryFiring(): boolean {
-    return this.mousePrimaryDown || this.pressedKeys.has("KeyJ");
+    return this.mousePrimaryDown || this.externalPrimaryDown || this.pressedKeys.has("KeyJ");
+  }
+
+  setExternalPrimaryFiring(firing: boolean): void {
+    this.externalPrimaryDown = firing;
   }
 
   /**
