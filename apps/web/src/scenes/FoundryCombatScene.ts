@@ -1,4 +1,5 @@
 import * as pc from "playcanvas";
+import { graphicsPresetPixelRatio, type ControlSettings } from "@iron-drift/ui";
 import {
   ABILITY_CONFIGS,
   BoostPadTracker,
@@ -402,6 +403,27 @@ export class FoundryCombatScene {
     const muted = this.vehicleAudio.toggleMute();
     this.combatAudio.setMuted(muted);
     return muted;
+  }
+
+  applySettings(settings: ControlSettings): void {
+    const ratio = graphicsPresetPixelRatio(
+      settings.graphicsPreset,
+      window.devicePixelRatio || 1
+    );
+    this.app.graphicsDevice.maxPixelRatio = ratio;
+    this.app.resizeCanvas();
+    this.combatAudio.setMuted(settings.muted);
+    if (this.vehicleAudio.isMuted !== settings.muted) {
+      this.vehicleAudio.toggleMute();
+    }
+  }
+
+  setExternalDriveInput(input: Parameters<InputManager["setExternalInput"]>[0]): void {
+    this.input.setExternalInput(input);
+  }
+
+  setExternalPrimaryFiring(firing: boolean): void {
+    this.input.setExternalPrimaryFiring(firing);
   }
 
   private handleCombatHit(

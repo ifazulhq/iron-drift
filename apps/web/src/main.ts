@@ -8,6 +8,9 @@ import {
   FoundryCombatScene,
   type CombatTelemetry
 } from "./scenes/FoundryCombatScene";
+import { SettingsService } from "./services/SettingsService";
+import { SettingsModal } from "./ui/SettingsModal";
+import { TouchControls } from "./controls/TouchControls";
 
 type Mode = "multiplayer" | "solo";
 
@@ -16,6 +19,26 @@ function formatClock(totalSeconds: number): string {
   const mins = Math.floor(s / 60);
   const secs = s % 60;
   return `${mins}:${secs.toString().padStart(2, "0")}`;
+}
+
+async function toggleFullscreen(): Promise<void> {
+  try {
+    if (!document.fullscreenElement) {
+      await document.documentElement.requestFullscreen?.();
+    } else {
+      await document.exitFullscreen?.();
+    }
+  } catch {
+    // Fullscreen may be denied by browser policy
+  }
+}
+
+function registerServiceWorker(): void {
+  if ("serviceWorker" in navigator && import.meta.env.PROD) {
+    window.addEventListener("load", () => {
+      void navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+    });
+  }
 }
 
 function bootstrap(): void {
@@ -53,6 +76,9 @@ function bootstrap(): void {
   const fpsEl = document.getElementById("hud-fps");
   const modeBtn = document.getElementById("btn-mode");
   const muteBtn = document.getElementById("btn-mute");
+  const settingsBtn = document.getElementById("btn-settings");
+  const fullscreenBtn = document.getElementById("btn-fullscreen");
+  const pauseBtn = document.getElementById("btn-pause");
   const reconnectBtn = document.getElementById("btn-reconnect");
 
   const lobbyOverlay = document.getElementById("lobby-overlay");
@@ -72,11 +98,60 @@ function bootstrap(): void {
   const resultsTable = document.getElementById("results-table");
   const btnRematch = document.getElementById("btn-rematch");
 
+  const pauseOverlay = document.getElementById("pause-overlay");
+  const btnPauseResume = document.getElementById("btn-pause-resume");
+  const btnPauseSettings = document.getElementById("btn-pause-settings");
+  const btnPauseFullscreen = document.getElementById("btn-pause-fullscreen");
+  const btnPauseMode = document.getElementById("btn-pause-mode");
+
   const classButtons = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-vehicle]"));
 
+  const settingsService = new SettingsService();
   let mode: Mode = "multiplayer";
   let mpScene: MultiplayerArenaScene | null = null;
   let soloScene: FoundryCombatScene | null = null;
+
+  const setPaused = (open: boolean): void => {
+    pauseOverlay?.classList.toggle("hidden", !open);
+  };
+
+  const settingsModal = new SettingsModal(document.body, settingsService, () => {
+    // closed cleanly
+  });
+
+  const touchControls = new TouchControls(document.body, settingsService.settings, {
+    onDriveInput: (input) => {
+      mpScene?.setExternalDriveInput(input);
+      soloScene?.setExternalDriveInput(input);
+    },
+    onPrimaryFireChange: (firing) => {
+      mpScene?.setExternalPrimaryFiring(firing);
+      soloScene?.setExternalPrimaryFiring(firing);
+    },
+    onFireSpecial: () => {
+      mpScene?.triggerSpecial();
+      soloScene?.triggerPlayerSpecial();
+    },
+    onUseAbility: () => {
+      mpScene?.triggerAbility();
+      soloScene?.triggerPlayerAbility();
+    }
+  });
+
+  const unsubscribeSettings = settingsService.subscribe((s) => {
+    touchControls.applySettings(s);
+    mpScene?.applySettings(s);
+    soloScene?.applySettings(s);
+  });
+
+  const togglePauseMenu = (): void => {
+    if (settingsModal.isOpen) {
+      settingsModal.hide();
+      return;
+    }
+    const isHidden = pauseOverlay?.classList.contains("hidden") ?? true;
+    setPaused(isHidden);
+  };
 
   const updateFurnace = (phase: string, countdown: number): void => {
     if (!furnaceEl) return;
@@ -122,7 +197,6 @@ function bootstrap(): void {
     }
     if (reconnectBtn) reconnectBtn.style.display = t.connectionStatus === "CONNECTED" ? "none" : "inline-block";
 
-    // Lobby overlay shown only during WAITING when connected (or showing server offline state)
     const showLobby = t.phase === "WAITING" && t.connectionStatus === "CONNECTED";
     if (lobbyOverlay) lobbyOverlay.classList.toggle("hidden", !showLobby);
     if (showLobby) {
@@ -151,14 +225,12 @@ function bootstrap(): void {
       }
     }
 
-    // Countdown banner
     if (countdownBanner) {
       const showCd = t.phase === "COUNTDOWN";
       countdownBanner.classList.toggle("hidden", !showCd);
       if (showCd) countdownBanner.textContent = String(Math.max(1, Math.ceil(t.matchTimeRemaining)));
     }
 
-    // Results overlay
     const showResults = t.phase === "RESULTS";
     if (resultsOverlay) resultsOverlay.classList.toggle("hidden", !showResults);
     if (showResults && t.results) {
@@ -179,7 +251,6 @@ function bootstrap(): void {
       }
     }
 
-    // Max 3 visible kill feed items (4s TTL managed by pruneKillFeed)
     if (killFeedEl) {
       killFeedEl.innerHTML = t.killFeed
         .map((k) => {
@@ -325,21 +396,47 @@ function bootstrap(): void {
     soloScene?.destroy();
     soloScene = null;
     mode = nextMode;
+    setPaused(false);
 
     if (mode === "multiplayer") {
       if (modeBtn) modeBtn.textContent = "SOLO PRACTICE";
-      mpScene = new MultiplayerArenaScene(canvas, renderMultiplayerHud, "ffa");
+      mpScene = new MultiplayerArenaScene(
+        canvas,
+        renderMultiplayerHud,
+        "ffa",
+        "bruiser",
+        togglePauseMenu
+      );
+      mpScene.applySettings(settingsService.settings);
     } else {
       if (modeBtn) modeBtn.textContent = "JOIN LIVE ARENA";
       soloScene = new FoundryCombatScene(canvas, renderSoloHud);
+      soloScene.applySettings(settingsService.settings);
     }
   };
 
   startMode("multiplayer");
+  registerServiceWorker();
 
   modeBtn?.addEventListener("click", () => {
     startMode(mode === "multiplayer" ? "solo" : "multiplayer");
   });
+  settingsBtn?.addEventListener("click", () => {
+    setPaused(false);
+    settingsModal.show();
+  });
+  fullscreenBtn?.addEventListener("click", () => void toggleFullscreen());
+  pauseBtn?.addEventListener("click", togglePauseMenu);
+  btnPauseResume?.addEventListener("click", () => setPaused(false));
+  btnPauseSettings?.addEventListener("click", () => {
+    setPaused(false);
+    settingsModal.show();
+  });
+  btnPauseFullscreen?.addEventListener("click", () => void toggleFullscreen());
+  btnPauseMode?.addEventListener("click", () => {
+    startMode(mode === "multiplayer" ? "solo" : "multiplayer");
+  });
+
   reconnectBtn?.addEventListener("click", () => mpScene?.reconnect());
   btnQueueFfa?.addEventListener("click", () => mpScene?.joinQueue("ffa", false));
   btnQueueTdm?.addEventListener("click", () => mpScene?.joinQueue("tdm", false));
@@ -362,12 +459,15 @@ function bootstrap(): void {
   }
 
   muteBtn?.addEventListener("click", () => {
-    const muted = mpScene ? mpScene.toggleMute() : soloScene ? soloScene.toggleMute() : false;
-    if (muteBtn) muteBtn.textContent = muted ? "SFX OFF" : "SFX ON";
+    const nextMuted = !settingsService.settings.muted;
+    settingsService.update({ muted: nextMuted });
   });
 
   if (import.meta.hot) {
     import.meta.hot.dispose(() => {
+      unsubscribeSettings();
+      settingsModal.destroy();
+      touchControls.destroy();
       mpScene?.destroy();
       soloScene?.destroy();
     });

@@ -4,6 +4,10 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#101214" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <title>IRON DRIFT — Multiplayer Arena</title>
   </head>
   <body>
@@ -29,6 +33,9 @@
         <div class="utility-actions">
           <span class="fps-pill" id="hud-fps">-- FPS</span>
           <button type="button" id="btn-mode">SOLO PRACTICE</button>
+          <button type="button" id="btn-settings" aria-label="Open settings">SETTINGS</button>
+          <button type="button" id="btn-fullscreen" aria-label="Toggle fullscreen">FULL</button>
+          <button type="button" id="btn-pause" aria-label="Pause menu">PAUSE</button>
           <button type="button" id="btn-mute">SFX ON</button>
           <button type="button" id="btn-reconnect">RETRY</button>
         </div>
@@ -70,6 +77,29 @@
           <div class="lobby-actions">
             <button type="button" id="btn-rematch" class="primary-btn">PLAY AGAIN</button>
           </div>
+        </div>
+      </div>
+
+      <!-- Pause Overlay (Esc / Pause button) -->
+      <div class="phase-overlay hidden" id="pause-overlay">
+        <div class="phase-card pause-card">
+          <div class="phase-title">PAUSED</div>
+          <div class="phase-subtitle">IRON DRIFT · OPTIONS</div>
+          <div class="pause-actions">
+            <button type="button" id="btn-pause-resume" class="primary-btn">RESUME</button>
+            <button type="button" id="btn-pause-settings">SETTINGS</button>
+            <button type="button" id="btn-pause-fullscreen">TOGGLE FULLSCREEN</button>
+            <button type="button" id="btn-pause-mode">SWITCH MODE</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Portrait Mobile Orientation Prompt -->
+      <div class="rotate-overlay" id="rotate-overlay" aria-live="assertive">
+        <div class="rotate-card">
+          <div class="phase-title">ROTATE DEVICE</div>
+          <div class="phase-subtitle">LANDSCAPE MODE RECOMMENDED</div>
+          <p class="rotate-note">Turn your device sideways for dual-thumb driving and combat controls.</p>
         </div>
       </div>
 

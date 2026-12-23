@@ -1,4 +1,5 @@
 import * as pc from "playcanvas";
+import { graphicsPresetPixelRatio, type ControlSettings } from "@iron-drift/ui";
 import {
   ABILITY_CONFIGS,
   COLOR_PALETTE,
@@ -181,15 +182,18 @@ export class MultiplayerArenaScene {
 
   private readonly onResize: () => void;
   private readonly onTelemetry: (telemetry: MultiplayerTelemetry) => void;
+  private readonly onTogglePause?: () => void;
   private readonly displayName: string;
 
   constructor(
     canvas: HTMLCanvasElement,
     onTelemetry: (telemetry: MultiplayerTelemetry) => void,
     mode: GameMode = "ffa",
-    initialVehicle: VehicleId = "bruiser"
+    initialVehicle: VehicleId = "bruiser",
+    onTogglePause?: () => void
   ) {
     this.onTelemetry = onTelemetry;
+    this.onTogglePause = onTogglePause;
     this.mode = mode;
     this.displayName = `DRIVER-${Math.floor(100 + Math.random() * 899)}`;
 
@@ -237,7 +241,8 @@ export class MultiplayerArenaScene {
       },
       onToggleMute: () => this.toggleMute(),
       onFireSpecial: () => this.net.sendAction("fire_special"),
-      onUseAbility: () => this.net.sendAction("use_ability")
+      onUseAbility: () => this.net.sendAction("use_ability"),
+      onTogglePause: () => this.onTogglePause?.()
     });
 
     this.net = new NetworkClient({
@@ -347,6 +352,35 @@ export class MultiplayerArenaScene {
     const muted = this.vehicleAudio.toggleMute();
     this.combatAudio.setMuted(muted);
     return muted;
+  }
+
+  applySettings(settings: ControlSettings): void {
+    const ratio = graphicsPresetPixelRatio(
+      settings.graphicsPreset,
+      window.devicePixelRatio || 1
+    );
+    this.app.graphicsDevice.maxPixelRatio = ratio;
+    this.app.resizeCanvas();
+    this.combatAudio.setMuted(settings.muted);
+    if (this.vehicleAudio.isMuted !== settings.muted) {
+      this.vehicleAudio.toggleMute();
+    }
+  }
+
+  setExternalDriveInput(input: Parameters<InputManager["setExternalInput"]>[0]): void {
+    this.input.setExternalInput(input);
+  }
+
+  setExternalPrimaryFiring(firing: boolean): void {
+    this.input.setExternalPrimaryFiring(firing);
+  }
+
+  triggerSpecial(): void {
+    this.net.sendAction("fire_special");
+  }
+
+  triggerAbility(): void {
+    this.net.sendAction("use_ability");
   }
 
   private handleServerSnapshot(snap: NetArenaSnapshot): void {

@@ -33,5 +33,16 @@ export default tseslint.config(
       ],
       "@typescript-eslint/no-explicit-any": "error"
     }
+  },
+  {
+    files: ["apps/web/public/sw.js"],
+    languageOptions: {
+      globals: {
+        self: "readonly",
+        caches: "readonly",
+        fetch: "readonly",
+        URL: "readonly"
+      }
+    }
   }
 );
