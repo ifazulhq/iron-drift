@@ -5,9 +5,18 @@
 // - HTML / shell: Network-First with offline fallback
 // - NEVER caches live multiplayer, WebSockets, health checks, or /api/* responses.
 
-const SHELL_CACHE = "iron-drift-shell-v3";
+const SHELL_CACHE = "iron-drift-shell-v4";
 const MEDIA_CACHE = "iron-drift-media-v1";
-const SHELL_ASSETS = ["/", "/index.html", "/manifest.webmanifest", "/icon.svg"];
+const SHELL_ASSETS = [
+  "/",
+  "/index.html",
+  "/manifest.webmanifest",
+  "/icon.svg",
+  "/icons/icon-192.png",
+  "/icons/icon-512.png",
+  "/icons/icon-maskable-512.png",
+  "/icons/apple-touch-icon.png"
+];
 const MEDIA_PREFIXES = ["/models/", "/textures/", "/environments/", "/hdri/"];
 
 self.addEventListener("install", (event) => {

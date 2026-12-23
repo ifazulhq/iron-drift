@@ -792,10 +792,11 @@ export class FoundryPitBuilder {
           this.assetLoader!.loadFromManifest(`tex-${spec.cat}-${spec.name}-rough`)
         ]);
         if (this.destroyed) return;
+        const maxAniso = this.app.graphicsDevice.maxAnisotropy ?? 4;
         const prep = (t: pc.Texture): void => {
           t.addressU = pc.ADDRESS_REPEAT;
           t.addressV = pc.ADDRESS_REPEAT;
-          t.anisotropy = 8;
+          t.anisotropy = Math.min(8, Math.max(1, maxAniso));
         };
         const dt = d.resource as pc.Texture;
         const nt = n.resource as pc.Texture;

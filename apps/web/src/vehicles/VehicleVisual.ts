@@ -371,6 +371,17 @@ export class VehicleVisual {
           if (!(orig instanceof pc.StandardMaterial)) continue;
 
           const name = orig.name ?? "";
+          // Skip shadow casting on interior, transparent glass, lamp lenses, and tiny sub-parts
+          // so the exterior hull & wheels keep crisp silhouettes at much lower shadow-pass cost.
+          const skipShadowCast =
+            /^(Glass|Frit|Lens|Lamp_|Reflector_|Mirror$|Plate|Bolt|Cap|Disc|Pad|Caliper|Spring|Damper|Carpet|Headliner|Seat|Screens|Screen_|Speaker|Belt|Pedal|Skin_|Wiper|Seal|Gap)/i.test(
+              name
+            );
+          mi.castShadow = !skipShadowCast;
+          if (/^(Glass|Lamp_Glass|Lens)/i.test(name)) {
+            mi.receiveShadow = false;
+          }
+
           const isAccentPaint = name === "Paint_Race_Blue";
           const isPaint =
             !isAccentPaint && name.startsWith("Paint_") && name !== "Paint_Black";

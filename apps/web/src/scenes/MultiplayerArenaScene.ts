@@ -54,6 +54,7 @@ import {
   loadAndGenerateEnvAtlas,
   setEnvironmentAtlas
 } from "../rendering/RenderPipeline";
+import { AdaptiveQualityScaler } from "../rendering/AdaptiveQuality";
 import { VehicleAudio } from "../audio/VehicleAudio";
 import { CombatAudio } from "../audio/CombatAudio";
 import { CombatVfxPool } from "../combat/CombatVfxPool";
@@ -204,6 +205,9 @@ export class MultiplayerArenaScene {
   private furnacePhase: FurnacePhase = "IDLE";
   private furnaceCountdown = 35;
   private dynamicEvents = new DynamicEventController("foundry_pit");
+  private readonly adaptiveQuality = new AdaptiveQualityScaler(
+    typeof window !== "undefined" ? Math.min(2.0, Math.max(1.0, window.devicePixelRatio || 1)) : 1.0
+  );
   private dynamicEventType = "none";
   private dynamicEventLabel = "STABLE";
   private killFeed: KillFeedEntry[] = [];
@@ -488,6 +492,7 @@ export class MultiplayerArenaScene {
     });
     setEnvironmentAtlas(this.app, cfg.useEnvAtlas ? this.envAtlasTex : null, atm.envIntensity);
     this.app.scene.skybox = cfg.useEnvAtlas ? this.skyboxTex : null;
+    this.adaptiveQuality.setCeiling(this.app.graphicsDevice.maxPixelRatio);
     this.localVisual.setGraphicsPreset(settings.graphicsPreset);
     for (const rig of this.remoteRigs.values()) {
       rig.visual.setGraphicsPreset(settings.graphicsPreset);
@@ -727,6 +732,11 @@ export class MultiplayerArenaScene {
 
   private onUpdate(rawDt: number): void {
     const dt = Math.min(0.05, Math.max(0.001, rawDt));
+    const nextDpr = this.adaptiveQuality.update(rawDt);
+    if (nextDpr !== null) {
+      this.app.graphicsDevice.maxPixelRatio = nextDpr;
+      this.app.resizeCanvas();
+    }
     const currentInput = this.input.sample();
     const firingPrimary = this.input.isPrimaryFiring();
     const canMove = this.phase === "ACTIVE" || this.phase === "OVERTIME";

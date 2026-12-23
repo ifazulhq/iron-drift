@@ -58,6 +58,7 @@ import {
   loadAndGenerateEnvAtlas,
   setEnvironmentAtlas
 } from "../rendering/RenderPipeline";
+import { AdaptiveQualityScaler } from "../rendering/AdaptiveQuality";
 import { VehicleAudio } from "../audio/VehicleAudio";
 import { CombatAudio } from "../audio/CombatAudio";
 import { CombatVfxPool } from "../combat/CombatVfxPool";
@@ -158,6 +159,9 @@ export class FoundryCombatScene {
   private readonly boostPads = new BoostPadTracker();
   private readonly furnace = new FurnaceStateMachine();
   private readonly dynamicEvents: DynamicEventController;
+  private readonly adaptiveQuality = new AdaptiveQualityScaler(
+    typeof window !== "undefined" ? Math.min(2.0, Math.max(1.0, window.devicePixelRatio || 1)) : 1.0
+  );
   private readonly scratch = createSimulationScratch();
   private readonly dummyInput = createEmptyInput();
 
@@ -460,6 +464,7 @@ export class FoundryCombatScene {
     });
     setEnvironmentAtlas(this.app, cfg.useEnvAtlas ? this.envAtlasTex : null, atm.envIntensity);
     this.app.scene.skybox = cfg.useEnvAtlas ? this.skyboxTex : null;
+    this.adaptiveQuality.setCeiling(this.app.graphicsDevice.maxPixelRatio);
     this.playerRig.visual.setGraphicsPreset(settings.graphicsPreset);
     for (const r of this.targetRigs) {
       r.visual.setGraphicsPreset(settings.graphicsPreset);
@@ -724,6 +729,11 @@ export class FoundryCombatScene {
 
   private onUpdate(rawDt: number): void {
     const dt = Math.min(0.05, Math.max(0.001, rawDt));
+    const nextDpr = this.adaptiveQuality.update(rawDt);
+    if (nextDpr !== null) {
+      this.app.graphicsDevice.maxPixelRatio = nextDpr;
+      this.app.resizeCanvas();
+    }
 
     if (this.hitStopTimer > 0) {
       this.hitStopTimer = Math.max(0, this.hitStopTimer - dt);
