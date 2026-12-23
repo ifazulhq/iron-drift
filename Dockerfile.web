@@ -1,0 +1,29 @@
+# IRON DRIFT — Production Web Client / PWA Image (Phase 12.5)
+FROM node:22-alpine AS builder
+WORKDIR /app
+RUN corepack enable
+
+ARG VITE_SERVER_WS_URL=wss://api.irondrift.example
+ARG VITE_SERVER_HTTP_URL=https://api.irondrift.example
+ENV VITE_SERVER_WS_URL=$VITE_SERVER_WS_URL
+ENV VITE_SERVER_HTTP_URL=$VITE_SERVER_HTTP_URL
+
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
+COPY packages/shared/package.json packages/shared/
+COPY packages/ui/package.json packages/ui/
+COPY packages/assets/package.json packages/assets/
+COPY apps/web/package.json apps/web/
+
+RUN pnpm install --frozen-lockfile --filter @iron-drift/web...
+
+COPY packages packages
+COPY apps/web apps/web
+
+RUN pnpm --filter @iron-drift/shared run build && pnpm --filter @iron-drift/ui run build && pnpm --filter @iron-drift/assets run build && pnpm --filter @iron-drift/web run build
+
+FROM nginx:1.27-alpine AS runtime
+COPY apps/web/nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=builder /app/apps/web/dist /usr/share/nginx/html
+EXPOSE 80
+HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
+  CMD wget -qO- http://127.0.0.1/ || exit 1

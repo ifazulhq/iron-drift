@@ -1,0 +1,45 @@
+name: IRON DRIFT CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.21.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Validate Prisma schema & generate client
+        run: pnpm run db:validate && pnpm run db:generate
+
+      - name: Build packages, server, and web client
+        run: |
+          pnpm --filter @iron-drift/shared run build
+          pnpm --filter @iron-drift/ui run build
+          pnpm --filter @iron-drift/assets run build
+          pnpm --filter @iron-drift/server run build
+          pnpm --filter @iron-drift/web run build
+
+      - name: Typecheck all workspace projects
+        run: pnpm -r run typecheck
+
+      - name: Lint
+        run: pnpm run lint
+
+      - name: Run unit, multiplayer & load tests
+        run: pnpm test
