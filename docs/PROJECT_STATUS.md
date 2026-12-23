@@ -13,11 +13,11 @@
 
 Project: IRON DRIFT
 
-Current development stage: PHASE 7 IMPLEMENTED — ALL 45/45 TESTS PASS / LIVE POSTGRESQL MIGRATION PENDING RUNNING DB INSTANCE.
+Current development stage: PHASE 8 IMPLEMENTED — ALL 48/48 TESTS PASS & LIVE POSTGRESQL MIGRATION VERIFIED / PENDING VISUAL CHECK & USER APPROVAL.
 
-Current phase: PHASE 7 — GUEST ACCOUNTS AND PERSISTENCE.
+Current phase: PHASE 8 — MAIN MENU AND GARAGE.
 
-Overall project status: Phases 0–6 approved & pushed; Phase 7 implemented across all subphases (7.1–7.8), verified by automated tests/typecheck/lint/build/Prisma validate+generate, and pushed per subphase.
+Overall project status: Phases 0–7 completed (including live PostgreSQL migration `init_guest_persistence` & CRUD smoke test); Phase 8 implemented across all subphases (8.1–8.7) and pushed per subphase.
 
 Development strategy: Sequential, phase-based implementation.
 
@@ -33,20 +33,20 @@ Future packaging: Capacitor.
 
 ## Active Phase
 
-PHASE 7 — GUEST ACCOUNTS AND PERSISTENCE.
+PHASE 8 — MAIN MENU AND GARAGE.
 
 ## Current Task
 
-All Phase 7 subphases (7.1–7.8) implemented, verified (`45/45` tests passing, 0 lint/TS errors, Prisma schema valid & generated), and committed/pushed to `origin/main`. Ready for live PostgreSQL migration verification (`docker compose up -d` + `prisma migrate dev`) and user approval to begin **Phase 8 — Main Menu and Garage**.
+All Phase 8 subphases (8.1–8.7) implemented, verified (`48/48` tests passing, 0 lint errors/warnings, 5/5 strict typechecks), and committed/pushed to `origin/main`. Awaiting live browser walkthrough and user approval to begin **Phase 9 — Progression and Achievements**.
 
 ## Last Verified Milestone
 
-Guest-first persistent player system: full Prisma schema (`Player`, `PlayerSession`, `Match`, `MatchParticipant`, `PlayerStats`), CSPRNG SHA-256 cookie sessions (`HttpOnly`, `SameSite=Lax`, `Secure` in prod, 30-day TTL), transactional `PrismaPersistenceStore` with `matchUuid` duplicate-result protection (`P2002` safe), `/api/auth/{guest,me,logout}` + `PATCH /api/profile` endpoints, non-blocking `ArenaRoom` match result persistence hook, client `AuthService.ts` with honest ephemeral fallback when DB is offline, and 4 new persistence/security tests (`45/45` total passing).
+- **Phase 7 live DB verified:** `20261223101217_init_guest_persistence` migration applied to PostgreSQL 16 (`iron-drift-postgres`), committed & pushed (`f5ecfcb`), and verified with live create/read/delete CRUD round-trip (`LIVE_DB_OK`).
+- **Phase 8 Main Menu & Garage:** Full navigation shell (`HOME`, `PLAY`, `GARAGE`, `LOADOUT`, `CAREER`, `LEADERBOARD`, `SOCIAL`, `SETTINGS`), live 3D industrial turntable `GarageScene` with drag-to-orbit & scroll zoom, pure cosmetic catalog (paint, wheels, decals, body kit, underglow, exhaust flames — zero stat advantage) persisted via `LoadoutService`, live cosmetic rendering in Garage & Arena, real `CAREER` profile name edit (`PATCH /api/profile`) & match history, Top-3 `RESULTS` podium + XP preview, and `cosmetics.test.ts` (`48/48` total tests passing).
 
 ## Current Blockers
 
-1. **Live PostgreSQL instance (BLK-002):** Port `5432` was not running during Phase 7 verification and no `.env` exists yet. `docker-compose.yml` is now included so live migrations can be run via `docker compose up -d`, copy `.env.example` → `.env`, and `corepack pnpm run db:migrate:dev`.
-2. **Automated Chrome visual inspection (BLK-001):** Remains unavailable until Chrome remote debugging is enabled (`chrome://inspect/#remote-debugging`).
+1. **Automated Chrome visual inspection (BLK-001):** Remains unavailable (`DevToolsActivePort` missing). Playtest locally at `http://localhost:5173`.
 
 ## Known Bugs
 
@@ -54,7 +54,7 @@ None open. (All resolved issues recorded in Section 8.)
 
 ## Pending User Approval
 
-Approval of Phase 7 completion to begin **Phase 8 — Main Menu and Garage**.
+Approval of Phase 8 completion to begin **Phase 9 — Progression and Achievements**.
 
 ---
 
@@ -62,15 +62,15 @@ Approval of Phase 7 completion to begin **Phase 8 — Main Menu and Garage**.
 
 | Phase | Name | Status |
 |---|---|---|
-| 0 | Foundation and Architecture | COMPLETED (pushed to GitHub) |
+| 0 | Foundation and Architecture | COMPLETED (pushed) |
 | 1 | Vehicle Physics and Driving | COMPLETED (approved, pushed) |
 | 2 | The Foundry Pit Arena | COMPLETED (approved, pushed) |
 | 3 | Combat and Weapon Systems | COMPLETED (approved, pushed) |
 | 4 | Authoritative Multiplayer | COMPLETED (approved, pushed) |
 | 5 | Match Lifecycle and Game Modes | COMPLETED (approved, pushed) |
 | 6 | Desktop and Mobile Interface | COMPLETED (approved, pushed) |
-| 7 | Guest Accounts and Persistence | PENDING VERIFICATION (live Postgres DB migration pending) |
-| 8 | Main Menu and Garage | BLOCKED |
+| 7 | Guest Accounts and Persistence | COMPLETED (live Postgres verified, pushed) |
+| 8 | Main Menu and Garage | PENDING VERIFICATION |
 | 9 | Progression and Achievements | BLOCKED |
 | 10 | Social and Competitive Multiplayer | BLOCKED |
 | 11 | Content Expansion | BLOCKED |
@@ -80,54 +80,37 @@ Approval of Phase 7 completion to begin **Phase 8 — Main Menu and Garage**.
 
 # 4. CURRENT PHASE TASK TRACKER
 
-## PHASE 7 — GUEST ACCOUNTS AND PERSISTENCE
+## PHASE 8 — MAIN MENU AND GARAGE
 
 | Task | Description | Status |
 |---|---|---|
-| 7.1 | Anonymous guest identity creation & CSPRNG issuance | COMPLETED |
-| 7.2 | Secure HttpOnly cookie sessions, expiry, revocation | COMPLETED |
-| 7.3 | Prisma models (`Player`, `PlayerSession`, `Match`, `MatchParticipant`, `PlayerStats`) | COMPLETED |
-| 7.4 | Profile system (display name, stats, history) | COMPLETED |
-| 7.5 | Transactional match persistence (`ArenaRoom` hook) | COMPLETED |
-| 7.6 | Career stats & win rate computation | COMPLETED |
-| 7.7 | Session recovery & graceful offline fallback | COMPLETED |
-| 7.8 | Persistence/duplicate/security automated tests | COMPLETED |
-
-*(Live PostgreSQL migration apply awaits a running Postgres instance via `docker compose up -d`.)*
+| 8.1 | Main Menu shell (`HOME`..`SETTINGS`) | COMPLETED |
+| 8.2 | Cinematic 3D Garage turntable & orbit camera | COMPLETED |
+| 8.3 | Vehicle selection (Viper, Bruiser, Titan + stats + persistence) | COMPLETED |
+| 8.4 | Cosmetic catalog & live preview (paint, wheels, decals, kit, glow, exhaust) | COMPLETED |
+| 8.5 | Loadout screen (signature ability, weapon pool, cosmetics) | COMPLETED |
+| 8.6 | Matchmaking panel (FFA, 3v3 TDM, private room code, solo) | COMPLETED |
+| 8.7 | Match Results podium & XP preview | COMPLETED |
 
 ---
 
 # 5. COMPLETED WORK
 
-### Phases 0–6 (2026-12-23)
-- Foundation, GitHub repo, physics, Foundry Pit Arena, combat/weapons, real 6-player authoritative multiplayer, full FFA/3v3 TDM lifecycle, and responsive desktop/mobile + PWA interface (`6ec5b1a`..`1aca286`).
+### Phases 0–7 (2026-12-23)
+- Foundation, physics, Foundry Pit Arena, combat/weapons, 6-player Colyseus multiplayer, FFA/3v3 TDM lifecycle, desktop/mobile UI + PWA shell, guest auth & PostgreSQL persistence + committed live migration `20261223101217_init_guest_persistence` (`6ec5b1a`..`f5ecfcb`).
 
-### Phase 7 (2026-12-23)
-- **7.3** (`73152e3`): Expanded `database/prisma/schema.prisma` (`Player`, `PlayerSession`, `Match`, `MatchParticipant`, `PlayerStats` with `@unique` `tokenHash`, `@unique` `matchUuid`, `@@unique([matchId, playerId])`) and added `docker-compose.yml` (PostgreSQL 16). Validated & generated Prisma Client `v6.19.3`.
-- **7.1–7.2, 7.4–7.6** (`c2de5b9`): Built `apps/server/src/auth/sessionCrypto.ts`, `apps/server/src/persistence/{types,prismaStore}.ts` (transactional `$transaction`, `matchUuid` idempotency, `P2002` guard), and `apps/server/src/services/playerService.ts`.
-- **Integration & Tests:** Added `/api/auth/{guest,me,logout}` and `PATCH /api/profile` in `apps/server/src/index.ts` (graceful `503` when DB unconfigured), non-blocking persistence hook on `RESULTS` in `ArenaRoom.ts`, client `apps/web/src/services/AuthService.ts`, optional `playerId` in `NetworkClient.ts`, and `tests/unit/persistence.test.ts` (4 tests; `45/45` total passing).
-
----
-
-# 6. CURRENT IMPLEMENTATION DETAILS
-
-## Database (`database/prisma`)
-- Schema validated & Prisma Client generated cleanly (`v6.19.3`).
-- `docker-compose.yml` configures local PostgreSQL 16 matching `.env.example`.
-
-## Server (`apps/server`)
-- HTTP auth/profile routes return real `HttpOnly` cookies when `DATABASE_URL` is configured, and clean `503` errors when DB is absent (never crashes live game server).
-- `ArenaRoom` persists completed matches asynchronously inside `$transaction` for players with persistent `playerId`.
-
-## Client (`apps/web`)
-- `AuthService.ts` implements guest-first zero-friction session restoration + honest ephemeral fallback when backend DB is unavailable.
+### Phase 8 (2026-12-23)
+- **8.3–8.4** (`06ca3f1`): Created `packages/shared/src/cosmetics/index.ts` (paint, wheels, decals, body kits, underglow, exhaust options, `sanitizeLoadout`, `findCosmeticHex`, `estimateMatchXpPreview`).
+- **8.2** (`ecfd9ec`): Created `LoadoutService.ts` (`localStorage` persistence), added `applyLoadout` / `setExhaustPreview` to `VehicleVisual.ts`, and built `GarageScene.ts` (rotating steel turntable, hangar bay, warm/cyan lightbars, drag-to-orbit, wheel zoom).
+- **8.1, 8.5–8.7:** Created `MainMenu.ts` (all 8 nav actions, zero fake leaderboard entries), wired `menu` / `multiplayer` / `solo` flow in `main.ts` (including passing persisted `displayName`, `playerId`, `loadout`, and single-connect `isPrivate`/`roomCode`), added Top-3 podium + XP preview bar to `RESULTS`, added `MENU` buttons to HUD & Pause menu, and added `tests/unit/cosmetics.test.ts` (3 tests; `48/48` total passing).
 
 ---
 
-# 7. TESTING RECORD
+# 6. TESTING RECORD
 
 | Test | Status | Result |
 |---|---|---|
+| Live PostgreSQL migration (`init_guest_persistence`) | PASS | Applied to Postgres 16; create/read/delete round-trip `LIVE_DB_OK` |
 | `tests/unit/shared.test.ts` | PASS | 3/3 passed |
 | `tests/unit/vehiclePhysics.test.ts` | PASS | 11/11 passed |
 | `tests/unit/foundryArena.test.ts` | PASS | 7/7 passed |
@@ -135,58 +118,26 @@ Approval of Phase 7 completion to begin **Phase 8 — Main Menu and Garage**.
 | `tests/unit/matchLifecycle.test.ts` | PASS | 6/6 passed |
 | `tests/unit/uiSettings.test.ts` | PASS | 3/3 passed |
 | `tests/unit/persistence.test.ts` | PASS | 4/4 passed |
+| `tests/unit/cosmetics.test.ts` | PASS | 3/3 passed |
 | `tests/multiplayer/arenaRoom.test.ts` | PASS | 3/3 passed |
-| Prisma `db:validate` & `db:generate` | PASS | Schema valid; Client v6.19.3 generated in 167ms |
-| `server` build & typecheck | PASS | 0 errors |
-| `web` Vite build | PASS | 1,524 modules, `2,386.70 kB` raw / `630.19 kB` gzip |
+| `web` Vite build | PASS | 1,529 modules, `2,414.13 kB` raw / `638.17 kB` gzip |
 | Workspace typecheck (`-r typecheck`) | PASS | 5/5 projects, 0 errors |
 | ESLint (`eslint .`) | PASS | 0 errors, 0 warnings |
-| Live PostgreSQL migration apply | PENDING | Postgres not running on port 5432 during session |
 
 ---
 
-# 8. KNOWN ISSUES AND BUGS
+# 7. KNOWN ISSUES AND BUGS
 
 ### Resolved Issues
 - **ISSUE-001..012:** Recorded in Phases 0–6.
+- **ISSUE-013 (Phase 8):** `bodyEl` typed as `HTMLDivElement` instead of `HTMLElement` in `MainMenu.ts`, and inline `import()` type annotations warned in `MultiplayerArenaScene.ts`. Fixed cleanly; 0 errors, 0 warnings.
 
 ### Open Blockers / Limitations
 - **BLK-001:** Automated Chrome visual inspection pending (`DevToolsActivePort` missing).
-- **BLK-002:** Live PostgreSQL server not started locally yet (`docker compose up -d` needed to execute first migration).
 
 ---
 
-# 9. ARCHITECTURAL DECISIONS
+# 8. NEXT ACTION
 
-- **ADR-001..018:** Recorded in Phases 0–6.
-- **ADR-019 (2026-12-23):** Store only SHA-256 hex digests of session tokens in `player_sessions.tokenHash` and deliver raw tokens strictly via `HttpOnly; SameSite=Lax` cookies (`Secure` in production).
-- **ADR-020 (2026-12-23):** Enforce idempotent match persistence using unique `matchUuid` inside `prisma.$transaction(...)` + `P2002` handling so retried/replayed completions never double-count stats.
-- **ADR-021 (2026-12-23):** Keep `PrismaPersistenceStore` loaded via dynamic import so `apps/server` builds cleanly even before `prisma generate` runs, and degrade gracefully with `503` when `DATABASE_URL` is absent.
-
----
-
-# 10. PERFORMANCE RECORD
-
-- Client production bundle (Phase 7): `2,386.70 kB` raw (`630.19 kB` gzip).
-- Live DB query latency pending running PostgreSQL instance.
-
----
-
-# 11. DEVELOPMENT HISTORY
-
-- **2026-12-23 — Phases 0–6:** Foundation, Physics, Arena, Combat, 6-Player Multiplayer, Match Lifecycle, Desktop/Mobile UI & PWA (`6ec5b1a`..`1aca286`).
-- **2026-12-23 — Phase 7:** Guest Accounts & Persistence (`73152e3`..latest).
-
----
-
-# 12. PHASE COMPLETION RECORD
-
-- **Phases 0–6:** Completed and pushed to `origin/main`.
-- **Phase 7:** Automated build, typecheck, ESLint, Prisma validate/generate, and 45/45 tests **PASS**. Live PostgreSQL migration awaits a running DB instance. Ready for user approval to begin Phase 8.
-
----
-
-# 13. NEXT ACTION
-
-1. Optional live DB verification: copy `.env.example` to `.env`, run `docker compose up -d`, and run `corepack pnpm run db:migrate:dev`.
-2. Approve Phase 7 to begin **Phase 8 — Main Menu and Garage** (premium cinematic industrial main menu with live 3D garage showcase, rotation/camera controls, paint/wheels/decals/underglow/exhaust previews, and full navigation shell).
+1. Playtest the full **IRON DRIFT** experience locally (Start Postgres via `docker compose up -d`, server via `corepack pnpm --filter @iron-drift/server run start`, client via `corepack pnpm --filter @iron-drift/web run dev` → `http://localhost:5173`).
+2. Approve Phase 8 to begin **Phase 9 — Progression and Achievements** (server-awarded XP, account levels, vehicle mastery, achievements, cosmetic inventory, career history, and seasonal foundation).
