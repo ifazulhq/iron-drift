@@ -82,6 +82,8 @@ export class ArenaState extends Schema {
   @type("string") phase: string = "WAITING";
   @type("string") mode: string = "ffa";
   @type("boolean") isPrivate: boolean = false;
+  @type("boolean") isRanked: boolean = false;
+  @type("number") spectatorCount: number = 0;
   @type("string") roomCode: string = "";
   @type("string") hostId: string = "";
   @type("string") arena: string = GAME_IDENTITY.ARENA_NAME;

@@ -90,6 +90,7 @@ export interface MatchResultWriteInput {
   readonly durationSeconds: number;
   readonly startedAt: Date;
   readonly completedAt: Date;
+  readonly isRanked?: boolean;
   readonly participants: readonly MatchParticipantWriteInput[];
 }
 

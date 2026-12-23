@@ -3,6 +3,7 @@ import { Room, type Client } from "@colyseus/core";
 import type { MatchResultWriteInput } from "../persistence/types.js";
 import {
   BoostPadTracker,
+  COMPETITIVE_CONSTANTS,
   CollisionCooldownTracker,
   FOUNDRY_PIT_LAYOUT,
   FurnaceStateMachine,
@@ -58,6 +59,7 @@ import {
   PlayerSchema,
   ProjectileSchema
 } from "../schemas/ArenaState.js";
+import { sharedPresenceTracker } from "../presence/presenceTracker.js";
 
 const GRAVITY = 24;
 const MAX_INPUT_MSG_PER_SEC = 65;
@@ -93,33 +95,61 @@ interface ServerPlayerRuntime {
   connected: boolean;
 }
 
+export interface ActiveRoomSummary {
+  readonly roomId: string;
+  readonly mode: GameMode;
+  readonly isPrivate: boolean;
+  readonly isRanked: boolean;
+  readonly phase: string;
+  readonly playerCount: number;
+  readonly maxPlayers: number;
+  readonly spectatorCount: number;
+  readonly locked: boolean;
+}
+
+const activeRooms = new Map<string, ActiveRoomSummary>();
+
+export function getActiveRoomSummaries(): ActiveRoomSummary[] {
+  return Array.from(activeRooms.values());
+}
+
 export interface ArenaJoinOptions {
   displayName?: unknown;
   vehicleId?: unknown;
   mode?: unknown;
   isPrivate?: unknown;
+  isRanked?: unknown;
+  spectator?: unknown;
   roomCode?: unknown;
   playerId?: unknown;
 }
 
 /**
- * Authoritative 6-player Colyseus 0.16 combat room with complete Phase 5 Match Lifecycle:
+ * Authoritative 6-player Colyseus 0.16 combat room with Phase 5 Match Lifecycle
+ * & Phase 10 Ranked / Spectator support:
  *  - WAITING -> COUNTDOWN (5s) -> ACTIVE (180s) -> OVERTIME (30s, no respawns) -> RESULTS -> DISPOSED
  *  - Free For All & 3v3 Team Deathmatch (balanced teams, friendly-fire protection)
+ *  - Ranked mode (requires >= 2 players, updates Elo/MMR server-authoritatively)
+ *  - Spectator mode (read-only state sync, zero combat slot consumed, all mutating inputs blocked)
  *  - Private room join codes + host start control
  *  - 30 Hz fixed simulation / 20 Hz state patch broadcast
  */
 export class ArenaRoom extends Room<ArenaState> {
-  override maxClients = MATCH_CONSTANTS.MAX_PLAYERS;
+  // Reserve headroom for spectators while locking public matchmaker at 6 combatants
+  override maxClients =
+    MATCH_CONSTANTS.MAX_PLAYERS + COMPETITIVE_CONSTANTS.MAX_SPECTATORS_PER_ROOM;
   override patchRate = Math.round(1000 / NETWORK_CONSTANTS.STATE_SYNC_HZ);
 
   private mode: GameMode = "ffa";
   private isPrivate = false;
+  private isRanked = false;
   private roomCode = "";
   private hostId = "";
   private lifecycle = new MatchLifecycleController("ffa");
 
   private readonly playersRuntime = new Map<string, ServerPlayerRuntime>();
+  private readonly spectators = new Set<string>();
+  private readonly spectatorPlayerIds = new Map<string, string>();
   private readonly weapons = new WeaponSystem();
   private readonly pickups = new PickupManager();
   private readonly boostPads = new BoostPadTracker();
@@ -137,6 +167,7 @@ export class ArenaRoom extends Room<ArenaState> {
 
   override onCreate(options?: ArenaJoinOptions): void {
     this.mode = validateGameMode(options?.mode);
+    this.isRanked = Boolean(options?.isRanked) && !Boolean(options?.isPrivate);
     this.isPrivate = Boolean(options?.isPrivate);
     if (this.isPrivate) {
       const provided = typeof options?.roomCode === "string" ? options.roomCode.trim().toUpperCase() : "";
@@ -152,10 +183,13 @@ export class ArenaRoom extends Room<ArenaState> {
     state.phase = this.lifecycle.phase;
     state.mode = this.mode;
     state.isPrivate = this.isPrivate;
+    state.isRanked = this.isRanked;
+    state.spectatorCount = 0;
     state.roomCode = this.roomCode;
     this.setState(state);
 
     this.resetPickupsSchema();
+    this.updateRoomRegistry();
 
     this.onMessage(NET_MESSAGES.INPUT, (client, raw) => {
       this.handleInputMessage(client, raw);
@@ -197,6 +231,33 @@ export class ArenaRoom extends Room<ArenaState> {
   }
 
   override onJoin(client: Client, options?: ArenaJoinOptions): void {
+    const persistentPlayerId =
+      typeof options?.playerId === "string" && options.playerId.trim().length >= 6
+        ? options.playerId.trim().slice(0, 64)
+        : null;
+
+    // 10.7 Spectator Mode: read-only observer, no vehicle spawned, no combat slot consumed
+    if (options?.spectator === true) {
+      if (this.spectators.size >= COMPETITIVE_CONSTANTS.MAX_SPECTATORS_PER_ROOM) {
+        client.leave(4002, "Spectator limit reached");
+        return;
+      }
+      this.spectators.add(client.sessionId);
+      if (persistentPlayerId) {
+        this.spectatorPlayerIds.set(client.sessionId, persistentPlayerId);
+        sharedPresenceTracker.enterRoom(persistentPlayerId, "spectating");
+      }
+      this.state.spectatorCount = this.spectators.size;
+      this.updateRoomRegistry();
+      return;
+    }
+
+    // Hard cap on combat slots even if spectator headroom exists
+    if (this.playersRuntime.size >= MATCH_CONSTANTS.MAX_PLAYERS) {
+      client.leave(4003, "Match combat slots full");
+      return;
+    }
+
     const vehicleId = validateVehicleId(options?.vehicleId) ?? "bruiser";
     const config = getVehicleConfig(vehicleId);
     const fallbackName = `DRIVER-${this.playerCounter++}`;
@@ -222,11 +283,6 @@ export class ArenaRoom extends Room<ArenaState> {
     const combat = createCombatState(client.sessionId, config.maxHp);
     combat.invulnTimer = MATCH_CONSTANTS.SPAWN_INVULNERABILITY_SECONDS;
 
-    const persistentPlayerId =
-      typeof options?.playerId === "string" && options.playerId.trim().length >= 6
-        ? options.playerId.trim().slice(0, 64)
-        : null;
-
     const runtime: ServerPlayerRuntime = {
       sessionId: client.sessionId,
       persistentPlayerId,
@@ -248,6 +304,9 @@ export class ArenaRoom extends Room<ArenaState> {
       connected: true
     };
     this.playersRuntime.set(client.sessionId, runtime);
+    if (persistentPlayerId) {
+      sharedPresenceTracker.enterRoom(persistentPlayerId, "in_match");
+    }
 
     const schema = new PlayerSchema();
     schema.sessionId = client.sessionId;
@@ -257,6 +316,11 @@ export class ArenaRoom extends Room<ArenaState> {
     this.syncPlayerSchema(runtime, schema);
     this.state.players.set(client.sessionId, schema);
 
+    // Lock public matchmaker allocation once 6 combatants join so 7th opens a new room
+    if (this.playersRuntime.size >= MATCH_CONSTANTS.MAX_PLAYERS) {
+      void this.lock();
+    }
+
     // Full 6-player public lobby automatically triggers countdown
     if (
       !this.isPrivate &&
@@ -265,9 +329,22 @@ export class ArenaRoom extends Room<ArenaState> {
     ) {
       this.beginCountdown();
     }
+    this.updateRoomRegistry();
   }
 
   override async onLeave(client: Client, consented: boolean): Promise<void> {
+    if (this.spectators.has(client.sessionId)) {
+      this.spectators.delete(client.sessionId);
+      const specPid = this.spectatorPlayerIds.get(client.sessionId);
+      if (specPid) {
+        sharedPresenceTracker.leaveRoom(specPid);
+        this.spectatorPlayerIds.delete(client.sessionId);
+      }
+      this.state.spectatorCount = this.spectators.size;
+      this.updateRoomRegistry();
+      return;
+    }
+
     const runtime = this.playersRuntime.get(client.sessionId);
     if (!runtime) return;
 
@@ -285,9 +362,17 @@ export class ArenaRoom extends Room<ArenaState> {
       runtime.connected = true;
       if (schema) schema.connected = true;
     } catch {
+      if (runtime.persistentPlayerId) {
+        sharedPresenceTracker.leaveRoom(runtime.persistentPlayerId);
+      }
       this.playersRuntime.delete(client.sessionId);
       this.state.players.delete(client.sessionId);
       this.rateLimiter.remove(client.sessionId);
+
+      // Reopen matchmaker slot when combatant count drops below max
+      if (this.playersRuntime.size < MATCH_CONSTANTS.MAX_PLAYERS && this.locked) {
+        void this.unlock();
+      }
 
       // Reassign host if host departed
       if (this.hostId === client.sessionId) {
@@ -296,20 +381,45 @@ export class ArenaRoom extends Room<ArenaState> {
         this.state.hostId = nextHost;
       }
 
-      // Abort countdown if lobby drops below 1 player
-      if (this.lifecycle.phase === "COUNTDOWN" && this.playersRuntime.size === 0) {
+      // Abort countdown if lobby drops below 1 player (or <2 in ranked)
+      const minPlayers = this.isRanked ? COMPETITIVE_CONSTANTS.RANKED_MIN_PLAYERS : 1;
+      if (this.lifecycle.phase === "COUNTDOWN" && this.playersRuntime.size < minPlayers) {
         this.lifecycle.transitionTo("WAITING");
       }
+      this.updateRoomRegistry();
     }
   }
 
   override onDispose(): void {
+    activeRooms.delete(this.roomId);
+    for (const p of this.playersRuntime.values()) {
+      if (p.persistentPlayerId) sharedPresenceTracker.leaveRoom(p.persistentPlayerId);
+    }
+    for (const pid of this.spectatorPlayerIds.values()) {
+      sharedPresenceTracker.leaveRoom(pid);
+    }
+    this.spectators.clear();
+    this.spectatorPlayerIds.clear();
     this.lifecycle.transitionTo("DISPOSED");
     this.playersRuntime.clear();
     this.weapons.clear();
     this.cooldowns.clear();
     this.boostPads.clear();
     this.rateLimiter.clear();
+  }
+
+  private updateRoomRegistry(): void {
+    activeRooms.set(this.roomId, {
+      roomId: this.roomId,
+      mode: this.mode,
+      isPrivate: this.isPrivate,
+      isRanked: this.isRanked,
+      phase: this.lifecycle.phase,
+      playerCount: this.playersRuntime.size,
+      maxPlayers: MATCH_CONSTANTS.MAX_PLAYERS,
+      spectatorCount: this.spectators.size,
+      locked: this.locked
+    });
   }
 
   private resetPickupsSchema(): void {
@@ -360,6 +470,7 @@ export class ArenaRoom extends Room<ArenaState> {
   }
 
   private handleReadyMessage(client: Client, raw: unknown): void {
+    if (this.spectators.has(client.sessionId)) return;
     const runtime = this.playersRuntime.get(client.sessionId);
     if (!runtime || this.lifecycle.phase !== "WAITING") return;
 
@@ -374,16 +485,18 @@ export class ArenaRoom extends Room<ArenaState> {
   }
 
   private handleStartMatch(client: Client): void {
+    if (this.spectators.has(client.sessionId)) return;
     if (this.lifecycle.phase !== "WAITING") return;
     if (client.sessionId !== this.hostId) return;
-    if (this.playersRuntime.size < 1) return;
+    const minPlayers = this.isRanked ? COMPETITIVE_CONSTANTS.RANKED_MIN_PLAYERS : 1;
+    if (this.playersRuntime.size < minPlayers) return;
     this.beginCountdown();
   }
 
   private handleRematch(client: Client): void {
+    if (this.spectators.has(client.sessionId)) return;
     if (this.lifecycle.phase !== "RESULTS") return;
     if (this.playersRuntime.size < 1) return;
-    void client;
     this.resetMatchToWaiting();
   }
 
@@ -441,6 +554,7 @@ export class ArenaRoom extends Room<ArenaState> {
   }
 
   private handleInputMessage(client: Client, raw: unknown): void {
+    if (this.spectators.has(client.sessionId)) return;
     const runtime = this.playersRuntime.get(client.sessionId);
     if (!runtime) return;
 
@@ -461,6 +575,7 @@ export class ArenaRoom extends Room<ArenaState> {
   }
 
   private handleActionMessage(client: Client, raw: unknown): void {
+    if (this.spectators.has(client.sessionId)) return;
     if (!this.lifecycle.combatEnabled) return;
     const runtime = this.playersRuntime.get(client.sessionId);
     if (!runtime || !runtime.combat.alive) return;
@@ -496,6 +611,7 @@ export class ArenaRoom extends Room<ArenaState> {
   }
 
   private handleSelectVehicle(client: Client, raw: unknown): void {
+    if (this.spectators.has(client.sessionId)) return;
     const runtime = this.playersRuntime.get(client.sessionId);
     if (!runtime) return;
 
@@ -598,10 +714,15 @@ export class ArenaRoom extends Room<ArenaState> {
             durationSeconds: res.durationSeconds,
             startedAt: this.matchStartedAt,
             completedAt: new Date(),
+            isRanked: this.isRanked,
             participants
           });
         }
       }
+    }
+
+    if (lifecycleEvt.transitioned) {
+      this.updateRoomRegistry();
     }
 
     const canMove = this.lifecycle.movementEnabled;

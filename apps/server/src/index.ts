@@ -7,14 +7,21 @@ import {
   GAME_IDENTITY,
   NETWORK_CONSTANTS,
   VEHICLE_IDS,
+  validateLeaderboardQuery,
   type ServerHealthResponse
 } from "@iron-drift/shared";
 import { loadServerConfig } from "./config.js";
 import { FoundationRoom } from "./rooms/FoundationRoom.js";
-import { ArenaRoom, setArenaMatchPersistenceHandler } from "./rooms/ArenaRoom.js";
+import {
+  ArenaRoom,
+  getActiveRoomSummaries,
+  setArenaMatchPersistenceHandler
+} from "./rooms/ArenaRoom.js";
 import { PrismaPersistenceStore } from "./persistence/prismaStore.js";
 import { ProgressionStore } from "./persistence/progressionStore.js";
+import { CompetitiveStore } from "./persistence/competitiveStore.js";
 import { PlayerService } from "./services/playerService.js";
+import { sharedPresenceTracker } from "./presence/presenceTracker.js";
 import {
   SESSION_COOKIE_NAME,
   buildClearSessionCookie,
@@ -28,6 +35,7 @@ const startTimeMs = Date.now();
 
 const prismaStore = config.databaseUrl ? new PrismaPersistenceStore() : null;
 const progressionStore = config.databaseUrl ? new ProgressionStore() : null;
+const competitiveStore = config.databaseUrl ? new CompetitiveStore() : null;
 const playerService = prismaStore ? new PlayerService(prismaStore) : null;
 
 if (progressionStore) {
@@ -36,7 +44,7 @@ if (progressionStore) {
   });
 }
 
-// Non-blocking transactional match result persistence & progression reward hook
+// Non-blocking transactional match result persistence, progression rewards & ranked Elo updates
 setArenaMatchPersistenceHandler(async (input) => {
   if (!playerService) return;
   try {
@@ -47,6 +55,9 @@ setArenaMatchPersistenceHandler(async (input) => {
     }
     if (res.persisted && progressionStore) {
       await progressionStore.grantMatchRewards(input);
+    }
+    if (res.persisted && competitiveStore && input.isRanked) {
+      await competitiveStore.applyRankedMatchResults(input);
     }
   } catch (error) {
     console.error("[IRON DRIFT] Failed to persist completed match:", error);
@@ -123,6 +134,7 @@ app.get("/api/auth/me", async (req, res) => {
       res.status(401).json({ error: "No active session" });
       return;
     }
+    sharedPresenceTracker.heartbeat(profile.id, "menu");
     res.status(200).json({ profile });
   } catch (error) {
     console.error("[IRON DRIFT] Session recovery error:", error);
@@ -190,6 +202,223 @@ app.post("/api/auth/logout", async (req, res) => {
   res.status(200).json({ ok: true });
 });
 
+// Phase 10.6 — Public paginated Global & Seasonal leaderboards (real persisted data)
+app.get("/api/leaderboard", async (req, res) => {
+  if (!competitiveStore) {
+    res.status(503).json({ error: "Database not configured (DATABASE_URL missing)" });
+    return;
+  }
+  try {
+    const query = validateLeaderboardQuery(req.query.scope, req.query.page, req.query.limit);
+    const seasonId = typeof req.query.seasonId === "string" && req.query.seasonId.trim().length > 0
+      ? req.query.seasonId.trim()
+      : undefined;
+    const data = await competitiveStore.getLeaderboard(query, seasonId);
+    res.status(200).json(data);
+  } catch (error) {
+    console.error("[IRON DRIFT] Leaderboard query error:", error);
+    res.status(503).json({ error: "Database unavailable" });
+  }
+});
+
+// Phase 10.1 & 10.7 — Live public & active room browser (private room codes never exposed)
+app.get("/api/rooms", (_req, res) => {
+  const rooms = getActiveRoomSummaries().filter((r) => !r.isPrivate);
+  res.status(200).json({ rooms });
+});
+
+// Phase 10.4 — Friends & online presence API
+app.get("/api/friends", async (req, res) => {
+  if (!playerService || !competitiveStore) {
+    res.status(503).json({ error: "Database not configured" });
+    return;
+  }
+  try {
+    const cookies = parseCookieHeader(req.headers.cookie);
+    const profile = await playerService.resolveSessionProfile(cookies[SESSION_COOKIE_NAME]);
+    if (!profile) {
+      res.status(401).json({ error: "No active session" });
+      return;
+    }
+    sharedPresenceTracker.heartbeat(profile.id, "menu");
+    const data = await competitiveStore.listFriends(profile.id, (id) =>
+      sharedPresenceTracker.getStatus(id)
+    );
+    res.status(200).json(data);
+  } catch (error) {
+    console.error("[IRON DRIFT] Friends list error:", error);
+    res.status(503).json({ error: "Database unavailable" });
+  }
+});
+
+app.post("/api/friends/request", async (req, res) => {
+  if (!playerService || !competitiveStore) {
+    res.status(503).json({ error: "Database not configured" });
+    return;
+  }
+  try {
+    const cookies = parseCookieHeader(req.headers.cookie);
+    const profile = await playerService.resolveSessionProfile(cookies[SESSION_COOKIE_NAME]);
+    if (!profile) {
+      res.status(401).json({ error: "No active session" });
+      return;
+    }
+    const body = typeof req.body === "object" && req.body !== null ? (req.body as Record<string, unknown>) : {};
+    const result = await competitiveStore.sendFriendRequest(profile.id, body.target);
+    if (!result.ok) {
+      res.status(result.status).json({ error: result.error });
+      return;
+    }
+    res.status(201).json(result.data);
+  } catch (error) {
+    console.error("[IRON DRIFT] Friend request error:", error);
+    res.status(503).json({ error: "Database unavailable" });
+  }
+});
+
+app.post("/api/friends/respond", async (req, res) => {
+  if (!playerService || !competitiveStore) {
+    res.status(503).json({ error: "Database not configured" });
+    return;
+  }
+  try {
+    const cookies = parseCookieHeader(req.headers.cookie);
+    const profile = await playerService.resolveSessionProfile(cookies[SESSION_COOKIE_NAME]);
+    if (!profile) {
+      res.status(401).json({ error: "No active session" });
+      return;
+    }
+    const body = typeof req.body === "object" && req.body !== null ? (req.body as Record<string, unknown>) : {};
+    const friendshipId = typeof body.friendshipId === "string" ? body.friendshipId : "";
+    const action = body.action === "decline" ? "decline" : "accept";
+    const result = await competitiveStore.respondFriendRequest(profile.id, friendshipId, action);
+    if (!result.ok) {
+      res.status(result.status).json({ error: result.error });
+      return;
+    }
+    res.status(200).json(result.data);
+  } catch (error) {
+    console.error("[IRON DRIFT] Friend respond error:", error);
+    res.status(503).json({ error: "Database unavailable" });
+  }
+});
+
+app.delete("/api/friends/:targetPlayerId", async (req, res) => {
+  if (!playerService || !competitiveStore) {
+    res.status(503).json({ error: "Database not configured" });
+    return;
+  }
+  try {
+    const cookies = parseCookieHeader(req.headers.cookie);
+    const profile = await playerService.resolveSessionProfile(cookies[SESSION_COOKIE_NAME]);
+    if (!profile) {
+      res.status(401).json({ error: "No active session" });
+      return;
+    }
+    const removed = await competitiveStore.removeFriend(profile.id, req.params.targetPlayerId);
+    res.status(200).json({ removed });
+  } catch (error) {
+    console.error("[IRON DRIFT] Friend remove error:", error);
+    res.status(503).json({ error: "Database unavailable" });
+  }
+});
+
+// Phase 10.3 — Party creation, join codes, membership & cleanup
+app.get("/api/parties/me", async (req, res) => {
+  if (!playerService || !competitiveStore) {
+    res.status(503).json({ error: "Database not configured" });
+    return;
+  }
+  try {
+    const cookies = parseCookieHeader(req.headers.cookie);
+    const profile = await playerService.resolveSessionProfile(cookies[SESSION_COOKIE_NAME]);
+    if (!profile) {
+      res.status(401).json({ error: "No active session" });
+      return;
+    }
+    const party = await competitiveStore.getPlayerParty(profile.id, (id) =>
+      sharedPresenceTracker.getStatus(id)
+    );
+    res.status(200).json({ party });
+  } catch (error) {
+    console.error("[IRON DRIFT] Party fetch error:", error);
+    res.status(503).json({ error: "Database unavailable" });
+  }
+});
+
+app.post("/api/parties", async (req, res) => {
+  if (!playerService || !competitiveStore) {
+    res.status(503).json({ error: "Database not configured" });
+    return;
+  }
+  try {
+    const cookies = parseCookieHeader(req.headers.cookie);
+    const profile = await playerService.resolveSessionProfile(cookies[SESSION_COOKIE_NAME]);
+    if (!profile) {
+      res.status(401).json({ error: "No active session" });
+      return;
+    }
+    const result = await competitiveStore.createParty(profile.id, (id) =>
+      sharedPresenceTracker.getStatus(id)
+    );
+    if (!result.ok) {
+      res.status(result.status).json({ error: result.error });
+      return;
+    }
+    res.status(201).json({ party: result.data });
+  } catch (error) {
+    console.error("[IRON DRIFT] Party create error:", error);
+    res.status(503).json({ error: "Database unavailable" });
+  }
+});
+
+app.post("/api/parties/join", async (req, res) => {
+  if (!playerService || !competitiveStore) {
+    res.status(503).json({ error: "Database not configured" });
+    return;
+  }
+  try {
+    const cookies = parseCookieHeader(req.headers.cookie);
+    const profile = await playerService.resolveSessionProfile(cookies[SESSION_COOKIE_NAME]);
+    if (!profile) {
+      res.status(401).json({ error: "No active session" });
+      return;
+    }
+    const body = typeof req.body === "object" && req.body !== null ? (req.body as Record<string, unknown>) : {};
+    const result = await competitiveStore.joinPartyByCode(profile.id, body.code, (id) =>
+      sharedPresenceTracker.getStatus(id)
+    );
+    if (!result.ok) {
+      res.status(result.status).json({ error: result.error });
+      return;
+    }
+    res.status(200).json({ party: result.data });
+  } catch (error) {
+    console.error("[IRON DRIFT] Party join error:", error);
+    res.status(503).json({ error: "Database unavailable" });
+  }
+});
+
+app.post("/api/parties/leave", async (req, res) => {
+  if (!playerService || !competitiveStore) {
+    res.status(503).json({ error: "Database not configured" });
+    return;
+  }
+  try {
+    const cookies = parseCookieHeader(req.headers.cookie);
+    const profile = await playerService.resolveSessionProfile(cookies[SESSION_COOKIE_NAME]);
+    if (!profile) {
+      res.status(401).json({ error: "No active session" });
+      return;
+    }
+    await competitiveStore.leaveParty(profile.id);
+    res.status(200).json({ ok: true });
+  } catch (error) {
+    console.error("[IRON DRIFT] Party leave error:", error);
+    res.status(503).json({ error: "Database unavailable" });
+  }
+});
+
 const httpServer = http.createServer(app);
 
 const gameServer = new Server({
@@ -199,7 +428,7 @@ const gameServer = new Server({
 });
 
 gameServer.define("foundation", FoundationRoom);
-gameServer.define("arena", ArenaRoom).filterBy(["mode", "roomCode"]);
+gameServer.define("arena", ArenaRoom).filterBy(["mode", "roomCode", "isRanked"]);
 
 httpServer.listen(config.port, config.host, () => {
   console.log(
@@ -213,6 +442,7 @@ async function shutdown(signal: string): Promise<void> {
     await gameServer.gracefullyShutdown(false);
     await prismaStore?.disconnect();
     await progressionStore?.disconnect();
+    await competitiveStore?.disconnect();
     httpServer.close(() => {
       process.exit(0);
     });
