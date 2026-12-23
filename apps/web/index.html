@@ -32,6 +32,7 @@
         </div>
         <div class="utility-actions">
           <span class="fps-pill" id="hud-fps">-- FPS</span>
+          <button type="button" id="btn-home">MENU</button>
           <button type="button" id="btn-mode">SOLO PRACTICE</button>
           <button type="button" id="btn-settings" aria-label="Open settings">SETTINGS</button>
           <button type="button" id="btn-fullscreen" aria-label="Toggle fullscreen">FULL</button>
@@ -68,13 +69,16 @@
       <!-- COUNTDOWN Banner -->
       <div class="countdown-banner hidden" id="countdown-banner">5</div>
 
-      <!-- RESULTS Overlay -->
+      <!-- RESULTS Overlay with Top-3 Podium & XP Preview -->
       <div class="phase-overlay hidden" id="results-overlay">
         <div class="phase-card results-card">
           <div class="phase-title" id="results-title">MATCH COMPLETE</div>
           <div class="phase-subtitle" id="results-winner"></div>
+          <div class="podium-row" id="results-podium"></div>
           <div class="results-table" id="results-table"></div>
+          <div class="xp-preview-bar" id="results-xp"></div>
           <div class="lobby-actions">
+            <button type="button" id="btn-results-menu">MAIN MENU</button>
             <button type="button" id="btn-rematch" class="primary-btn">PLAY AGAIN</button>
           </div>
         </div>
@@ -90,6 +94,7 @@
             <button type="button" id="btn-pause-settings">SETTINGS</button>
             <button type="button" id="btn-pause-fullscreen">TOGGLE FULLSCREEN</button>
             <button type="button" id="btn-pause-mode">SWITCH MODE</button>
+            <button type="button" id="btn-pause-menu">MAIN MENU</button>
           </div>
         </div>
       </div>

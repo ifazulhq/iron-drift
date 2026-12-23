@@ -26,6 +26,7 @@ import {
   type ProjectileState,
   type VehicleDefinition,
   type VehicleId,
+  type VehicleLoadout,
   type VehicleSimState,
   type WeaponId
 } from "@iron-drift/shared";
@@ -184,18 +185,27 @@ export class MultiplayerArenaScene {
   private readonly onTelemetry: (telemetry: MultiplayerTelemetry) => void;
   private readonly onTogglePause?: () => void;
   private readonly displayName: string;
+  private readonly persistentPlayerId: string;
+  private activeLoadout: VehicleLoadout | null = null;
 
   constructor(
     canvas: HTMLCanvasElement,
     onTelemetry: (telemetry: MultiplayerTelemetry) => void,
     mode: GameMode = "ffa",
     initialVehicle: VehicleId = "bruiser",
-    onTogglePause?: () => void
+    onTogglePause?: () => void,
+    displayName?: string,
+    persistentPlayerId?: string,
+    initialLoadout?: VehicleLoadout,
+    isPrivate = false,
+    roomCode = ""
   ) {
     this.onTelemetry = onTelemetry;
     this.onTogglePause = onTogglePause;
     this.mode = mode;
-    this.displayName = `DRIVER-${Math.floor(100 + Math.random() * 899)}`;
+    this.displayName = displayName ?? `DRIVER-${Math.floor(100 + Math.random() * 899)}`;
+    this.persistentPlayerId = persistentPlayerId ?? "";
+    this.activeLoadout = initialLoadout ?? null;
 
     const app = new pc.Application(canvas, {
       graphicsDeviceOptions: {
@@ -232,6 +242,9 @@ export class MultiplayerArenaScene {
     this.localConfig = getVehicleConfig(initialVehicle);
     this.localPredicted = createVehicleState("local", this.localConfig, 0, 0, 52, 0);
     this.localVisual = new VehicleVisual(app, "local-player", this.localConfig, false);
+    if (this.activeLoadout) {
+      this.localVisual.applyLoadout(this.activeLoadout);
+    }
     this.chaseCamera.snapTo(this.localPredicted, this.localConfig);
 
     this.input = new InputManager({
@@ -301,7 +314,7 @@ export class MultiplayerArenaScene {
       }
     });
 
-    void this.joinQueue(mode, false);
+    void this.joinQueue(mode, isPrivate, roomCode);
 
     app.on("update", this.onUpdate, this);
     app.start();
@@ -316,7 +329,8 @@ export class MultiplayerArenaScene {
       vehicleId: this.localConfig.id,
       mode,
       isPrivate,
-      roomCode
+      roomCode,
+      playerId: this.persistentPlayerId
     });
   }
 
@@ -343,6 +357,9 @@ export class MultiplayerArenaScene {
     this.localConfig = getVehicleConfig(vehicleId);
     this.localVisual.destroy();
     this.localVisual = new VehicleVisual(this.app, "local-player", this.localConfig, false);
+    if (this.activeLoadout) {
+      this.localVisual.applyLoadout({ ...this.activeLoadout, vehicleId });
+    }
     this.localPredicted.vehicleId = vehicleId;
     this.localPredicted.maxHp = this.localConfig.maxHp;
     this.net.sendSelectVehicle(vehicleId);

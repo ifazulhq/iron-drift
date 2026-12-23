@@ -1,5 +1,10 @@
 import "./styles.css";
-import type { VehicleId } from "@iron-drift/shared";
+import {
+  estimateMatchXpPreview,
+  type GameMode,
+  type VehicleId
+} from "@iron-drift/shared";
+import { GarageScene } from "./scenes/GarageScene";
 import {
   MultiplayerArenaScene,
   type MultiplayerTelemetry
@@ -9,10 +14,13 @@ import {
   type CombatTelemetry
 } from "./scenes/FoundryCombatScene";
 import { SettingsService } from "./services/SettingsService";
+import { LoadoutService } from "./services/LoadoutService";
+import { AuthService } from "./services/AuthService";
 import { SettingsModal } from "./ui/SettingsModal";
+import { MainMenu } from "./ui/MainMenu";
 import { TouchControls } from "./controls/TouchControls";
 
-type Mode = "multiplayer" | "solo";
+type AppScreen = "menu" | "multiplayer" | "solo";
 
 function formatClock(totalSeconds: number): string {
   const s = Math.max(0, Math.ceil(totalSeconds));
@@ -29,7 +37,7 @@ async function toggleFullscreen(): Promise<void> {
       await document.exitFullscreen?.();
     }
   } catch {
-    // Fullscreen may be denied by browser policy
+    // denied by browser policy
   }
 }
 
@@ -47,6 +55,8 @@ function bootstrap(): void {
     throw new Error("Missing #game-canvas element in index.html");
   }
 
+  const hudOverlay = document.getElementById("ui-overlay");
+  const reticleEl = document.getElementById("reticle");
   const speedEl = document.getElementById("hud-speed");
   const speedMsEl = document.getElementById("hud-speed-ms");
   const scoreEl = document.getElementById("hud-score");
@@ -74,6 +84,7 @@ function bootstrap(): void {
   const vignetteEl = document.getElementById("damage-vignette");
   const hitMarkerEl = document.getElementById("hit-marker");
   const fpsEl = document.getElementById("hud-fps");
+  const homeBtn = document.getElementById("btn-home");
   const modeBtn = document.getElementById("btn-mode");
   const muteBtn = document.getElementById("btn-mute");
   const settingsBtn = document.getElementById("btn-settings");
@@ -95,7 +106,10 @@ function bootstrap(): void {
   const countdownBanner = document.getElementById("countdown-banner");
   const resultsOverlay = document.getElementById("results-overlay");
   const resultsWinner = document.getElementById("results-winner");
+  const resultsPodium = document.getElementById("results-podium");
   const resultsTable = document.getElementById("results-table");
+  const resultsXp = document.getElementById("results-xp");
+  const btnResultsMenu = document.getElementById("btn-results-menu");
   const btnRematch = document.getElementById("btn-rematch");
 
   const pauseOverlay = document.getElementById("pause-overlay");
@@ -103,11 +117,16 @@ function bootstrap(): void {
   const btnPauseSettings = document.getElementById("btn-pause-settings");
   const btnPauseFullscreen = document.getElementById("btn-pause-fullscreen");
   const btnPauseMode = document.getElementById("btn-pause-mode");
+  const btnPauseMenu = document.getElementById("btn-pause-menu");
 
   const classButtons = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-vehicle]"));
 
   const settingsService = new SettingsService();
-  let mode: Mode = "multiplayer";
+  const loadoutService = new LoadoutService();
+  const authService = new AuthService();
+
+  let screen: AppScreen = "menu";
+  let garageScene: GarageScene | null = null;
   let mpScene: MultiplayerArenaScene | null = null;
   let soloScene: FoundryCombatScene | null = null;
 
@@ -115,9 +134,7 @@ function bootstrap(): void {
     pauseOverlay?.classList.toggle("hidden", !open);
   };
 
-  const settingsModal = new SettingsModal(document.body, settingsService, () => {
-    // closed cleanly
-  });
+  const settingsModal = new SettingsModal(document.body, settingsService, () => undefined);
 
   const touchControls = new TouchControls(document.body, settingsService.settings, {
     onDriveInput: (input) => {
@@ -138,10 +155,41 @@ function bootstrap(): void {
     }
   });
 
+  const mainMenu = new MainMenu(document.body, loadoutService.loadout, {
+    onLaunchMatch: (opts) => {
+      switchScreen("multiplayer", opts.mode, opts.isPrivate, opts.roomCode);
+    },
+    onLaunchSolo: () => {
+      switchScreen("solo");
+    },
+    onUpdateLoadout: (patch) => {
+      loadoutService.update(patch);
+    },
+    onToggleExhaustPreview: (active) => {
+      garageScene?.setExhaustPreview(active);
+    },
+    onOpenSettings: () => settingsModal.show(),
+    onSaveDisplayName: async (name) => {
+      const res = await authService.updateDisplayName(name);
+      if (res.ok && res.profile) mainMenu.updateProfile(res.profile);
+      return { ok: res.ok, error: res.error };
+    }
+  });
+
   const unsubscribeSettings = settingsService.subscribe((s) => {
-    touchControls.applySettings(s);
+    if (screen !== "menu") touchControls.applySettings(s);
+    garageScene?.applySettings(s);
     mpScene?.applySettings(s);
     soloScene?.applySettings(s);
+  });
+
+  const unsubscribeLoadout = loadoutService.subscribe((loadout) => {
+    garageScene?.applyLoadout(loadout);
+    mainMenu.updateLoadout(loadout);
+  });
+
+  void authService.ensureGuestSession().then((profile) => {
+    mainMenu.updateProfile(profile);
   });
 
   const togglePauseMenu = (): void => {
@@ -179,12 +227,10 @@ function bootstrap(): void {
               ? `START ${Math.ceil(t.matchTimeRemaining)}`
               : t.phase;
     }
-
     if (teamScoreEl) {
       teamScoreEl.classList.toggle("hidden", t.mode !== "tdm");
       teamScoreEl.textContent = `ALPHA ${t.teamAlphaScore} : ${t.teamBravoScore} BRAVO`;
     }
-
     if (netEl) {
       netEl.classList.toggle("ok", t.connectionStatus === "CONNECTED");
       netEl.classList.toggle("err", t.connectionStatus === "ERROR" || t.connectionStatus === "DISCONNECTED");
@@ -201,9 +247,7 @@ function bootstrap(): void {
     if (lobbyOverlay) lobbyOverlay.classList.toggle("hidden", !showLobby);
     if (showLobby) {
       if (lobbyTitle) {
-        lobbyTitle.textContent = t.isPrivate
-          ? `PRIVATE ROOM · ${t.roomCode}`
-          : "MATCHMAKING LOBBY";
+        lobbyTitle.textContent = t.isPrivate ? `PRIVATE ROOM · ${t.roomCode}` : "MATCHMAKING LOBBY";
       }
       if (lobbySubtitle) {
         lobbySubtitle.textContent = `${t.mode === "tdm" ? "3V3 TEAM DEATHMATCH" : "FREE FOR ALL"} · ${t.playerCount}/${t.maxPlayers} PLAYERS`;
@@ -238,6 +282,16 @@ function bootstrap(): void {
         const ot = t.results.endedInOvertime ? " · OVERTIME" : "";
         resultsWinner.textContent = `WINNER: ${t.results.winnerName}${ot}`;
       }
+      if (resultsPodium) {
+        const order = [1, 0, 2]; // 2nd | 1st (tallest) | 3rd
+        resultsPodium.innerHTML = order
+          .map((idx) => {
+            const s = t.results?.standings[idx];
+            if (!s) return `<div class="podium-slot"></div>`;
+            return `<div class="podium-slot rank-${idx + 1}"><div class="podium-rank">#${idx + 1}</div><div class="podium-name">${s.displayName}</div><div class="podium-score">${s.score} pts</div></div>`;
+          })
+          .join("");
+      }
       if (resultsTable) {
         resultsTable.innerHTML = t.results.standings
           .map((s, idx) => {
@@ -249,6 +303,14 @@ function bootstrap(): void {
           })
           .join("");
       }
+      if (resultsXp) {
+        const won =
+          t.mode === "tdm"
+            ? t.results.winnerTeam !== "none"
+            : t.results.winnerName === t.displayName;
+        const xp = estimateMatchXpPreview(t.kills, t.assists, won);
+        resultsXp.textContent = `XP PREVIEW: +${xp.total} XP (Match ${xp.base} · Kills ${xp.kills} · Assists ${xp.assists}${xp.victory ? ` · Win ${xp.victory}` : ""}) — Awarded in Phase 9`;
+      }
     }
 
     if (killFeedEl) {
@@ -259,7 +321,6 @@ function bootstrap(): void {
         })
         .join("");
     }
-
     if (speedEl) speedEl.textContent = String(t.speedKmh);
     if (speedMsEl) speedMsEl.textContent = `${t.speedMs.toFixed(1)} m/s`;
     if (elevEl) elevEl.textContent = `Y ${t.elevationM.toFixed(1)}m`;
@@ -390,36 +451,67 @@ function bootstrap(): void {
     }
   };
 
-  const startMode = (nextMode: Mode): void => {
+  const switchScreen = (
+    next: AppScreen,
+    mode: GameMode = "ffa",
+    isPrivate = false,
+    roomCode = ""
+  ): void => {
+    garageScene?.destroy();
+    garageScene = null;
     mpScene?.destroy();
     mpScene = null;
     soloScene?.destroy();
     soloScene = null;
-    mode = nextMode;
+    screen = next;
     setPaused(false);
 
-    if (mode === "multiplayer") {
+    const inMenu = screen === "menu";
+    mainMenu.setVisible(inMenu);
+    hudOverlay?.classList.toggle("hidden", inMenu);
+    reticleEl?.classList.toggle("hidden", inMenu);
+    if (inMenu) {
+      touchControls.applySettings({ ...settingsService.settings, touchControlsMode: "off" });
+      garageScene = new GarageScene(canvas, loadoutService.loadout);
+      garageScene.applySettings(settingsService.settings);
+      // Refresh career stats whenever returning to menu
+      void authService.ensureGuestSession().then((profile) => mainMenu.updateProfile(profile));
+      return;
+    }
+
+    touchControls.applySettings(settingsService.settings);
+    const profile = authService.currentProfile;
+    const loadout = loadoutService.loadout;
+
+    if (screen === "multiplayer") {
       if (modeBtn) modeBtn.textContent = "SOLO PRACTICE";
       mpScene = new MultiplayerArenaScene(
         canvas,
         renderMultiplayerHud,
-        "ffa",
-        "bruiser",
-        togglePauseMenu
+        mode,
+        loadout.vehicleId,
+        togglePauseMenu,
+        profile?.displayName,
+        profile?.id,
+        loadout,
+        isPrivate,
+        roomCode
       );
       mpScene.applySettings(settingsService.settings);
     } else {
       if (modeBtn) modeBtn.textContent = "JOIN LIVE ARENA";
       soloScene = new FoundryCombatScene(canvas, renderSoloHud);
+      soloScene.selectVehicle(loadout.vehicleId);
       soloScene.applySettings(settingsService.settings);
     }
   };
 
-  startMode("multiplayer");
+  switchScreen("menu");
   registerServiceWorker();
 
+  homeBtn?.addEventListener("click", () => switchScreen("menu"));
   modeBtn?.addEventListener("click", () => {
-    startMode(mode === "multiplayer" ? "solo" : "multiplayer");
+    switchScreen(screen === "multiplayer" ? "solo" : "multiplayer");
   });
   settingsBtn?.addEventListener("click", () => {
     setPaused(false);
@@ -434,8 +526,10 @@ function bootstrap(): void {
   });
   btnPauseFullscreen?.addEventListener("click", () => void toggleFullscreen());
   btnPauseMode?.addEventListener("click", () => {
-    startMode(mode === "multiplayer" ? "solo" : "multiplayer");
+    switchScreen(screen === "multiplayer" ? "solo" : "multiplayer");
   });
+  btnPauseMenu?.addEventListener("click", () => switchScreen("menu"));
+  btnResultsMenu?.addEventListener("click", () => switchScreen("menu"));
 
   reconnectBtn?.addEventListener("click", () => mpScene?.reconnect());
   btnQueueFfa?.addEventListener("click", () => mpScene?.joinQueue("ffa", false));
@@ -453,21 +547,24 @@ function bootstrap(): void {
     btn.addEventListener("click", () => {
       const id = btn.dataset.vehicle as VehicleId | undefined;
       if (!id) return;
+      loadoutService.update({ vehicleId: id });
       if (mpScene) mpScene.selectVehicle(id);
       else if (soloScene) soloScene.selectVehicle(id);
     });
   }
 
   muteBtn?.addEventListener("click", () => {
-    const nextMuted = !settingsService.settings.muted;
-    settingsService.update({ muted: nextMuted });
+    settingsService.update({ muted: !settingsService.settings.muted });
   });
 
   if (import.meta.hot) {
     import.meta.hot.dispose(() => {
       unsubscribeSettings();
+      unsubscribeLoadout();
+      mainMenu.destroy();
       settingsModal.destroy();
       touchControls.destroy();
+      garageScene?.destroy();
       mpScene?.destroy();
       soloScene?.destroy();
     });
