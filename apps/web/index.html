@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#101214" />
-    <title>IRON DRIFT — Combat Prototype</title>
+    <title>IRON DRIFT — Multiplayer Arena</title>
   </head>
   <body>
     <canvas id="game-canvas" aria-label="IRON DRIFT 3D Viewport"></canvas>
@@ -17,6 +17,7 @@
           <div class="brand-title">IRON DRIFT</div>
           <div class="brand-sub" id="hud-score">SCORE 0 · KILLS 0</div>
         </div>
+        <div class="net-pill" id="hud-net">CONNECTING...</div>
         <div class="furnace-pill" id="hud-furnace">FURNACE IDLE · --s</div>
         <div class="vehicle-switcher" role="group" aria-label="Vehicle selection">
           <button type="button" data-vehicle="viper">1 VIPER</button>
@@ -25,9 +26,9 @@
         </div>
         <div class="utility-actions">
           <span class="fps-pill" id="hud-fps">-- FPS</span>
-          <button type="button" id="btn-furnace" title="Trigger Furnace Warning">TEST [F]</button>
+          <button type="button" id="btn-mode">SOLO PRACTICE</button>
           <button type="button" id="btn-mute">SFX ON</button>
-          <button type="button" id="btn-reset">RESET [R]</button>
+          <button type="button" id="btn-reconnect">RETRY</button>
         </div>
       </div>
 
@@ -43,17 +44,17 @@
           <div class="targets-list" id="hud-targets"></div>
           <div style="margin-top:6px"><kbd>WASD</kbd> Drive · <kbd>SPACE</kbd> Drift · <kbd>SHIFT</kbd> Boost</div>
           <div><kbd>LMB/J</kbd> Autocannon · <kbd>RMB/E</kbd> Special · <kbd>Q</kbd> Ability</div>
-          <div><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> Class · <kbd>F</kbd> Furnace · <kbd>R</kbd> Reset · <kbd>M</kbd> Mute</div>
+          <div><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> Class · <kbd>M</kbd> Mute</div>
           <div class="arena-meta" id="hud-arena-meta"></div>
         </div>
 
         <div class="telemetry-card">
           <div class="weapon-row">
-            <div class="slot-pill" id="hud-special">RMB/E · HOMING ROCKET</div>
+            <div class="slot-pill" id="hud-special">RMB/E · EMPTY</div>
             <div class="slot-pill ability" id="hud-ability">Q · SHOCK RAM</div>
           </div>
           <div class="state-badges">
-            <span class="badge" id="badge-status">OK</span>
+            <span class="badge" id="badge-status">READY</span>
             <span class="badge" id="badge-elev">Y 0.0m</span>
             <span class="badge" id="badge-drift">DRIFT</span>
             <span class="badge boost" id="badge-boost">BOOST</span>
@@ -73,7 +74,7 @@
             <div class="gauge-track"><div class="gauge-fill hp" id="hud-hp-bar"></div></div>
             <span class="gauge-val" id="hud-hp-val">140</span>
           </div>
-          <div class="vehicle-meta" id="hud-vehicle-meta">BRUISER · Balanced Muscle</div>
+          <div class="vehicle-meta" id="hud-vehicle-meta">BRUISER</div>
         </div>
       </div>
     </div>

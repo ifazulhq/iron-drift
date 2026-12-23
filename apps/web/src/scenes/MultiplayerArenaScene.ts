@@ -1,0 +1,665 @@
+import * as pc from "playcanvas";
+import {
+  ABILITY_CONFIGS,
+  COLOR_PALETTE,
+  FOUNDRY_CAMERA_OBSTACLES,
+  FOUNDRY_PIT_LAYOUT,
+  MATCH_CONSTANTS,
+  NETWORK_CONSTANTS,
+  VEHICLE_IDS,
+  WEAPON_CONFIGS,
+  createSimulationScratch,
+  createVehicleState,
+  getVehicleConfig,
+  resolveFoundryCollisions,
+  stepVehicleSimulation,
+  type ArenaBounds,
+  type FurnacePhase,
+  type MineState,
+  type PickupState,
+  type ProjectileState,
+  type VehicleDefinition,
+  type VehicleId,
+  type VehicleSimState,
+  type WeaponId
+} from "@iron-drift/shared";
+import { FoundryPitBuilder } from "../arena/FoundryPitBuilder";
+import { InputManager } from "../controls/InputManager";
+import { ChaseCamera } from "../camera/ChaseCamera";
+import { VehicleVisual } from "../vehicles/VehicleVisual";
+import { SkidMarkPool } from "../rendering/SkidMarkPool";
+import { VehicleAudio } from "../audio/VehicleAudio";
+import { CombatAudio } from "../audio/CombatAudio";
+import { CombatVfxPool } from "../combat/CombatVfxPool";
+import {
+  NetworkClient,
+  type ConnectionStatus,
+  type NetMineSnapshot,
+  type NetPickupSnapshot,
+  type NetPlayerSnapshot,
+  type NetProjectileSnapshot
+} from "../network/NetworkClient";
+import {
+  SnapshotInterpolator,
+  type InterpolatedTransform
+} from "../network/SnapshotInterpolator";
+
+export interface MultiplayerTelemetry {
+  readonly connectionStatus: ConnectionStatus;
+  readonly statusDetail?: string;
+  readonly pingMs: number;
+  readonly playerCount: number;
+  readonly maxPlayers: number;
+  readonly roomId: string | null;
+  readonly vehicleId: VehicleId;
+  readonly displayName: string;
+  readonly speedMs: number;
+  readonly speedKmh: number;
+  readonly elevationM: number;
+  readonly boost: number;
+  readonly hp: number;
+  readonly maxHp: number;
+  readonly alive: boolean;
+  readonly score: number;
+  readonly kills: number;
+  readonly deaths: number;
+  readonly assists: number;
+  readonly specialWeaponName: string;
+  readonly hasSpecialWeapon: boolean;
+  readonly abilityName: string;
+  readonly abilityCooldown: number;
+  readonly slowed: boolean;
+  readonly invulnerable: boolean;
+  readonly isDrifting: boolean;
+  readonly isBoosting: boolean;
+  readonly hitMarkerFlash: boolean;
+  readonly damageFlash: boolean;
+  readonly killFeedText: string | null;
+  readonly furnacePhase: FurnacePhase;
+  readonly furnaceCountdown: number;
+  readonly scoreboard: ReadonlyArray<{
+    readonly sessionId: string;
+    readonly displayName: string;
+    readonly score: number;
+    readonly kills: number;
+    readonly deaths: number;
+    readonly isLocal: boolean;
+    readonly connected: boolean;
+  }>;
+  readonly muted: boolean;
+  readonly fps: number;
+  readonly rendererType: string;
+}
+
+const CAMERA_BOUNDS: ArenaBounds = {
+  halfWidth: FOUNDRY_PIT_LAYOUT.apothem - 0.5,
+  halfDepth: FOUNDRY_PIT_LAYOUT.apothem - 0.5
+};
+
+const FIXED_NET_DT = NETWORK_CONSTANTS.SIMULATION_DT; // 1/30s matching server tick
+
+interface RemoteVisualRig {
+  vehicleId: VehicleId;
+  visual: VehicleVisual;
+  simState: VehicleSimState;
+  alive: boolean;
+}
+
+/**
+ * Authoritative 6-player multiplayer scene inside THE FOUNDRY PIT.
+ *  - Local player uses client-side prediction + server acknowledgement reconciliation
+ *  - Remote players use Hermite + Quaternion SLERP snapshot interpolation (100ms buffer)
+ *  - Server owns HP, score, weapons, pickups, furnace, eliminations, and respawns
+ *  - Zero fake bots or simulated players
+ */
+export class MultiplayerArenaScene {
+  private readonly app: pc.Application;
+  private readonly rendererType: string;
+  private readonly arena: FoundryPitBuilder;
+  private readonly input: InputManager;
+  private readonly chaseCamera: ChaseCamera;
+  private readonly skidMarks: SkidMarkPool;
+  private readonly vehicleAudio: VehicleAudio;
+  private readonly combatAudio: CombatAudio;
+  private readonly vfx: CombatVfxPool;
+  private readonly interpolator = new SnapshotInterpolator();
+  private readonly net: NetworkClient;
+  private readonly scratch = createSimulationScratch();
+
+  private localConfig: VehicleDefinition;
+  private localPredicted: VehicleSimState;
+  private localVisual: VehicleVisual;
+  private localServerSnap: NetPlayerSnapshot | null = null;
+  private readonly remoteRigs = new Map<string, RemoteVisualRig>();
+  private readonly interpOut: InterpolatedTransform = {
+    x: 0,
+    y: 0,
+    z: 0,
+    yaw: 0,
+    visualRearYawDeg: 0,
+    visualBodyRollDeg: 0,
+    visualBodyPitchDeg: 0,
+    visualWheelSteerDeg: 0,
+    wheelSpinRad: 0
+  };
+
+  private latestProjectiles: ProjectileState[] = [];
+  private latestMines: MineState[] = [];
+  private latestPickups: PickupState[] = [];
+  private latestPlayers: NetPlayerSnapshot[] = [];
+  private furnacePhase: FurnacePhase = "IDLE";
+  private furnaceCountdown = 35;
+
+  private connectionStatus: ConnectionStatus = "CONNECTING";
+  private statusDetail: string | undefined;
+  private netSendAccum = 0;
+  private hitMarkerTimer = 0;
+  private damageFlashTimer = 0;
+  private killFeedText: string | null = null;
+  private killFeedTimer = 0;
+
+  private fpsAccumTime = 0;
+  private fpsFrameCount = 0;
+  private currentFps = 60;
+  private hudEmitAccum = 0;
+
+  private readonly onResize: () => void;
+  private readonly onTelemetry: (telemetry: MultiplayerTelemetry) => void;
+  private readonly displayName: string;
+
+  constructor(
+    canvas: HTMLCanvasElement,
+    onTelemetry: (telemetry: MultiplayerTelemetry) => void,
+    initialVehicle: VehicleId = "bruiser"
+  ) {
+    this.onTelemetry = onTelemetry;
+    this.displayName = `DRIVER-${Math.floor(100 + Math.random() * 899)}`;
+
+    const app = new pc.Application(canvas, {
+      graphicsDeviceOptions: {
+        antialias: true,
+        alpha: false,
+        powerPreference: "high-performance",
+        preferWebGpu: false
+      },
+      mouse: new pc.Mouse(canvas),
+      touch: new pc.TouchDevice(canvas),
+      keyboard: new pc.Keyboard(window)
+    });
+    this.app = app;
+
+    app.setCanvasFillMode(pc.FILLMODE_FILL_WINDOW);
+    app.setCanvasResolution(pc.RESOLUTION_AUTO);
+
+    this.onResize = () => app.resizeCanvas();
+    window.addEventListener("resize", this.onResize);
+
+    this.rendererType = app.graphicsDevice.isWebGL2
+      ? "WebGL 2"
+      : app.graphicsDevice.isWebGPU
+        ? "WebGPU"
+        : "WebGL";
+
+    this.arena = new FoundryPitBuilder(app);
+    this.chaseCamera = new ChaseCamera(app, COLOR_PALETTE.background);
+    this.skidMarks = new SkidMarkPool(app, 200);
+    this.vehicleAudio = new VehicleAudio();
+    this.combatAudio = new CombatAudio();
+    this.vfx = new CombatVfxPool(app);
+
+    this.localConfig = getVehicleConfig(initialVehicle);
+    this.localPredicted = createVehicleState("local", this.localConfig, 0, 0, 52, 0);
+    this.localVisual = new VehicleVisual(app, "local-player", this.localConfig, false);
+    this.chaseCamera.snapTo(this.localPredicted, this.localConfig);
+
+    this.input = new InputManager({
+      onSelectVehicle: (index) => {
+        const nextId = VEHICLE_IDS[index];
+        if (nextId) this.selectVehicle(nextId);
+      },
+      onToggleMute: () => this.toggleMute(),
+      onFireSpecial: () => this.net.sendAction("fire_special"),
+      onUseAbility: () => this.net.sendAction("use_ability")
+    });
+
+    this.net = new NetworkClient({
+      onStatusChange: (status, detail) => {
+        this.connectionStatus = status;
+        this.statusDetail = detail;
+      },
+      onStateSnapshot: (snap) => this.handleServerSnapshot(snap),
+      onExplosion: (evt) => {
+        this.vfx.spawnExplosion(evt);
+        this.combatAudio.playExplosion(evt.kind === "vehicle_wreck");
+        this.chaseCamera.addShake(evt.kind === "emp" ? 0.45 : 0.65);
+      },
+      onHit: (evt) => {
+        const myId = this.net.sessionId;
+        if (evt.attackerId === myId && evt.targetId !== myId && evt.damage > 0) {
+          this.hitMarkerTimer = 0.16;
+          this.combatAudio.playHitMarker();
+        }
+        if (evt.targetId === myId && evt.damage > 0) {
+          this.damageFlashTimer = 0.24;
+          this.chaseCamera.addShake(Math.min(0.6, evt.damage / 40));
+        }
+      },
+      onElimination: (evt) => {
+        const myId = this.net.sessionId;
+        if (evt.killerId === myId) {
+          this.combatAudio.playKillConfirm();
+          this.killFeedText = `ELIMINATED ${evt.victimName} +${MATCH_CONSTANTS.KILL_SCORE}`;
+        } else if (evt.victimId === myId) {
+          this.killFeedText = `DESTROYED BY ${evt.killerName ?? "ARENA"}`;
+        } else {
+          this.killFeedText = `${evt.killerName ?? "ARENA"} KO'D ${evt.victimName}`;
+        }
+        this.killFeedTimer = 3.2;
+      },
+      onBoostPad: (evt) => {
+        if (evt.playerId === this.net.sessionId) {
+          this.chaseCamera.addShake(0.25);
+        }
+      },
+      onPickup: (evt) => {
+        if (evt.playerId === this.net.sessionId) {
+          this.combatAudio.playPickup();
+        }
+      }
+    });
+
+    void this.net.connect(this.displayName, this.localConfig.id);
+
+    app.on("update", this.onUpdate, this);
+    app.start();
+  }
+
+  reconnect(): void {
+    void this.net.connect(this.displayName, this.localConfig.id);
+  }
+
+  selectVehicle(vehicleId: VehicleId): void {
+    if (this.localConfig.id === vehicleId) return;
+    this.localConfig = getVehicleConfig(vehicleId);
+    this.localVisual.destroy();
+    this.localVisual = new VehicleVisual(this.app, "local-player", this.localConfig, false);
+    this.localPredicted.vehicleId = vehicleId;
+    this.localPredicted.maxHp = this.localConfig.maxHp;
+    this.net.sendSelectVehicle(vehicleId);
+  }
+
+  toggleMute(): boolean {
+    const muted = this.vehicleAudio.toggleMute();
+    this.combatAudio.setMuted(muted);
+    return muted;
+  }
+
+  private handleServerSnapshot(snap: {
+    phase: string;
+    tick: number;
+    serverTimeMs: number;
+    furnacePhase: string;
+    furnaceCountdown: number;
+    players: NetPlayerSnapshot[];
+    projectiles: NetProjectileSnapshot[];
+    mines: NetMineSnapshot[];
+    pickups: NetPickupSnapshot[];
+  }): void {
+    this.latestPlayers = snap.players;
+    this.furnacePhase =
+      snap.furnacePhase === "ACTIVE" || snap.furnacePhase === "WARNING"
+        ? snap.furnacePhase
+        : "IDLE";
+    this.furnaceCountdown = snap.furnaceCountdown;
+
+    const myId = this.net.sessionId;
+    const seenRemotes = new Set<string>();
+
+    for (const p of snap.players) {
+      if (p.sessionId === myId) {
+        this.localServerSnap = p;
+        this.reconcileLocalPlayer(p);
+      } else {
+        seenRemotes.add(p.sessionId);
+        this.ensureRemoteRig(p);
+        this.interpolator.push(p.sessionId, {
+          timeMs: snap.serverTimeMs,
+          x: p.x,
+          y: p.y,
+          z: p.z,
+          vx: p.vx,
+          vy: p.vy,
+          vz: p.vz,
+          yaw: p.yaw,
+          visualRearYawDeg: p.visualRearYawDeg,
+          visualBodyRollDeg: p.visualBodyRollDeg,
+          visualBodyPitchDeg: p.visualBodyPitchDeg,
+          visualWheelSteerDeg: p.visualWheelSteerDeg,
+          wheelSpinRad: p.wheelSpinRad
+        });
+      }
+    }
+
+    // Remove departed remote players cleanly
+    for (const [id, rig] of this.remoteRigs.entries()) {
+      if (!seenRemotes.has(id)) {
+        rig.visual.destroy();
+        this.remoteRigs.delete(id);
+        this.interpolator.remove(id);
+      }
+    }
+
+    // Sync VFX arrays from server-authoritative snapshot
+    this.latestProjectiles = snap.projectiles.map((p) => ({
+      id: p.id,
+      kind: p.kind === "homing_rocket" ? "homing_rocket" : "autocannon",
+      ownerId: p.ownerId,
+      x: p.x,
+      y: p.y,
+      z: p.z,
+      vx: p.vx,
+      vy: p.vy,
+      vz: p.vz,
+      damage: 0,
+      hitRadius: 1,
+      splashRadius: 0,
+      age: 0,
+      maxLifetime: 5,
+      targetId: null,
+      active: true
+    }));
+
+    this.latestMines = snap.mines.map((m) => ({
+      id: m.id,
+      ownerId: m.ownerId,
+      x: m.x,
+      y: m.y,
+      z: m.z,
+      age: 0,
+      armTime: 1,
+      triggerRadius: 4.5,
+      damage: 55,
+      knockUpImpulse: 9.5,
+      maxLifetime: 25,
+      armed: m.armed,
+      active: true
+    }));
+
+    this.latestPickups = snap.pickups.map((pk) => ({
+      id: pk.id,
+      x: pk.x,
+      y: pk.y,
+      z: pk.z,
+      slotType: pk.slotType === "utility" ? "utility" : "weapon",
+      weaponId:
+        pk.weaponId === "proximity_mine" || pk.weaponId === "emp" || pk.weaponId === "nano_repair"
+          ? pk.weaponId
+          : "homing_rocket",
+      available: pk.available,
+      respawnTimer: 0
+    }));
+  }
+
+  /**
+   * Reconciles local predicted physics against authoritative server state:
+   * resets to server snapshot, drops acknowledged inputs, replays pending inputs.
+   */
+  private reconcileLocalPlayer(server: NetPlayerSnapshot): void {
+    this.net.acknowledgeInputs(server.lastAckSeq);
+
+    const prevX = this.localPredicted.x;
+    const prevZ = this.localPredicted.z;
+
+    this.localPredicted.x = server.x;
+    this.localPredicted.y = server.y;
+    this.localPredicted.z = server.z;
+    this.localPredicted.vx = server.vx;
+    this.localPredicted.vy = server.vy;
+    this.localPredicted.vz = server.vz;
+    this.localPredicted.yaw = server.yaw;
+    this.localPredicted.yawRate = server.yawRate;
+    this.localPredicted.speed = server.speed;
+    this.localPredicted.boost = server.boost;
+    this.localPredicted.hp = server.hp;
+    this.localPredicted.maxHp = server.maxHp;
+    this.localPredicted.isDrifting = server.isDrifting;
+    this.localPredicted.isBoosting = server.isBoosting;
+    this.localPredicted.wheelSpinRad = server.wheelSpinRad;
+
+    const pending = this.net.unacknowledgedInputs;
+    const slowMult = server.slowed ? 0.6 : 1;
+    for (let i = 0; i < pending.length; i++) {
+      const rec = pending[i];
+      if (!rec) continue;
+      stepVehicleSimulation(
+        this.localPredicted,
+        rec.input,
+        this.localConfig,
+        rec.dt * slowMult,
+        this.scratch
+      );
+      resolveFoundryCollisions(
+        this.localPredicted,
+        this.localConfig.dimensions.collisionRadius,
+        0,
+        rec.dt
+      );
+    }
+
+    // Small error smoothing to avoid visual jitter during minor latency spikes
+    const err = Math.hypot(this.localPredicted.x - prevX, this.localPredicted.z - prevZ);
+    if (err > 0.05 && err < 3.5 && server.alive) {
+      this.localPredicted.x = prevX + (this.localPredicted.x - prevX) * 0.45;
+      this.localPredicted.z = prevZ + (this.localPredicted.z - prevZ) * 0.45;
+    }
+  }
+
+  private ensureRemoteRig(p: NetPlayerSnapshot): void {
+    const vId: VehicleId =
+      p.vehicleId === "viper" || p.vehicleId === "titan" ? p.vehicleId : "bruiser";
+    const existing = this.remoteRigs.get(p.sessionId);
+    if (existing && existing.vehicleId === vId) {
+      existing.alive = p.alive;
+      return;
+    }
+    if (existing) {
+      existing.visual.destroy();
+    }
+    const cfg = getVehicleConfig(vId);
+    const visual = new VehicleVisual(this.app, `remote-${p.sessionId}`, cfg, false);
+    const simState = createVehicleState(p.sessionId, cfg, p.x, p.y, p.z, p.yaw);
+    this.remoteRigs.set(p.sessionId, { vehicleId: vId, visual, simState, alive: p.alive });
+  }
+
+  private onUpdate(rawDt: number): void {
+    const dt = Math.min(0.05, Math.max(0.001, rawDt));
+    const currentInput = this.input.sample();
+    const firingPrimary = this.input.isPrimaryFiring();
+
+    // Fixed 30 Hz input sending & client-side prediction
+    this.netSendAccum += dt;
+    while (this.netSendAccum >= FIXED_NET_DT) {
+      this.netSendAccum -= FIXED_NET_DT;
+      const alive = this.localServerSnap?.alive ?? true;
+      if (this.connectionStatus === "CONNECTED" && alive) {
+        this.net.sendInput(currentInput, firingPrimary, FIXED_NET_DT);
+        const slowMult = this.localServerSnap?.slowed ? 0.6 : 1;
+        stepVehicleSimulation(
+          this.localPredicted,
+          currentInput,
+          this.localConfig,
+          FIXED_NET_DT * slowMult,
+          this.scratch
+        );
+        resolveFoundryCollisions(
+          this.localPredicted,
+          this.localConfig.dimensions.collisionRadius,
+          0,
+          FIXED_NET_DT
+        );
+      }
+    }
+
+    // Sync local player visual
+    const localAlive = this.localServerSnap?.alive ?? true;
+    this.localVisual.root.enabled = localAlive;
+    this.localVisual.sync(
+      this.localPredicted,
+      currentInput.brake > 0.1 && this.localPredicted.forwardSpeed > 0.5,
+      dt
+    );
+
+    if (localAlive && this.localPredicted.isDrifting) {
+      this.skidMarks.emitPair(
+        this.localPredicted.x,
+        this.localPredicted.z,
+        this.localPredicted.yaw,
+        this.localConfig.dimensions.trackWidth,
+        this.localConfig.dimensions.wheelbase * 0.5,
+        this.localConfig.dimensions.wheelWidth,
+        dt,
+        this.localPredicted.y
+      );
+    }
+
+    // Interpolate all remote player vehicles using Hermite + Quaternion SLERP
+    const renderTimeMs = Date.now();
+    for (const [id, rig] of this.remoteRigs.entries()) {
+      rig.visual.root.enabled = rig.alive;
+      if (!rig.alive) continue;
+      if (this.interpolator.sample(id, renderTimeMs, this.interpOut)) {
+        rig.simState.x = this.interpOut.x;
+        rig.simState.y = this.interpOut.y;
+        rig.simState.z = this.interpOut.z;
+        rig.simState.yaw = this.interpOut.yaw;
+        rig.simState.visualRearYawDeg = this.interpOut.visualRearYawDeg;
+        rig.simState.visualBodyRollDeg = this.interpOut.visualBodyRollDeg;
+        rig.simState.visualBodyPitchDeg = this.interpOut.visualBodyPitchDeg;
+        rig.simState.visualWheelSteerDeg = this.interpOut.visualWheelSteerDeg;
+        rig.simState.wheelSpinRad = this.interpOut.wheelSpinRad;
+        rig.visual.sync(rig.simState, false, dt);
+      }
+    }
+
+    this.vfx.sync(this.latestProjectiles, this.latestMines, this.latestPickups, dt);
+
+    this.chaseCamera.update(
+      this.localPredicted,
+      this.localConfig,
+      dt,
+      FOUNDRY_CAMERA_OBSTACLES,
+      CAMERA_BOUNDS
+    );
+
+    this.arena.update(
+      {
+        phase: this.furnacePhase,
+        cycleTime: 0,
+        timeUntilActive: this.furnacePhase === "ACTIVE" ? 0 : this.furnaceCountdown,
+        timeRemainingInPhase: this.furnaceCountdown,
+        intensity: this.furnacePhase === "ACTIVE" ? 1 : this.furnacePhase === "WARNING" ? 0.7 : 0
+      },
+      this.chaseCamera.entity.getPosition(),
+      dt
+    );
+
+    this.vehicleAudio.update(this.localPredicted, this.localConfig);
+
+    this.hitMarkerTimer = Math.max(0, this.hitMarkerTimer - dt);
+    this.damageFlashTimer = Math.max(0, this.damageFlashTimer - dt);
+    if (this.killFeedTimer > 0) {
+      this.killFeedTimer = Math.max(0, this.killFeedTimer - dt);
+      if (this.killFeedTimer === 0) this.killFeedText = null;
+    }
+
+    this.fpsAccumTime += rawDt;
+    this.fpsFrameCount++;
+    if (this.fpsAccumTime >= 0.5) {
+      this.currentFps = Math.round(this.fpsFrameCount / this.fpsAccumTime);
+      this.fpsAccumTime = 0;
+      this.fpsFrameCount = 0;
+    }
+
+    this.hudEmitAccum += dt;
+    if (this.hudEmitAccum >= 0.05) {
+      this.hudEmitAccum = 0;
+      const ability = ABILITY_CONFIGS[this.localConfig.signatureAbility];
+      const spRaw = this.localServerSnap?.specialWeapon ?? "";
+      const spKey: WeaponId | null =
+        spRaw === "homing_rocket" ||
+        spRaw === "proximity_mine" ||
+        spRaw === "emp" ||
+        spRaw === "nano_repair"
+          ? spRaw
+          : null;
+
+      this.onTelemetry({
+        connectionStatus: this.connectionStatus,
+        statusDetail: this.statusDetail,
+        pingMs: this.net.currentPingMs,
+        playerCount: this.latestPlayers.length,
+        maxPlayers: MATCH_CONSTANTS.MAX_PLAYERS,
+        roomId: this.net.roomId,
+        vehicleId: this.localConfig.id,
+        displayName: this.displayName,
+        speedMs: this.localPredicted.speed,
+        speedKmh: Math.round(this.localPredicted.speed * 3.6),
+        elevationM: this.localPredicted.y,
+        boost: this.localServerSnap?.boost ?? this.localPredicted.boost,
+        hp: this.localServerSnap?.hp ?? this.localConfig.maxHp,
+        maxHp: this.localServerSnap?.maxHp ?? this.localConfig.maxHp,
+        alive: localAlive,
+        score: this.localServerSnap?.score ?? 0,
+        kills: this.localServerSnap?.kills ?? 0,
+        deaths: this.localServerSnap?.deaths ?? 0,
+        assists: this.localServerSnap?.assists ?? 0,
+        specialWeaponName: spKey ? WEAPON_CONFIGS[spKey].displayName : "EMPTY",
+        hasSpecialWeapon: Boolean(spKey),
+        abilityName: ability.displayName,
+        abilityCooldown: this.localServerSnap?.abilityCooldown ?? 0,
+        slowed: this.localServerSnap?.slowed ?? false,
+        invulnerable: this.localServerSnap?.invulnerable ?? false,
+        isDrifting: this.localPredicted.isDrifting,
+        isBoosting: this.localPredicted.isBoosting,
+        hitMarkerFlash: this.hitMarkerTimer > 0,
+        damageFlash: this.damageFlashTimer > 0,
+        killFeedText: this.killFeedText,
+        furnacePhase: this.furnacePhase,
+        furnaceCountdown: this.furnaceCountdown,
+        scoreboard: [...this.latestPlayers]
+          .sort((a, b) => b.score - a.score)
+          .map((p) => ({
+            sessionId: p.sessionId,
+            displayName: p.displayName,
+            score: p.score,
+            kills: p.kills,
+            deaths: p.deaths,
+            isLocal: p.sessionId === this.net.sessionId,
+            connected: p.connected
+          })),
+        muted: this.vehicleAudio.isMuted,
+        fps: this.currentFps,
+        rendererType: this.rendererType
+      });
+    }
+  }
+
+  destroy(): void {
+    window.removeEventListener("resize", this.onResize);
+    this.app.off("update", this.onUpdate, this);
+    this.net.destroy();
+    this.input.destroy();
+    this.vehicleAudio.destroy();
+    this.combatAudio.destroy();
+    this.vfx.destroy();
+    this.skidMarks.destroy();
+    this.localVisual.destroy();
+    for (const rig of this.remoteRigs.values()) {
+      rig.visual.destroy();
+    }
+    this.remoteRigs.clear();
+    this.arena.destroy();
+    this.chaseCamera.destroy();
+    this.app.destroy();
+  }
+}

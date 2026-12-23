@@ -124,6 +124,28 @@ button.active {
   color: var(--id-text-secondary);
 }
 
+.net-pill {
+  padding: 6px 12px;
+  background: rgba(27, 32, 36, 0.9);
+  border: 1px solid rgba(57, 185, 216, 0.45);
+  font-family: "Barlow Condensed", "Oswald", "Arial Narrow", sans-serif;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  font-variant-numeric: tabular-nums;
+  color: var(--id-secondary);
+}
+
+.net-pill.ok {
+  border-color: var(--id-success);
+  color: var(--id-success);
+}
+
+.net-pill.err {
+  border-color: var(--id-danger);
+  color: var(--id-danger);
+}
+
 .furnace-pill {
   padding: 6px 12px;
   background: rgba(27, 32, 36, 0.9);
