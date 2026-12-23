@@ -28,7 +28,7 @@ async function waitForHealth(url: string, timeoutMs = 8000): Promise<void> {
   throw new Error(`Server did not become healthy at ${url} within ${timeoutMs}ms`);
 }
 
-describe("Phase 4 — Authoritative 6-Player ArenaRoom Multiplayer", () => {
+describe("Phase 4 & 5 — Authoritative 6-Player ArenaRoom Multiplayer & Lifecycle", () => {
   const testPort = 2699;
   const httpUrl = `http://127.0.0.1:${testPort}`;
   const wsUrl = `ws://127.0.0.1:${testPort}`;
@@ -56,60 +56,103 @@ describe("Phase 4 — Authoritative 6-Player ArenaRoom Multiplayer", () => {
     }
   });
 
-  it("supports 6 concurrent real clients, rejects a 7th into a new room, and cleans up on leave", async () => {
+  it("supports 6 concurrent real clients in 3v3 TDM with balanced teams and rejects a 7th", async () => {
     const rooms: Room[] = [];
     const vehicles = ["viper", "bruiser", "titan", "viper", "bruiser", "titan"];
 
     for (let i = 0; i < 6; i++) {
       const client = new ColyseusClient(wsUrl);
       const room = await client.joinOrCreate("arena", {
-        displayName: `TESTER-${i + 1}`,
-        vehicleId: vehicles[i]
+        displayName: `TDM-${i + 1}`,
+        vehicleId: vehicles[i],
+        mode: "tdm",
+        roomCode: ""
       });
       rooms.push(room);
     }
 
-    await wait(250);
-    const firstState = rooms[0]?.state as { players?: { size: number } };
-    expect(firstState?.players?.size).toBe(6);
+    await wait(300);
+    const firstState = rooms[0]?.state as {
+      phase: string;
+      mode: string;
+      players: Map<string, { team: string }>;
+    };
+    expect(firstState.mode).toBe("tdm");
+    expect(firstState.players.size).toBe(6);
+    // Full 6-player public lobby automatically starts 5s countdown
+    expect(firstState.phase).toBe("COUNTDOWN");
 
-    // 7th client cannot enter the full 6-player room -> Colyseus allocates a separate room
-    const seventhClient = new ColyseusClient(wsUrl);
-    const overflowRoom = await seventhClient.joinOrCreate("arena", {
-      displayName: "OVERFLOW",
-      vehicleId: "viper"
+    let alpha = 0;
+    let bravo = 0;
+    firstState.players.forEach((p) => {
+      if (p.team === "alpha") alpha++;
+      else if (p.team === "bravo") bravo++;
     });
-    expect(overflowRoom.roomId).not.toBe(rooms[0]?.roomId);
-    await overflowRoom.leave(true);
+    expect(alpha).toBe(3);
+    expect(bravo).toBe(3);
 
-    for (const r of rooms) {
-      await r.leave(true);
-    }
+    // 7th client cannot enter full room -> new room allocated
+    const seventh = new ColyseusClient(wsUrl);
+    const overflow = await seventh.joinOrCreate("arena", {
+      displayName: "OVERFLOW",
+      vehicleId: "viper",
+      mode: "tdm",
+      roomCode: ""
+    });
+    expect(overflow.roomId).not.toBe(rooms[0]?.roomId);
+    await overflow.leave(true);
+
+    for (const r of rooms) await r.leave(true);
     await wait(200);
   }, 15000);
 
-  it("acknowledges sequenced inputs, moves authoritatively, rejects invalid/duplicate input, and responds to ping", async () => {
+  it("runs WAITING -> COUNTDOWN -> ACTIVE lifecycle, validates input, moves authoritatively, and responds to ping", async () => {
     const c1 = new ColyseusClient(wsUrl);
     const c2 = new ColyseusClient(wsUrl);
-    const r1 = await c1.joinOrCreate("arena", { displayName: "DRIVER-A", vehicleId: "viper" });
-    const r2 = await c2.joinOrCreate("arena", { displayName: "DRIVER-B", vehicleId: "titan" });
+    const r1 = await c1.joinOrCreate("arena", {
+      displayName: "DRIVER-A",
+      vehicleId: "viper",
+      mode: "ffa",
+      roomCode: ""
+    });
+    const r2 = await c2.joinOrCreate("arena", {
+      displayName: "DRIVER-B",
+      vehicleId: "titan",
+      mode: "ffa",
+      roomCode: ""
+    });
     r1.onMessage(NET_MESSAGES.PICKUP, () => undefined);
     r2.onMessage(NET_MESSAGES.PICKUP, () => undefined);
 
-    await wait(220);
-
+    await wait(200);
     const state1 = r1.state as {
-      players: Map<string, { x: number; z: number; speed: number; lastAckSeq: number; hp: number }>;
+      phase: string;
+      matchTimeRemaining: number;
+      players: Map<string, { x: number; z: number; lastAckSeq: number; ready: boolean }>;
       pickups: Map<string, { available: boolean }>;
     };
-    const p1Before = state1.players.get(r1.sessionId);
-    expect(p1Before).toBeDefined();
+    expect(state1.phase).toBe("WAITING");
     expect(state1.pickups.size).toBe(8);
 
+    // Both players mark ready -> triggers 5s COUNTDOWN
+    r1.send(NET_MESSAGES.READY, { ready: true });
+    r2.send(NET_MESSAGES.READY, { ready: true });
+    await wait(200);
+    expect(state1.phase).toBe("COUNTDOWN");
+
+    // Wait for 5s countdown to transition into ACTIVE
+    const deadline = Date.now() + 8000;
+    while (state1.phase !== "ACTIVE" && Date.now() < deadline) {
+      await wait(120);
+    }
+    expect(state1.phase).toBe("ACTIVE");
+    expect(state1.matchTimeRemaining).toBeGreaterThan(170);
+
+    const p1Before = state1.players.get(r1.sessionId);
     const startX = p1Before?.x ?? 0;
     const startZ = p1Before?.z ?? 0;
 
-    // Send poisoned input (NaN throttle) — must be rejected
+    // Poisoned NaN input rejected
     r1.send(NET_MESSAGES.INPUT, {
       seq: 1,
       throttle: Number.NaN,
@@ -120,7 +163,7 @@ describe("Phase 4 — Authoritative 6-Player ArenaRoom Multiplayer", () => {
       firePrimary: false
     });
 
-    // Send valid accelerating + firing inputs
+    // Valid inputs advance movement & acks
     for (let seq = 1; seq <= 15; seq++) {
       r1.send(NET_MESSAGES.INPUT, {
         seq,
@@ -134,7 +177,7 @@ describe("Phase 4 — Authoritative 6-Player ArenaRoom Multiplayer", () => {
       await wait(34);
     }
 
-    // Send duplicate stale seq — must NOT overwrite lastAckSeq
+    // Stale duplicate seq ignored
     r1.send(NET_MESSAGES.INPUT, {
       seq: 5,
       throttle: 0,
@@ -146,16 +189,10 @@ describe("Phase 4 — Authoritative 6-Player ArenaRoom Multiplayer", () => {
     });
 
     await wait(250);
-
     const p1After = state1.players.get(r1.sessionId);
-    expect(p1After).toBeDefined();
     expect(p1After?.lastAckSeq).toBe(15);
-    const movedDist = Math.hypot((p1After?.x ?? 0) - startX, (p1After?.z ?? 0) - startZ);
-    expect(movedDist).toBeGreaterThan(2.0);
-    expect(Number.isFinite(p1After?.x ?? Number.NaN)).toBe(true);
-    expect(Number.isFinite(p1After?.z ?? Number.NaN)).toBe(true);
+    expect(Math.hypot((p1After?.x ?? 0) - startX, (p1After?.z ?? 0) - startZ)).toBeGreaterThan(2.0);
 
-    // Ping/pong RTT contract check
     const pong = await new Promise<{ clientTimeMs: number; serverTimeMs: number }>((resolve) => {
       r1.onMessage(NET_MESSAGES.PONG, (msg: { clientTimeMs: number; serverTimeMs: number }) =>
         resolve(msg)
@@ -168,40 +205,53 @@ describe("Phase 4 — Authoritative 6-Player ArenaRoom Multiplayer", () => {
     await r1.leave(true);
     await r2.leave(true);
     await wait(150);
-  }, 15000);
+  }, 20000);
 
-  it("supports unexpected disconnect reconnection with preserved identity", async () => {
-    const c1 = new ColyseusClient(wsUrl);
-    const r1 = await c1.joinOrCreate("arena", {
-      displayName: "RECONNECT-ME",
-      vehicleId: "bruiser"
+  it("supports private room code creation and reconnect preserving identity", async () => {
+    const hostClient = new ColyseusClient(wsUrl);
+    const hostRoom = await hostClient.create("arena", {
+      displayName: "HOST",
+      vehicleId: "bruiser",
+      mode: "ffa",
+      isPrivate: true,
+      roomCode: "IRON42"
     });
-    const c2 = new ColyseusClient(wsUrl);
-    const r2 = await c2.joinOrCreate("arena", {
-      displayName: "OBSERVER",
-      vehicleId: "viper"
-    });
-
-    const originalSessionId = r1.sessionId;
-    const token = r1.reconnectionToken;
     await wait(180);
 
-    // Simulate non-consented network drop (4000 is Colyseus CONSENTED code; use 4001 / drop)
-    const rawConn = (r1 as unknown as { connection: { close: (code?: number) => void } }).connection;
+    const joinerClient = new ColyseusClient(wsUrl);
+    const joinerRoom = await joinerClient.joinOrCreate("arena", {
+      displayName: "FRIEND",
+      vehicleId: "viper",
+      mode: "ffa",
+      isPrivate: true,
+      roomCode: "IRON42"
+    });
+    expect(joinerRoom.roomId).toBe(hostRoom.roomId);
+
+    const originalSessionId = hostRoom.sessionId;
+    const token = hostRoom.reconnectionToken;
+    await wait(150);
+
+    const rawConn = (hostRoom as unknown as { connection: { close: (code?: number) => void } }).connection;
     rawConn.close(4001);
     await wait(220);
 
-    // Reconnect using Colyseus reconnectionToken
-    const c1Retry = new ColyseusClient(wsUrl);
-    const r1Resumed = await c1Retry.reconnect(token);
-    expect(r1Resumed.sessionId).toBe(originalSessionId);
+    const retryClient = new ColyseusClient(wsUrl);
+    const resumed = await retryClient.reconnect(token);
+    expect(resumed.sessionId).toBe(originalSessionId);
 
     await wait(200);
-    const obsState = r2.state as { players: Map<string, { connected: boolean }> };
-    expect(obsState.players.get(originalSessionId)?.connected).toBe(true);
+    const joinerState = joinerRoom.state as {
+      isPrivate: boolean;
+      roomCode: string;
+      players: Map<string, { connected: boolean }>;
+    };
+    expect(joinerState.isPrivate).toBe(true);
+    expect(joinerState.roomCode).toBe("IRON42");
+    expect(joinerState.players.get(originalSessionId)?.connected).toBe(true);
 
-    await r1Resumed.leave(true);
-    await r2.leave(true);
+    await resumed.leave(true);
+    await joinerRoom.leave(true);
     await wait(150);
   }, 15000);
 });
