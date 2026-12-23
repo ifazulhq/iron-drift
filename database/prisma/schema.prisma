@@ -1,5 +1,4 @@
-// IRON DRIFT — Prisma Schema (Phase 7: Guest Identity, Sessions & Match Persistence)
-// Progression, cosmetics, seasons, and leaderboards expand in Phases 8–10.
+// IRON DRIFT — Prisma Schema (Phase 9: Complete Progression, Inventory, Achievements & Seasons)
 
 generator client {
   provider = "prisma-client-js"
@@ -12,17 +11,21 @@ datasource db {
 }
 
 model Player {
-  id           String             @id @default(cuid())
-  displayName  String             @db.VarChar(24)
-  isGuest      Boolean            @default(true)
-  accountLevel Int                @default(1)
-  xp           Int                @default(0)
-  createdAt    DateTime           @default(now())
-  updatedAt    DateTime           @updatedAt
+  id           String              @id @default(cuid())
+  displayName  String              @db.VarChar(24)
+  isGuest      Boolean             @default(true)
+  accountLevel Int                 @default(1)
+  xp           Int                 @default(0)
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
 
   sessions     PlayerSession[]
   stats        PlayerStats?
   matches      MatchParticipant[]
+  vehicles     PlayerVehicle[]
+  inventory    PlayerInventory[]
+  achievements PlayerAchievement[]
+  leaderboard  LeaderboardEntry[]
 
   @@map("players")
 }
@@ -103,4 +106,110 @@ model PlayerStats {
   player       Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
 
   @@map("player_stats")
+}
+
+model Vehicle {
+  id          String          @id @db.VarChar(16)
+  displayName String          @db.VarChar(32)
+  role        String          @db.VarChar(48)
+  isLaunch    Boolean         @default(true)
+
+  owners      PlayerVehicle[]
+
+  @@map("vehicles")
+}
+
+model PlayerVehicle {
+  playerId     String
+  vehicleId    String   @db.VarChar(16)
+  xp           Int      @default(0)
+  masteryLevel Int      @default(1)
+  unlocked     Boolean  @default(true)
+  updatedAt    DateTime @updatedAt
+
+  player       Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  vehicle      Vehicle  @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+
+  @@id([playerId, vehicleId])
+  @@map("player_vehicles")
+}
+
+model Cosmetic {
+  id              String            @id @db.VarChar(48)
+  category        String            @db.VarChar(24)
+  name            String            @db.VarChar(48)
+  hex             String            @db.VarChar(16)
+  defaultUnlocked Boolean           @default(false)
+
+  owners          PlayerInventory[]
+
+  @@map("cosmetics")
+}
+
+model PlayerInventory {
+  playerId   String
+  cosmeticId String   @db.VarChar(48)
+  source     String   @default("default") @db.VarChar(32)
+  unlockedAt DateTime @default(now())
+
+  player     Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  cosmetic   Cosmetic @relation(fields: [cosmeticId], references: [id], onDelete: Cascade)
+
+  @@id([playerId, cosmeticId])
+  @@map("player_inventory")
+}
+
+model Achievement {
+  id          String              @id @db.VarChar(48)
+  title       String              @db.VarChar(64)
+  description String              @db.VarChar(160)
+  target      Int
+  xpReward    Int
+
+  unlocks     PlayerAchievement[]
+
+  @@map("achievements")
+}
+
+model PlayerAchievement {
+  playerId      String
+  achievementId String      @db.VarChar(48)
+  progress      Int         @default(0)
+  unlockedAt    DateTime    @default(now())
+
+  player        Player      @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  achievement   Achievement @relation(fields: [achievementId], references: [id], onDelete: Cascade)
+
+  @@id([playerId, achievementId])
+  @@map("player_achievements")
+}
+
+model Season {
+  id        String             @id @db.VarChar(32)
+  slug      String             @unique @db.VarChar(48)
+  name      String             @db.VarChar(80)
+  isActive  Boolean            @default(false)
+  startsAt  DateTime           @default(now())
+  endsAt    DateTime?
+
+  entries   LeaderboardEntry[]
+
+  @@map("seasons")
+}
+
+model LeaderboardEntry {
+  seasonId  String   @db.VarChar(32)
+  playerId  String
+  rating    Int      @default(1000)
+  wins      Int      @default(0)
+  kills     Int      @default(0)
+  matches   Int      @default(0)
+  updatedAt DateTime @updatedAt
+
+  season    Season   @relation(fields: [seasonId], references: [id], onDelete: Cascade)
+  player    Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@id([seasonId, playerId])
+  @@index([seasonId, rating(sort: Desc)])
+  @@map("leaderboard_entries")
 }
