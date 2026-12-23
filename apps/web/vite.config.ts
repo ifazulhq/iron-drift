@@ -13,6 +13,15 @@ export default defineConfig({
   build: {
     target: "es2022",
     outDir: "dist",
-    sourcemap: true
+    sourcemap: true,
+    chunkSizeWarningLimit: 1800,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          playcanvas: ["playcanvas"],
+          colyseus: ["colyseus.js"]
+        }
+      }
+    }
   }
 });
