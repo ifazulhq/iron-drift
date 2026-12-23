@@ -56,6 +56,16 @@ Overall project status: Complete playable 3D multiplayer vehicular combat game &
 
 ---
 
+# 3B. VISUAL TRANSFORMATION TRACKER (SUPPLEMENTAL — `docs/VISUAL_TRANSFORMATION_SPEC.md`)
+
+| Step | Scope | Status |
+|---|---|---|
+| Step 1 | Baseline & Visual Foundation (`VISUAL_TRANSFORMATION_SPEC.md`, Hybrid Asset Strategy manifest/licenses, self-hosted `Barlow Condensed`/`Inter`, `sw.js` v3 media cache, `RenderPipeline.ts` ACES2 + shadow tiers, `AssetLoader.ts`, `low`/`medium`/`high`/`ultra` presets, `GarageScene` listener cleanup fix) | COMPLETED (verified builds/tests; Chrome DevTools capture blocked by `BLK-001`) |
+| Step 2 | Pilot Vehicle Vertical Slice — `Bruiser` GLB | PENDING APPROVAL |
+| Step 3–8 | Garage/Menu Overhaul, `Viper`/`Titan`, Foundry Pit Modular Kit, VFX, HUD Redesign, Expansion Assets | PENDING |
+
+---
+
 # 4. COMPLETED WORK — PHASE 12 (2026-12-23)
 
 - **12.1 & 12.4 Server Hardening:** Added `apps/server/src/security/httpSecurity.ts` (security headers + per-IP sliding-window HTTP rate limiter) and `apps/server/src/monitoring/metrics.ts` (`GET /api/metrics` with RSS/heap memory, room/player/spectator counts, rolling 30 Hz simulation tick `avgMs`/`p95Ms`/`maxMs`, and rate-limited suspicious event logging). Added production env validation warnings in `apps/server/src/config.ts`, `64kb` JSON limit, and instrumented `ArenaRoom.ts`.
@@ -72,11 +82,11 @@ Overall project status: Complete playable 3D multiplayer vehicular combat game &
 |---|---|---|
 | Prisma schema validation (`db:validate`) | PASS | Valid |
 | Live PostgreSQL migrations & seeds | PASS | 3 migrations applied; `7` vehicles, `31` cosmetics |
-| Unit tests (11 suites) | PASS | `60/60` passed |
+| Unit tests (12 suites) | PASS | `65/65` passed (includes `assetManifest.test.ts` & updated `uiSettings.test.ts`) |
 | Multiplayer integration (`arenaRoom.test.ts`) | PASS | `4/4` passed |
 | Performance & Load (`loadAndTick.test.ts`) | PASS | `2/2` passed (18 live clients across 3 rooms + 10,000-tick benchmark) |
 | Server build (`tsc -b`) | PASS | 0 errors |
-| Web Vite build (chunked) | PASS | `app` `188.28 kB` (`53.09 kB` gzip), `colyseus` `127.86 kB`, `playcanvas` `2,136.05 kB` |
+| Web Vite build (chunked + self-hosted fonts) | PASS | `app` `190.78 kB` (`53.85 kB` gzip), `colyseus` `127.86 kB`, `playcanvas` `2,136.10 kB`, Latin `woff2` fonts bundled |
 | Workspace typecheck (`-r typecheck`) | PASS | 5/5 projects, 0 errors |
 | ESLint (`eslint .`) | PASS | 0 errors, 0 warnings |
 
@@ -84,6 +94,7 @@ Overall project status: Complete playable 3D multiplayer vehicular combat game &
 
 # 6. KNOWN ISSUES / RESIDUAL NOTES
 
-- **BLK-001:** Automated headless Chrome visual inspection (`DevToolsActivePort` missing) and physical Android/iOS manual QA should be performed on staging prior to public launch.
+- **BLK-001:** Automated headless Chrome visual inspection (`DevToolsActivePort` missing) and physical Android/iOS manual QA should be performed on staging prior to public launch. Baseline visual audit was verified against the owner-supplied gameplay recording (`Screen Recording 2026-12-23 201401.mp4`), which also confirmed: (1) `PHANTOM`/`RAPTOR`/`HAVOC`/`WARDEN` fall back to `TITAN` silhouette in `VehicleVisual.ts`, (2) `torus` uniform scaling inflates `lane-ring-outer` and `turntable-ring` tube thickness, (3) steam vents use matte spheres, and (4) `hud-top` wraps to two rows.
+- Zero 3D GLB models/HDRIs/PBR textures have been acquired yet (`assets/manifests/LICENSES.md` tracks them as `PENDING ACQUISITION`).
 - Expansion arenas (`neon_district`, `dust_devil`, `frostbite`) share Foundry Pit collision geometry with distinct palettes, lighting, fog, traction, and hazard profiles.
 - Horizontal multi-node scaling requires moving rate limits, presence, and replay ring buffer to Redis.

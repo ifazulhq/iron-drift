@@ -10,6 +10,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@fontsource/barlow-condensed": "^5.3.1",
+    "@fontsource/inter": "^5.3.2",
     "@iron-drift/assets": "workspace:*",
     "@iron-drift/shared": "workspace:*",
     "@iron-drift/ui": "workspace:*",

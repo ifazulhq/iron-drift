@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "project": "IRON DRIFT",
+  "strategy": "hybrid",
+  "notes": "Contains only assets actually present in the repository. Planned 3D models, textures, and HDRIs are tracked in LICENSES.md as PENDING ACQUISITION until approved and integrated.",
+  "assets": [
+    {
+      "id": "font-barlow-condensed",
+      "displayName": "Barlow Condensed (700, 800)",
+      "category": "font",
+      "source": "@fontsource/barlow-condensed (npm, self-hosted via Vite)",
+      "author": "Jeremy Tribby / Fontsource",
+      "license": "SIL OFL 1.1",
+      "licenseUrl": "https://openfontlicense.org/",
+      "attributionRequired": false,
+      "commercialUseAllowed": true,
+      "modifications": "Subsetted to Latin weights 700 and 800 via CSS import",
+      "format": "woff2",
+      "path": "@fontsource/barlow-condensed/latin-700.css",
+      "dependencies": ["@fontsource/barlow-condensed/latin-800.css"],
+      "qualityTier": "shared",
+      "approvalStatus": "approved"
+    },
+    {
+      "id": "font-inter",
+      "displayName": "Inter (400, 600, 700)",
+      "category": "font",
+      "source": "@fontsource/inter (npm, self-hosted via Vite)",
+      "author": "Rasmus Andersson / Fontsource",
+      "license": "SIL OFL 1.1",
+      "licenseUrl": "https://openfontlicense.org/",
+      "attributionRequired": false,
+      "commercialUseAllowed": true,
+      "modifications": "Subsetted to Latin weights 400, 600, and 700 via CSS import",
+      "format": "woff2",
+      "path": "@fontsource/inter/latin-400.css",
+      "dependencies": [
+        "@fontsource/inter/latin-600.css",
+        "@fontsource/inter/latin-700.css"
+      ],
+      "qualityTier": "shared",
+      "approvalStatus": "approved"
+    }
+  ]
+}

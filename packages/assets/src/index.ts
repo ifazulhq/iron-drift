@@ -1,11 +1,179 @@
+export type AssetCategory =
+  | "vehicle"
+  | "environment"
+  | "prop"
+  | "material"
+  | "texture"
+  | "hdri"
+  | "vfx"
+  | "audio"
+  | "ui"
+  | "font";
+
+export type AssetQualityTier = "low" | "medium" | "high" | "ultra" | "shared";
+
+export type AssetApprovalStatus =
+  | "planned"
+  | "pending_review"
+  | "approved"
+  | "deprecated";
+
+export type RuntimeAssetFormat =
+  | "glb"
+  | "gltf"
+  | "ktx2"
+  | "basis"
+  | "png"
+  | "webp"
+  | "jpg"
+  | "hdr"
+  | "dds"
+  | "woff2"
+  | "ogg"
+  | "mp3"
+  | "wav";
+
+export interface AssetLodEntry {
+  readonly level: 0 | 1 | 2;
+  readonly path: string;
+  readonly maxDistanceM: number;
+  readonly triangleCount?: number;
+}
+
+export interface AssetLicenseInfo {
+  readonly source: string;
+  readonly author: string;
+  readonly license: string;
+  readonly licenseUrl?: string;
+  readonly attributionRequired: boolean;
+  readonly commercialUseAllowed: boolean;
+  readonly modifications?: string;
+}
+
 export interface AssetManifestEntry {
   readonly id: string;
-  readonly type: "model" | "texture" | "audio" | "material";
+  readonly displayName: string;
+  readonly category: AssetCategory;
+  readonly format: RuntimeAssetFormat;
+  /** Public runtime URL or package import specifier (never fake paths). */
   readonly path: string;
+  readonly qualityTier: AssetQualityTier;
+  readonly approvalStatus: AssetApprovalStatus;
+  readonly license: AssetLicenseInfo;
+  readonly fileSizeBytes?: number;
+  readonly textureDimensions?: string;
+  readonly triangleCount?: number;
+  readonly materialCount?: number;
+  readonly lods?: readonly AssetLodEntry[];
+  readonly dependencies?: readonly string[];
+  /** Optional content hash or version tag used for cache busting. */
+  readonly version?: string;
+}
+
+export interface AssetValidationResult {
+  readonly valid: boolean;
+  readonly errors: readonly string[];
 }
 
 /**
- * Placeholder asset manifest for Phase 0.
- * Vehicle, arena, and audio asset entries will be populated starting in Phase 1.
+ * Authoritative runtime asset manifest matching assets/manifests/asset-manifest.json.
+ * Only assets ACTUALLY present in the repository are listed here.
+ * Vehicle/environment GLBs will be added after owner approval during acquisition steps.
  */
-export const ASSET_MANIFEST: readonly AssetManifestEntry[] = [];
+export const ASSET_MANIFEST: readonly AssetManifestEntry[] = [
+  {
+    id: "font-barlow-condensed",
+    displayName: "Barlow Condensed (700, 800)",
+    category: "font",
+    format: "woff2",
+    path: "@fontsource/barlow-condensed/latin-700.css",
+    qualityTier: "shared",
+    approvalStatus: "approved",
+    dependencies: ["@fontsource/barlow-condensed/latin-800.css"],
+    license: {
+      source: "@fontsource/barlow-condensed (npm)",
+      author: "Jeremy Tribby / Fontsource",
+      license: "SIL OFL 1.1",
+      licenseUrl: "https://openfontlicense.org/",
+      attributionRequired: false,
+      commercialUseAllowed: true,
+      modifications: "Self-hosted Latin weights 700 and 800 bundled via Vite"
+    }
+  },
+  {
+    id: "font-inter",
+    displayName: "Inter (400, 600, 700)",
+    category: "font",
+    format: "woff2",
+    path: "@fontsource/inter/latin-400.css",
+    qualityTier: "shared",
+    approvalStatus: "approved",
+    dependencies: [
+      "@fontsource/inter/latin-600.css",
+      "@fontsource/inter/latin-700.css"
+    ],
+    license: {
+      source: "@fontsource/inter (npm)",
+      author: "Rasmus Andersson / Fontsource",
+      license: "SIL OFL 1.1",
+      licenseUrl: "https://openfontlicense.org/",
+      attributionRequired: false,
+      commercialUseAllowed: true,
+      modifications: "Self-hosted Latin weights 400, 600, and 700 bundled via Vite"
+    }
+  }
+];
+
+export function getAssetById(
+  id: string,
+  manifest: readonly AssetManifestEntry[] = ASSET_MANIFEST
+): AssetManifestEntry | undefined {
+  for (let i = 0; i < manifest.length; i++) {
+    const entry = manifest[i];
+    if (entry && entry.id === id) return entry;
+  }
+  return undefined;
+}
+
+export function getAssetsByCategory(
+  category: AssetCategory,
+  manifest: readonly AssetManifestEntry[] = ASSET_MANIFEST
+): AssetManifestEntry[] {
+  return manifest.filter((entry) => entry.category === category);
+}
+
+/**
+ * Validates required provenance, license, and metadata fields on a manifest entry.
+ * Rejects assets without commercial permission or empty source/license strings.
+ */
+export function validateAssetManifestEntry(
+  entry: AssetManifestEntry
+): AssetValidationResult {
+  const errors: string[] = [];
+
+  if (!entry.id.trim()) errors.push("id is required");
+  if (!entry.displayName.trim()) errors.push("displayName is required");
+  if (!entry.path.trim()) errors.push("path is required");
+  if (!entry.license.source.trim()) errors.push("license.source is required");
+  if (!entry.license.author.trim()) errors.push("license.author is required");
+  if (!entry.license.license.trim()) errors.push("license.license is required");
+  if (entry.approvalStatus === "approved" && !entry.license.commercialUseAllowed) {
+    errors.push("approved assets must permit commercial use");
+  }
+  if (entry.fileSizeBytes !== undefined && entry.fileSizeBytes < 0) {
+    errors.push("fileSizeBytes must be non-negative");
+  }
+  if (entry.triangleCount !== undefined && entry.triangleCount < 0) {
+    errors.push("triangleCount must be non-negative");
+  }
+  if (entry.lods) {
+    for (const lod of entry.lods) {
+      if (!lod.path.trim()) errors.push(`LOD${lod.level} path is required`);
+      if (lod.maxDistanceM <= 0) {
+        errors.push(`LOD${lod.level} maxDistanceM must be positive`);
+      }
+    }
+  }
+
+  return { valid: errors.length === 0, errors };
+}

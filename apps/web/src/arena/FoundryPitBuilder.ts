@@ -56,6 +56,7 @@ function createMat(
  */
 export class FoundryPitBuilder {
   readonly root: pc.Entity;
+  readonly primaryKeyLight: pc.LightComponent;
   private readonly materials: pc.StandardMaterial[] = [];
   private readonly furnaceCoreMat: pc.StandardMaterial;
   private readonly furnacePlume: pc.Entity;
@@ -138,7 +139,7 @@ export class FoundryPitBuilder {
       this.boostMat
     );
 
-    this.setupLightingAndAtmosphere();
+    this.primaryKeyLight = this.setupLightingAndAtmosphere();
     this.buildFloor(floorMat, laneMat, hazardMat);
     this.buildPerimeterWalls(steelMat, ribMat, hazardMat);
     this.buildCentralPlatformAndRamps(deckMat, rampMat, steelMat, hazardMat);
@@ -234,7 +235,7 @@ export class FoundryPitBuilder {
     return e;
   }
 
-  private setupLightingAndAtmosphere(): void {
+  private setupLightingAndAtmosphere(): pc.LightComponent {
     const pal = getArenaConfig(this.arenaId).palette;
     const fogColor = new pc.Color().fromString(pal.skyHex);
     // Cinematic industrial steel contrast with subtle arena-tuned bounce
@@ -270,6 +271,12 @@ export class FoundryPitBuilder {
     coolRim.setEulerAngles(28, -148, 0);
     this.root.addChild(coolRim);
     this.entityCount += 2;
+
+    const keyComp = keyLight.light;
+    if (!keyComp) {
+      throw new Error("Failed to attach Foundry Pit key light");
+    }
+    return keyComp;
   }
 
   private buildFloor(

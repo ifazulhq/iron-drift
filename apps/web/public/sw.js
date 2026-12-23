@@ -1,22 +1,31 @@
-// IRON DRIFT — Static Shell & Asset Service Worker (Phase 12.6)
-// Caches immutable hashed bundles (Cache-First) and static shell (Network-First).
-// NEVER caches live multiplayer, WebSockets, health checks, or /api/* responses.
+// IRON DRIFT — Static Shell & Asset Service Worker (Visual Foundation v3)
+// - Hashed Vite bundles (/assets/*): Cache-First for instant repeat launches
+// - Unhashed runtime 3D media (/models/*, /textures/*, /environments/*, /hdri/*):
+//   Stale-While-Revalidate in a dedicated cache so updated GLBs/HDRIs refresh cleanly
+// - HTML / shell: Network-First with offline fallback
+// - NEVER caches live multiplayer, WebSockets, health checks, or /api/* responses.
 
-const CACHE_NAME = "iron-drift-shell-v2";
+const SHELL_CACHE = "iron-drift-shell-v3";
+const MEDIA_CACHE = "iron-drift-media-v1";
 const SHELL_ASSETS = ["/", "/index.html", "/manifest.webmanifest", "/icon.svg"];
+const MEDIA_PREFIXES = ["/models/", "/textures/", "/environments/", "/hdri/"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL_ASSETS)).then(() => self.skipWaiting())
+    caches
+      .open(SHELL_CACHE)
+      .then((cache) => cache.addAll(SHELL_ASSETS))
+      .then(() => self.skipWaiting())
   );
 });
 
 self.addEventListener("activate", (event) => {
+  const allowed = new Set([SHELL_CACHE, MEDIA_CACHE]);
   event.waitUntil(
     caches
       .keys()
       .then((keys) =>
-        Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+        Promise.all(keys.filter((k) => !allowed.has(k)).map((k) => caches.delete(k)))
       )
       .then(() => self.clients.claim())
   );
@@ -37,7 +46,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Immutable hashed Vite bundles -> Cache-First for instant repeat launches
+  // Immutable hashed Vite bundles (JS, CSS, self-hosted woff2 fonts) -> Cache-First
   if (url.pathname.startsWith("/assets/")) {
     event.respondWith(
       caches.match(req).then((cached) => {
@@ -45,11 +54,31 @@ self.addEventListener("fetch", (event) => {
         return fetch(req).then((res) => {
           if (res.ok && res.type === "basic") {
             const copy = res.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+            caches.open(SHELL_CACHE).then((cache) => cache.put(req, copy));
           }
           return res;
         });
       })
+    );
+    return;
+  }
+
+  // Unhashed 3D models, PBR textures, and HDRIs -> Stale-While-Revalidate
+  if (MEDIA_PREFIXES.some((prefix) => url.pathname.startsWith(prefix))) {
+    event.respondWith(
+      caches.open(MEDIA_CACHE).then((cache) =>
+        cache.match(req).then((cached) => {
+          const networkPromise = fetch(req)
+            .then((res) => {
+              if (res.ok && res.type === "basic") {
+                cache.put(req, res.clone());
+              }
+              return res;
+            })
+            .catch(() => cached);
+          return cached || networkPromise;
+        })
+      )
     );
     return;
   }
@@ -60,7 +89,7 @@ self.addEventListener("fetch", (event) => {
       .then((res) => {
         if (res.ok && res.type === "basic") {
           const copy = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+          caches.open(SHELL_CACHE).then((cache) => cache.put(req, copy));
         }
         return res;
       })

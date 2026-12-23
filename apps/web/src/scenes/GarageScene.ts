@@ -1,11 +1,12 @@
 import * as pc from "playcanvas";
-import { graphicsPresetPixelRatio, type ControlSettings } from "@iron-drift/ui";
+import type { ControlSettings } from "@iron-drift/ui";
 import {
   COLOR_PALETTE,
   getVehicleConfig,
   type VehicleLoadout
 } from "@iron-drift/shared";
 import { VehicleVisual } from "../vehicles/VehicleVisual";
+import { applyRenderPipelinePreset } from "../rendering/RenderPipeline";
 
 function makeMat(
   hex: string,
@@ -34,7 +35,9 @@ function makeMat(
  */
 export class GarageScene {
   private readonly app: pc.Application;
+  private readonly canvas: HTMLCanvasElement;
   private readonly camera: pc.Entity;
+  private readonly keyLight: pc.LightComponent;
   private readonly turntable: pc.Entity;
   private readonly materials: pc.StandardMaterial[] = [];
 
@@ -68,6 +71,7 @@ export class GarageScene {
       }
     });
     this.app = app;
+    this.canvas = canvas;
 
     app.setCanvasFillMode(pc.FILLMODE_FILL_WINDOW);
     app.setCanvasResolution(pc.RESOLUTION_AUTO);
@@ -154,6 +158,11 @@ export class GarageScene {
     });
     key.setEulerAngles(48, 32, 0);
     app.root.addChild(key);
+    const keyComp = key.light;
+    if (!keyComp) {
+      throw new Error("Failed to attach garage key light");
+    }
+    this.keyLight = keyComp;
 
     const rim = new pc.Entity("garage-rim");
     rim.addComponent("light", {
@@ -212,6 +221,13 @@ export class GarageScene {
     canvas.addEventListener("wheel", this.onWheel, { passive: true });
 
     this.applyLoadout(initialLoadout);
+    applyRenderPipelinePreset(this.app, {
+      preset: "high",
+      exposure: 1.25,
+      camera: this.camera.camera,
+      primaryLight: this.keyLight,
+      maxShadowDistance: 28
+    });
     app.on("update", this.onUpdate, this);
     app.start();
   }
@@ -240,11 +256,13 @@ export class GarageScene {
   }
 
   applySettings(settings: ControlSettings): void {
-    this.app.graphicsDevice.maxPixelRatio = graphicsPresetPixelRatio(
-      settings.graphicsPreset,
-      window.devicePixelRatio || 1
-    );
-    this.app.resizeCanvas();
+    applyRenderPipelinePreset(this.app, {
+      preset: settings.graphicsPreset,
+      exposure: 1.25,
+      camera: this.camera.camera,
+      primaryLight: this.keyLight,
+      maxShadowDistance: 28
+    });
   }
 
   private onUpdate(dt: number): void {
@@ -274,8 +292,10 @@ export class GarageScene {
 
   destroy(): void {
     window.removeEventListener("resize", this.onResize);
+    this.canvas.removeEventListener("pointerdown", this.onPointerDown);
     window.removeEventListener("pointermove", this.onPointerMove);
     window.removeEventListener("pointerup", this.onPointerUp);
+    this.canvas.removeEventListener("wheel", this.onWheel);
     this.app.off("update", this.onUpdate, this);
     this.vehicleVisual?.destroy();
     for (const m of this.materials) m.destroy();

@@ -83,6 +83,7 @@ export class SettingsModal {
               <option value="low">LOW (FAST)</option>
               <option value="medium">MEDIUM</option>
               <option value="high">HIGH</option>
+              <option value="ultra">ULTRA (DESKTOP)</option>
             </select>
           </label>
         </div>

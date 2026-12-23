@@ -1,5 +1,5 @@
 import * as pc from "playcanvas";
-import { graphicsPresetPixelRatio, type ControlSettings } from "@iron-drift/ui";
+import type { ControlSettings } from "@iron-drift/ui";
 import {
   ABILITY_CONFIGS,
   BoostPadTracker,
@@ -44,6 +44,7 @@ import { InputManager } from "../controls/InputManager";
 import { ChaseCamera } from "../camera/ChaseCamera";
 import { VehicleVisual } from "../vehicles/VehicleVisual";
 import { SkidMarkPool } from "../rendering/SkidMarkPool";
+import { applyRenderPipelinePreset } from "../rendering/RenderPipeline";
 import { VehicleAudio } from "../audio/VehicleAudio";
 import { CombatAudio } from "../audio/CombatAudio";
 import { CombatVfxPool } from "../combat/CombatVfxPool";
@@ -406,12 +407,12 @@ export class FoundryCombatScene {
   }
 
   applySettings(settings: ControlSettings): void {
-    const ratio = graphicsPresetPixelRatio(
-      settings.graphicsPreset,
-      window.devicePixelRatio || 1
-    );
-    this.app.graphicsDevice.maxPixelRatio = ratio;
-    this.app.resizeCanvas();
+    applyRenderPipelinePreset(this.app, {
+      preset: settings.graphicsPreset,
+      exposure: 1.25,
+      camera: this.chaseCamera.entity.camera,
+      primaryLight: this.arena.primaryKeyLight
+    });
     this.combatAudio.setMuted(settings.muted);
     if (this.vehicleAudio.isMuted !== settings.muted) {
       this.vehicleAudio.toggleMute();
