@@ -127,7 +127,9 @@ export class ArenaRoom extends Room<ArenaState> {
     if (this.isPrivate) {
       const provided = typeof options?.roomCode === "string" ? options.roomCode.trim().toUpperCase() : "";
       this.roomCode = provided.length >= 4 ? provided.slice(0, 8) : generateRoomCode(6);
-      void this.setPrivate(true);
+      // Do NOT call setPrivate(true): filterBy(["mode", "roomCode"]) already isolates
+      // private rooms from public queues (which use roomCode=""), while allowing
+      // joinOrCreate by exact roomCode to resolve reliably.
     }
 
     this.lifecycle = new MatchLifecycleController(this.mode);
@@ -173,9 +175,10 @@ export class ArenaRoom extends Room<ArenaState> {
       client.send(NET_MESSAGES.PONG, { clientTimeMs, serverTimeMs: Date.now() });
     });
 
-    // Authoritative 30 Hz fixed simulation loop
-    this.setSimulationInterval(() => {
-      this.stepSimulation(NETWORK_CONSTANTS.SIMULATION_DT);
+    // Authoritative 30 Hz fixed simulation loop (passes clamped wall dt for accurate match timers)
+    this.setSimulationInterval((deltaTimeMs) => {
+      const wallDt = Math.min(0.1, Math.max(0.005, deltaTimeMs / 1000));
+      this.stepSimulation(NETWORK_CONSTANTS.SIMULATION_DT, wallDt);
     }, 1000 / NETWORK_CONSTANTS.SIMULATION_HZ);
   }
 
@@ -521,12 +524,12 @@ export class ArenaRoom extends Room<ArenaState> {
     return list;
   }
 
-  private stepSimulation(dt: number): void {
+  private stepSimulation(dt: number, clockDt = dt): void {
     this.simTime += dt;
     this.tickCount++;
 
     const players = Array.from(this.playersRuntime.values());
-    const lifecycleEvt = this.lifecycle.step(dt, this.buildParticipants());
+    const lifecycleEvt = this.lifecycle.step(clockDt, this.buildParticipants());
 
     if (lifecycleEvt.transitioned && lifecycleEvt.to === "RESULTS" && lifecycleEvt.results) {
       this.state.winnerId = lifecycleEvt.results.winnerId ?? "";

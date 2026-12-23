@@ -11,10 +11,15 @@ import {
   createSimulationScratch,
   createVehicleState,
   getVehicleConfig,
+  pruneKillFeed,
   resolveFoundryCollisions,
   stepVehicleSimulation,
   type ArenaBounds,
   type FurnacePhase,
+  type GameMode,
+  type KillFeedEntry,
+  type MatchPhase,
+  type MatchResultsSummary,
   type MineState,
   type PickupState,
   type ProjectileState,
@@ -34,10 +39,8 @@ import { CombatVfxPool } from "../combat/CombatVfxPool";
 import {
   NetworkClient,
   type ConnectionStatus,
-  type NetMineSnapshot,
-  type NetPickupSnapshot,
-  type NetPlayerSnapshot,
-  type NetProjectileSnapshot
+  type NetArenaSnapshot,
+  type NetPlayerSnapshot
 } from "../network/NetworkClient";
 import {
   SnapshotInterpolator,
@@ -48,6 +51,15 @@ export interface MultiplayerTelemetry {
   readonly connectionStatus: ConnectionStatus;
   readonly statusDetail?: string;
   readonly pingMs: number;
+  readonly phase: MatchPhase;
+  readonly mode: GameMode;
+  readonly isPrivate: boolean;
+  readonly roomCode: string;
+  readonly isHost: boolean;
+  readonly isReady: boolean;
+  readonly matchTimeRemaining: number;
+  readonly teamAlphaScore: number;
+  readonly teamBravoScore: number;
   readonly playerCount: number;
   readonly maxPlayers: number;
   readonly roomId: string | null;
@@ -74,12 +86,15 @@ export interface MultiplayerTelemetry {
   readonly isBoosting: boolean;
   readonly hitMarkerFlash: boolean;
   readonly damageFlash: boolean;
-  readonly killFeedText: string | null;
+  readonly killFeed: readonly KillFeedEntry[];
+  readonly results: MatchResultsSummary | null;
   readonly furnacePhase: FurnacePhase;
   readonly furnaceCountdown: number;
   readonly scoreboard: ReadonlyArray<{
     readonly sessionId: string;
     readonly displayName: string;
+    readonly team: string;
+    readonly ready: boolean;
     readonly score: number;
     readonly kills: number;
     readonly deaths: number;
@@ -96,7 +111,7 @@ const CAMERA_BOUNDS: ArenaBounds = {
   halfDepth: FOUNDRY_PIT_LAYOUT.apothem - 0.5
 };
 
-const FIXED_NET_DT = NETWORK_CONSTANTS.SIMULATION_DT; // 1/30s matching server tick
+const FIXED_NET_DT = NETWORK_CONSTANTS.SIMULATION_DT;
 
 interface RemoteVisualRig {
   vehicleId: VehicleId;
@@ -105,13 +120,6 @@ interface RemoteVisualRig {
   alive: boolean;
 }
 
-/**
- * Authoritative 6-player multiplayer scene inside THE FOUNDRY PIT.
- *  - Local player uses client-side prediction + server acknowledgement reconciliation
- *  - Remote players use Hermite + Quaternion SLERP snapshot interpolation (100ms buffer)
- *  - Server owns HP, score, weapons, pickups, furnace, eliminations, and respawns
- *  - Zero fake bots or simulated players
- */
 export class MultiplayerArenaScene {
   private readonly app: pc.Application;
   private readonly rendererType: string;
@@ -147,17 +155,25 @@ export class MultiplayerArenaScene {
   private latestMines: MineState[] = [];
   private latestPickups: PickupState[] = [];
   private latestPlayers: NetPlayerSnapshot[] = [];
+  private phase: MatchPhase = "WAITING";
+  private mode: GameMode = "ffa";
+  private isPrivate = false;
+  private roomCode = "";
+  private hostId = "";
+  private matchTimeRemaining = 0;
+  private teamAlphaScore = 0;
+  private teamBravoScore = 0;
   private furnacePhase: FurnacePhase = "IDLE";
   private furnaceCountdown = 35;
+  private killFeed: KillFeedEntry[] = [];
+  private nextKillFeedId = 1;
+  private results: MatchResultsSummary | null = null;
 
   private connectionStatus: ConnectionStatus = "CONNECTING";
   private statusDetail: string | undefined;
   private netSendAccum = 0;
   private hitMarkerTimer = 0;
   private damageFlashTimer = 0;
-  private killFeedText: string | null = null;
-  private killFeedTimer = 0;
-
   private fpsAccumTime = 0;
   private fpsFrameCount = 0;
   private currentFps = 60;
@@ -170,9 +186,11 @@ export class MultiplayerArenaScene {
   constructor(
     canvas: HTMLCanvasElement,
     onTelemetry: (telemetry: MultiplayerTelemetry) => void,
+    mode: GameMode = "ffa",
     initialVehicle: VehicleId = "bruiser"
   ) {
     this.onTelemetry = onTelemetry;
+    this.mode = mode;
     this.displayName = `DRIVER-${Math.floor(100 + Math.random() * 899)}`;
 
     const app = new pc.Application(canvas, {
@@ -245,16 +263,26 @@ export class MultiplayerArenaScene {
         }
       },
       onElimination: (evt) => {
-        const myId = this.net.sessionId;
-        if (evt.killerId === myId) {
+        if (evt.killerId === this.net.sessionId) {
           this.combatAudio.playKillConfirm();
-          this.killFeedText = `ELIMINATED ${evt.victimName} +${MATCH_CONSTANTS.KILL_SCORE}`;
-        } else if (evt.victimId === myId) {
-          this.killFeedText = `DESTROYED BY ${evt.killerName ?? "ARENA"}`;
-        } else {
-          this.killFeedText = `${evt.killerName ?? "ARENA"} KO'D ${evt.victimName}`;
         }
-        this.killFeedTimer = 3.2;
+        this.killFeed = pruneKillFeed(
+          [
+            ...this.killFeed,
+            {
+              id: this.nextKillFeedId++,
+              killerName: evt.killerName,
+              victimName: evt.victimName,
+              assistNames: evt.assistNames ?? [],
+              source: evt.source,
+              createdAtMs: Date.now()
+            }
+          ],
+          Date.now()
+        );
+      },
+      onMatchResults: (res) => {
+        this.results = res;
       },
       onBoostPad: (evt) => {
         if (evt.playerId === this.net.sessionId) {
@@ -268,14 +296,41 @@ export class MultiplayerArenaScene {
       }
     });
 
-    void this.net.connect(this.displayName, this.localConfig.id);
+    void this.joinQueue(mode, false);
 
     app.on("update", this.onUpdate, this);
     app.start();
   }
 
+  joinQueue(mode: GameMode, isPrivate = false, roomCode = ""): void {
+    this.mode = mode;
+    this.results = null;
+    this.killFeed = [];
+    void this.net.connect({
+      displayName: this.displayName,
+      vehicleId: this.localConfig.id,
+      mode,
+      isPrivate,
+      roomCode
+    });
+  }
+
+  toggleReady(): void {
+    const nextReady = !(this.localServerSnap?.ready ?? false);
+    this.net.sendReady(nextReady);
+  }
+
+  startMatchAsHost(): void {
+    this.net.sendStartMatch();
+  }
+
+  requestRematch(): void {
+    this.results = null;
+    this.net.sendRematch();
+  }
+
   reconnect(): void {
-    void this.net.connect(this.displayName, this.localConfig.id);
+    this.joinQueue(this.mode, this.isPrivate, this.roomCode);
   }
 
   selectVehicle(vehicleId: VehicleId): void {
@@ -294,17 +349,29 @@ export class MultiplayerArenaScene {
     return muted;
   }
 
-  private handleServerSnapshot(snap: {
-    phase: string;
-    tick: number;
-    serverTimeMs: number;
-    furnacePhase: string;
-    furnaceCountdown: number;
-    players: NetPlayerSnapshot[];
-    projectiles: NetProjectileSnapshot[];
-    mines: NetMineSnapshot[];
-    pickups: NetPickupSnapshot[];
-  }): void {
+  private handleServerSnapshot(snap: NetArenaSnapshot): void {
+    const nextPhase: MatchPhase =
+      snap.phase === "COUNTDOWN" ||
+      snap.phase === "ACTIVE" ||
+      snap.phase === "OVERTIME" ||
+      snap.phase === "RESULTS" ||
+      snap.phase === "DISPOSED"
+        ? snap.phase
+        : "WAITING";
+
+    if (nextPhase === "WAITING" && this.phase === "RESULTS") {
+      this.results = null;
+      this.killFeed = [];
+    }
+
+    this.phase = nextPhase;
+    this.mode = snap.mode === "tdm" ? "tdm" : "ffa";
+    this.isPrivate = snap.isPrivate;
+    this.roomCode = snap.roomCode;
+    this.hostId = snap.hostId;
+    this.matchTimeRemaining = snap.matchTimeRemaining;
+    this.teamAlphaScore = snap.teamAlphaScore;
+    this.teamBravoScore = snap.teamBravoScore;
     this.latestPlayers = snap.players;
     this.furnacePhase =
       snap.furnacePhase === "ACTIVE" || snap.furnacePhase === "WARNING"
@@ -340,7 +407,6 @@ export class MultiplayerArenaScene {
       }
     }
 
-    // Remove departed remote players cleanly
     for (const [id, rig] of this.remoteRigs.entries()) {
       if (!seenRemotes.has(id)) {
         rig.visual.destroy();
@@ -349,7 +415,6 @@ export class MultiplayerArenaScene {
       }
     }
 
-    // Sync VFX arrays from server-authoritative snapshot
     this.latestProjectiles = snap.projectiles.map((p) => ({
       id: p.id,
       kind: p.kind === "homing_rocket" ? "homing_rocket" : "autocannon",
@@ -400,10 +465,6 @@ export class MultiplayerArenaScene {
     }));
   }
 
-  /**
-   * Reconciles local predicted physics against authoritative server state:
-   * resets to server snapshot, drops acknowledged inputs, replays pending inputs.
-   */
   private reconcileLocalPlayer(server: NetPlayerSnapshot): void {
     this.net.acknowledgeInputs(server.lastAckSeq);
 
@@ -426,6 +487,9 @@ export class MultiplayerArenaScene {
     this.localPredicted.isBoosting = server.isBoosting;
     this.localPredicted.wheelSpinRad = server.wheelSpinRad;
 
+    const canMove = this.phase === "ACTIVE" || this.phase === "OVERTIME";
+    if (!canMove) return;
+
     const pending = this.net.unacknowledgedInputs;
     const slowMult = server.slowed ? 0.6 : 1;
     for (let i = 0; i < pending.length; i++) {
@@ -446,7 +510,6 @@ export class MultiplayerArenaScene {
       );
     }
 
-    // Small error smoothing to avoid visual jitter during minor latency spikes
     const err = Math.hypot(this.localPredicted.x - prevX, this.localPredicted.z - prevZ);
     if (err > 0.05 && err < 3.5 && server.alive) {
       this.localPredicted.x = prevX + (this.localPredicted.x - prevX) * 0.45;
@@ -462,9 +525,7 @@ export class MultiplayerArenaScene {
       existing.alive = p.alive;
       return;
     }
-    if (existing) {
-      existing.visual.destroy();
-    }
+    if (existing) existing.visual.destroy();
     const cfg = getVehicleConfig(vId);
     const visual = new VehicleVisual(this.app, `remote-${p.sessionId}`, cfg, false);
     const simState = createVehicleState(p.sessionId, cfg, p.x, p.y, p.z, p.yaw);
@@ -475,13 +536,13 @@ export class MultiplayerArenaScene {
     const dt = Math.min(0.05, Math.max(0.001, rawDt));
     const currentInput = this.input.sample();
     const firingPrimary = this.input.isPrimaryFiring();
+    const canMove = this.phase === "ACTIVE" || this.phase === "OVERTIME";
 
-    // Fixed 30 Hz input sending & client-side prediction
     this.netSendAccum += dt;
     while (this.netSendAccum >= FIXED_NET_DT) {
       this.netSendAccum -= FIXED_NET_DT;
       const alive = this.localServerSnap?.alive ?? true;
-      if (this.connectionStatus === "CONNECTED" && alive) {
+      if (this.connectionStatus === "CONNECTED" && canMove && alive) {
         this.net.sendInput(currentInput, firingPrimary, FIXED_NET_DT);
         const slowMult = this.localServerSnap?.slowed ? 0.6 : 1;
         stepVehicleSimulation(
@@ -500,16 +561,15 @@ export class MultiplayerArenaScene {
       }
     }
 
-    // Sync local player visual
     const localAlive = this.localServerSnap?.alive ?? true;
     this.localVisual.root.enabled = localAlive;
     this.localVisual.sync(
       this.localPredicted,
-      currentInput.brake > 0.1 && this.localPredicted.forwardSpeed > 0.5,
+      canMove && currentInput.brake > 0.1 && this.localPredicted.forwardSpeed > 0.5,
       dt
     );
 
-    if (localAlive && this.localPredicted.isDrifting) {
+    if (canMove && localAlive && this.localPredicted.isDrifting) {
       this.skidMarks.emitPair(
         this.localPredicted.x,
         this.localPredicted.z,
@@ -522,12 +582,13 @@ export class MultiplayerArenaScene {
       );
     }
 
-    // Interpolate all remote player vehicles using Hermite + Quaternion SLERP
-    const renderTimeMs = Date.now();
+    const nowMs = Date.now();
+    this.killFeed = pruneKillFeed(this.killFeed, nowMs);
+
     for (const [id, rig] of this.remoteRigs.entries()) {
       rig.visual.root.enabled = rig.alive;
       if (!rig.alive) continue;
-      if (this.interpolator.sample(id, renderTimeMs, this.interpOut)) {
+      if (this.interpolator.sample(id, nowMs, this.interpOut)) {
         rig.simState.x = this.interpOut.x;
         rig.simState.y = this.interpOut.y;
         rig.simState.z = this.interpOut.z;
@@ -567,10 +628,6 @@ export class MultiplayerArenaScene {
 
     this.hitMarkerTimer = Math.max(0, this.hitMarkerTimer - dt);
     this.damageFlashTimer = Math.max(0, this.damageFlashTimer - dt);
-    if (this.killFeedTimer > 0) {
-      this.killFeedTimer = Math.max(0, this.killFeedTimer - dt);
-      if (this.killFeedTimer === 0) this.killFeedText = null;
-    }
 
     this.fpsAccumTime += rawDt;
     this.fpsFrameCount++;
@@ -597,6 +654,15 @@ export class MultiplayerArenaScene {
         connectionStatus: this.connectionStatus,
         statusDetail: this.statusDetail,
         pingMs: this.net.currentPingMs,
+        phase: this.phase,
+        mode: this.mode,
+        isPrivate: this.isPrivate,
+        roomCode: this.roomCode,
+        isHost: Boolean(this.net.sessionId && this.hostId === this.net.sessionId),
+        isReady: this.localServerSnap?.ready ?? false,
+        matchTimeRemaining: this.matchTimeRemaining,
+        teamAlphaScore: this.teamAlphaScore,
+        teamBravoScore: this.teamBravoScore,
         playerCount: this.latestPlayers.length,
         maxPlayers: MATCH_CONSTANTS.MAX_PLAYERS,
         roomId: this.net.roomId,
@@ -623,7 +689,8 @@ export class MultiplayerArenaScene {
         isBoosting: this.localPredicted.isBoosting,
         hitMarkerFlash: this.hitMarkerTimer > 0,
         damageFlash: this.damageFlashTimer > 0,
-        killFeedText: this.killFeedText,
+        killFeed: this.killFeed,
+        results: this.results,
         furnacePhase: this.furnacePhase,
         furnaceCountdown: this.furnaceCountdown,
         scoreboard: [...this.latestPlayers]
@@ -631,6 +698,8 @@ export class MultiplayerArenaScene {
           .map((p) => ({
             sessionId: p.sessionId,
             displayName: p.displayName,
+            team: p.team,
+            ready: p.ready,
             score: p.score,
             kills: p.kills,
             deaths: p.deaths,
@@ -654,9 +723,7 @@ export class MultiplayerArenaScene {
     this.vfx.destroy();
     this.skidMarks.destroy();
     this.localVisual.destroy();
-    for (const rig of this.remoteRigs.values()) {
-      rig.visual.destroy();
-    }
+    for (const rig of this.remoteRigs.values()) rig.visual.destroy();
     this.remoteRigs.clear();
     this.arena.destroy();
     this.chaseCamera.destroy();

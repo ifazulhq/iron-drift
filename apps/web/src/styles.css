@@ -309,6 +309,209 @@ button.active {
   opacity: 0.7;
 }
 
+.hidden {
+  display: none !important;
+}
+
+.match-timer-pill {
+  padding: 6px 14px;
+  background: rgba(16, 18, 20, 0.92);
+  border: 1px solid rgba(242, 242, 239, 0.25);
+  font-family: "Barlow Condensed", "Oswald", "Arial Narrow", sans-serif;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  font-variant-numeric: tabular-nums;
+  color: var(--id-text-main);
+}
+
+.match-timer-pill.overtime {
+  background: rgba(228, 73, 73, 0.92);
+  border-color: #ff8080;
+  color: #fff;
+}
+
+.team-score-pill {
+  padding: 6px 12px;
+  background: rgba(27, 32, 36, 0.92);
+  border: 1px solid rgba(57, 185, 216, 0.5);
+  font-family: "Barlow Condensed", "Oswald", "Arial Narrow", sans-serif;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  font-variant-numeric: tabular-nums;
+  color: var(--id-text-main);
+}
+
+.kill-feed-stack {
+  position: fixed;
+  top: 72px;
+  right: max(14px, env(safe-area-inset-right));
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.kill-feed-item {
+  background: rgba(16, 18, 20, 0.85);
+  border-right: 3px solid var(--id-primary);
+  padding: 5px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--id-text-main);
+}
+
+.kill-feed-item .assist-note {
+  color: var(--id-secondary);
+  margin-left: 6px;
+  font-weight: 600;
+}
+
+.phase-overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(16, 18, 20, 0.56);
+  pointer-events: auto;
+  z-index: 10;
+}
+
+.phase-card {
+  width: min(560px, 92vw);
+  background: rgba(27, 32, 36, 0.96);
+  border: 1px solid rgba(232, 117, 50, 0.5);
+  border-top: 3px solid var(--id-primary);
+  padding: 20px 24px;
+}
+
+.phase-title {
+  font-family: "Barlow Condensed", "Oswald", "Arial Narrow", sans-serif;
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: var(--id-text-main);
+}
+
+.phase-subtitle {
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: var(--id-primary);
+}
+
+.queue-controls {
+  margin-top: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.join-code-row {
+  display: flex;
+  gap: 4px;
+}
+
+#input-room-code {
+  width: 84px;
+  background: var(--id-bg);
+  color: var(--id-text-main);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  padding: 6px 8px;
+  font-family: "Barlow Condensed", "Oswald", sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.lobby-players,
+.results-table {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.lobby-row,
+.result-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: rgba(16, 18, 20, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 8px 12px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lobby-row.ready {
+  border-left: 3px solid var(--id-success);
+}
+
+.team-tag {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  padding: 2px 6px;
+  margin-right: 6px;
+}
+
+.team-tag.alpha {
+  background: rgba(57, 185, 216, 0.25);
+  color: var(--id-secondary);
+}
+
+.team-tag.bravo {
+  background: rgba(232, 117, 50, 0.25);
+  color: var(--id-primary);
+}
+
+.lobby-actions {
+  margin-top: 16px;
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+}
+
+.primary-btn {
+  background: var(--id-primary);
+  color: #101214;
+  border-color: var(--id-primary);
+  padding: 9px 18px;
+  font-size: 14px;
+}
+
+.secondary-btn {
+  background: rgba(57, 185, 216, 0.2);
+  color: var(--id-secondary);
+  border-color: var(--id-secondary);
+  padding: 9px 18px;
+  font-size: 14px;
+}
+
+.countdown-banner {
+  position: fixed;
+  left: 50%;
+  top: 40%;
+  transform: translate(-50%, -50%);
+  font-family: "Barlow Condensed", "Oswald", sans-serif;
+  font-size: 112px;
+  font-weight: 800;
+  color: var(--id-primary);
+  text-shadow: 0 6px 24px rgba(0, 0, 0, 0.85);
+  pointer-events: none;
+  z-index: 12;
+}
+
 .controls-card {
   background: rgba(16, 18, 20, 0.72);
   border: 1px solid rgba(255, 255, 255, 0.08);

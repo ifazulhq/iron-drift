@@ -15,8 +15,10 @@
       <div class="hud-top">
         <div class="brand-panel">
           <div class="brand-title">IRON DRIFT</div>
-          <div class="brand-sub" id="hud-score">SCORE 0 · KILLS 0</div>
+          <div class="brand-sub" id="hud-score">SCORE 0 · K 0 / D 0 / A 0</div>
         </div>
+        <div class="match-timer-pill" id="hud-timer">WAITING</div>
+        <div class="team-score-pill hidden" id="hud-team-score">ALPHA 0 : 0 BRAVO</div>
         <div class="net-pill" id="hud-net">CONNECTING...</div>
         <div class="furnace-pill" id="hud-furnace">FURNACE IDLE · --s</div>
         <div class="vehicle-switcher" role="group" aria-label="Vehicle selection">
@@ -32,8 +34,46 @@
         </div>
       </div>
 
+      <div class="kill-feed-stack" id="hud-killfeed"></div>
+
+      <!-- WAITING / COUNTDOWN Lobby Overlay -->
+      <div class="phase-overlay hidden" id="lobby-overlay">
+        <div class="phase-card">
+          <div class="phase-title" id="lobby-title">WAITING FOR PLAYERS</div>
+          <div class="phase-subtitle" id="lobby-subtitle">FFA · THE FOUNDRY PIT</div>
+          <div class="queue-controls">
+            <button type="button" id="btn-queue-ffa" class="active">FFA QUEUE</button>
+            <button type="button" id="btn-queue-tdm">3V3 TDM</button>
+            <button type="button" id="btn-create-private">CREATE PRIVATE</button>
+            <div class="join-code-row">
+              <input type="text" id="input-room-code" maxlength="6" placeholder="CODE" aria-label="Private room code" />
+              <button type="button" id="btn-join-code">JOIN</button>
+            </div>
+          </div>
+          <div class="lobby-players" id="lobby-players"></div>
+          <div class="lobby-actions">
+            <button type="button" id="btn-ready" class="primary-btn">READY</button>
+            <button type="button" id="btn-host-start" class="secondary-btn hidden">START MATCH</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- COUNTDOWN Banner -->
+      <div class="countdown-banner hidden" id="countdown-banner">5</div>
+
+      <!-- RESULTS Overlay -->
+      <div class="phase-overlay hidden" id="results-overlay">
+        <div class="phase-card results-card">
+          <div class="phase-title" id="results-title">MATCH COMPLETE</div>
+          <div class="phase-subtitle" id="results-winner"></div>
+          <div class="results-table" id="results-table"></div>
+          <div class="lobby-actions">
+            <button type="button" id="btn-rematch" class="primary-btn">PLAY AGAIN</button>
+          </div>
+        </div>
+      </div>
+
       <div class="alert-stack">
-        <div class="impact-banner kill-feed" id="hud-killfeed"></div>
         <div class="impact-banner" id="hud-impact">IMPACT -- m/s</div>
         <div class="impact-banner boost-pad" id="hud-boost-pad">BOOST PAD +32</div>
         <div class="impact-banner hazard" id="hud-hazard">FURNACE BURN -30 DPS</div>

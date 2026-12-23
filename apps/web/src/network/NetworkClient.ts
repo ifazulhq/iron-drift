@@ -4,6 +4,8 @@ import {
   NETWORK_CONSTANTS,
   type ClientActionMessage,
   type ClientInputMessage,
+  type GameMode,
+  type MatchResultsSummary,
   type NetEliminationEvent,
   type NetExplosionEvent,
   type NetHitEvent,
@@ -53,6 +55,8 @@ export interface NetPlayerSnapshot {
   kills: number;
   deaths: number;
   assists: number;
+  damageDealt: number;
+  ready: boolean;
   lastAckSeq: number;
   connected: boolean;
 }
@@ -88,10 +92,42 @@ export interface NetPickupSnapshot {
   available: boolean;
 }
 
+export interface NetArenaSnapshot {
+  phase: string;
+  mode: string;
+  isPrivate: boolean;
+  roomCode: string;
+  hostId: string;
+  matchTimeRemaining: number;
+  teamAlphaScore: number;
+  teamBravoScore: number;
+  winnerId: string;
+  winnerName: string;
+  winnerTeam: string;
+  tick: number;
+  serverTimeMs: number;
+  furnacePhase: string;
+  furnaceCountdown: number;
+  players: NetPlayerSnapshot[];
+  projectiles: NetProjectileSnapshot[];
+  mines: NetMineSnapshot[];
+  pickups: NetPickupSnapshot[];
+}
+
 interface RawArenaState {
   phase: string;
+  mode: string;
+  isPrivate: boolean;
+  roomCode: string;
+  hostId: string;
   arena: string;
   maxPlayers: number;
+  matchTimeRemaining: number;
+  teamAlphaScore: number;
+  teamBravoScore: number;
+  winnerId: string;
+  winnerName: string;
+  winnerTeam: string;
   tick: number;
   serverTimeMs: number;
   furnacePhase: string;
@@ -110,34 +146,26 @@ export interface PendingInputRecord {
 
 export interface NetworkCallbacks {
   onStatusChange?: (status: ConnectionStatus, detail?: string) => void;
-  onStateSnapshot?: (state: {
-    phase: string;
-    tick: number;
-    serverTimeMs: number;
-    furnacePhase: string;
-    furnaceCountdown: number;
-    players: NetPlayerSnapshot[];
-    projectiles: NetProjectileSnapshot[];
-    mines: NetMineSnapshot[];
-    pickups: NetPickupSnapshot[];
-  }) => void;
+  onStateSnapshot?: (state: NetArenaSnapshot) => void;
   onExplosion?: (evt: NetExplosionEvent) => void;
   onHit?: (evt: NetHitEvent) => void;
   onElimination?: (evt: NetEliminationEvent) => void;
+  onMatchResults?: (results: MatchResultsSummary) => void;
   onBoostPad?: (evt: { playerId: string; padId: string }) => void;
   onPickup?: (evt: { playerId: string; pickupId: string; weaponId: string | null }) => void;
+}
+
+export interface ConnectOptions {
+  readonly displayName: string;
+  readonly vehicleId: VehicleId;
+  readonly mode: GameMode;
+  readonly isPrivate?: boolean;
+  readonly roomCode?: string;
 }
 
 const DEFAULT_WS_URL = `ws://localhost:${NETWORK_CONSTANTS.DEFAULT_SERVER_PORT}`;
 const RECONNECT_STORAGE_KEY = "iron_drift_reconnect_token";
 
-/**
- * Colyseus 0.16 multiplayer client wrapper handling:
- *  - Room join, reconnect token storage, and graceful disconnect
- *  - Sequenced input sending + pending input buffer for prediction/reconciliation
- *  - Live RTT ping measurement
- *  - Typed state snapshot dispatch
- */
 export class NetworkClient {
   private readonly wsUrl: string;
   private readonly client: Client;
@@ -182,36 +210,27 @@ export class NetworkClient {
     this.callbacks.onStatusChange?.(status, detail);
   }
 
-  async connect(displayName: string, vehicleId: VehicleId): Promise<boolean> {
+  async connect(opts: ConnectOptions): Promise<boolean> {
     if (this.disposed) return false;
+    await this.disconnect();
     this.setStatus("CONNECTING");
 
     try {
-      const room = await this.client.joinOrCreate<RawArenaState>("arena", {
-        displayName,
-        vehicleId
-      });
+      const payload = {
+        displayName: opts.displayName,
+        vehicleId: opts.vehicleId,
+        mode: opts.mode,
+        isPrivate: Boolean(opts.isPrivate),
+        roomCode: opts.roomCode?.trim().toUpperCase() ?? ""
+      };
+      const room = opts.isPrivate && !opts.roomCode
+        ? await this.client.create<RawArenaState>("arena", payload)
+        : await this.client.joinOrCreate<RawArenaState>("arena", payload);
       this.attachRoom(room);
       return true;
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unable to reach server";
       this.setStatus("ERROR", message);
-      return false;
-    }
-  }
-
-  async tryReconnect(): Promise<boolean> {
-    const token = sessionStorage.getItem(RECONNECT_STORAGE_KEY);
-    if (!token) return false;
-
-    this.setStatus("RECONNECTING");
-    try {
-      const room = await this.client.reconnect<RawArenaState>(token);
-      this.attachRoom(room);
-      return true;
-    } catch {
-      sessionStorage.removeItem(RECONNECT_STORAGE_KEY);
-      this.setStatus("DISCONNECTED");
       return false;
     }
   }
@@ -224,32 +243,34 @@ export class NetworkClient {
     try {
       sessionStorage.setItem(RECONNECT_STORAGE_KEY, room.reconnectionToken);
     } catch {
-      // sessionStorage may be unavailable in restricted contexts
+      // ignore storage restrictions
     }
 
     room.onStateChange((state) => {
       const players: NetPlayerSnapshot[] = [];
-      state.players?.forEach((val) => {
-        players.push({ ...val });
-      });
+      state.players?.forEach((val) => players.push({ ...val }));
 
       const projectiles: NetProjectileSnapshot[] = [];
-      state.projectiles?.forEach((val) => {
-        projectiles.push({ ...val });
-      });
+      state.projectiles?.forEach((val) => projectiles.push({ ...val }));
 
       const mines: NetMineSnapshot[] = [];
-      state.mines?.forEach((val) => {
-        mines.push({ ...val });
-      });
+      state.mines?.forEach((val) => mines.push({ ...val }));
 
       const pickups: NetPickupSnapshot[] = [];
-      state.pickups?.forEach((val) => {
-        pickups.push({ ...val });
-      });
+      state.pickups?.forEach((val) => pickups.push({ ...val }));
 
       this.callbacks.onStateSnapshot?.({
         phase: state.phase,
+        mode: state.mode,
+        isPrivate: state.isPrivate,
+        roomCode: state.roomCode,
+        hostId: state.hostId,
+        matchTimeRemaining: state.matchTimeRemaining,
+        teamAlphaScore: state.teamAlphaScore,
+        teamBravoScore: state.teamBravoScore,
+        winnerId: state.winnerId,
+        winnerName: state.winnerName,
+        winnerTeam: state.winnerTeam,
         tick: state.tick,
         serverTimeMs: state.serverTimeMs,
         furnacePhase: state.furnacePhase,
@@ -266,23 +287,21 @@ export class NetworkClient {
         this.pingMs = Math.max(0, Math.round(Date.now() - msg.clientTimeMs));
       }
     });
-
     room.onMessage(NET_MESSAGES.EXPLOSION, (evt: NetExplosionEvent) => {
       this.callbacks.onExplosion?.(evt);
     });
-
     room.onMessage(NET_MESSAGES.HIT, (evt: NetHitEvent) => {
       this.callbacks.onHit?.(evt);
     });
-
     room.onMessage(NET_MESSAGES.ELIMINATION, (evt: NetEliminationEvent) => {
       this.callbacks.onElimination?.(evt);
     });
-
+    room.onMessage(NET_MESSAGES.MATCH_RESULTS, (results: MatchResultsSummary) => {
+      this.callbacks.onMatchResults?.(results);
+    });
     room.onMessage(NET_MESSAGES.BOOST_PAD, (evt: { playerId: string; padId: string }) => {
       this.callbacks.onBoostPad?.(evt);
     });
-
     room.onMessage(
       NET_MESSAGES.PICKUP,
       (evt: { playerId: string; pickupId: string; weaponId: string | null }) => {
@@ -311,9 +330,7 @@ export class NetworkClient {
   private startPingLoop(): void {
     this.stopPingLoop();
     this.pingTimerId = window.setInterval(() => {
-      if (this.room) {
-        this.room.send(NET_MESSAGES.PING, { clientTimeMs: Date.now() });
-      }
+      if (this.room) this.room.send(NET_MESSAGES.PING, { clientTimeMs: Date.now() });
     }, 2000);
   }
 
@@ -326,7 +343,6 @@ export class NetworkClient {
 
   sendInput(input: VehicleInput, firePrimary: boolean, dt: number): number | null {
     if (!this.room || this.status !== "CONNECTED") return null;
-
     const seq = this.nextSeq++;
     const payload: ClientInputMessage = {
       seq,
@@ -337,9 +353,7 @@ export class NetworkClient {
       boost: input.boost,
       firePrimary
     };
-
     this.room.send(NET_MESSAGES.INPUT, payload);
-
     this.pendingInputs.push({
       seq,
       dt,
@@ -351,9 +365,7 @@ export class NetworkClient {
         boost: input.boost
       }
     });
-    if (this.pendingInputs.length > 90) {
-      this.pendingInputs.shift();
-    }
+    if (this.pendingInputs.length > 90) this.pendingInputs.shift();
     return seq;
   }
 
@@ -375,6 +387,21 @@ export class NetworkClient {
     this.room.send(NET_MESSAGES.SELECT_VEHICLE, { vehicleId });
   }
 
+  sendReady(ready: boolean): void {
+    if (!this.room || this.status !== "CONNECTED") return;
+    this.room.send(NET_MESSAGES.READY, { ready });
+  }
+
+  sendStartMatch(): void {
+    if (!this.room || this.status !== "CONNECTED") return;
+    this.room.send(NET_MESSAGES.START_MATCH, {});
+  }
+
+  sendRematch(): void {
+    if (!this.room || this.status !== "CONNECTED") return;
+    this.room.send(NET_MESSAGES.REMATCH, {});
+  }
+
   async disconnect(): Promise<void> {
     this.stopPingLoop();
     if (this.room) {
@@ -382,7 +409,6 @@ export class NetworkClient {
       this.room = null;
     }
     this.pendingInputs.length = 0;
-    this.setStatus("DISCONNECTED");
   }
 
   destroy(): void {
