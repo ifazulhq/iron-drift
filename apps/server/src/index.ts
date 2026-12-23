@@ -13,6 +13,7 @@ import { loadServerConfig } from "./config.js";
 import { FoundationRoom } from "./rooms/FoundationRoom.js";
 import { ArenaRoom, setArenaMatchPersistenceHandler } from "./rooms/ArenaRoom.js";
 import { PrismaPersistenceStore } from "./persistence/prismaStore.js";
+import { ProgressionStore } from "./persistence/progressionStore.js";
 import { PlayerService } from "./services/playerService.js";
 import {
   SESSION_COOKIE_NAME,
@@ -26,15 +27,26 @@ const isProd = config.nodeEnv === "production";
 const startTimeMs = Date.now();
 
 const prismaStore = config.databaseUrl ? new PrismaPersistenceStore() : null;
+const progressionStore = config.databaseUrl ? new ProgressionStore() : null;
 const playerService = prismaStore ? new PlayerService(prismaStore) : null;
 
-// Non-blocking transactional match result persistence hook for completed matches
+if (progressionStore) {
+  void progressionStore.seedReferenceData().catch((error) => {
+    console.warn("[IRON DRIFT] Reference data seed skipped (DB unreachable):", error instanceof Error ? error.message : error);
+  });
+}
+
+// Non-blocking transactional match result persistence & progression reward hook
 setArenaMatchPersistenceHandler(async (input) => {
   if (!playerService) return;
   try {
     const res = await playerService.recordCompletedMatch(input);
     if (res.duplicate) {
       console.warn(`[IRON DRIFT] Ignored duplicate match persistence for ${input.matchUuid}`);
+      return;
+    }
+    if (res.persisted && progressionStore) {
+      await progressionStore.grantMatchRewards(input);
     }
   } catch (error) {
     console.error("[IRON DRIFT] Failed to persist completed match:", error);
@@ -139,6 +151,31 @@ app.patch("/api/profile", async (req, res) => {
   }
 });
 
+// Full progression profile: level/XP, vehicle mastery, achievements, inventory, Season 0
+app.get("/api/progression", async (req, res) => {
+  if (!playerService || !progressionStore) {
+    res.status(503).json({ error: "Database not configured (DATABASE_URL missing)" });
+    return;
+  }
+  try {
+    const cookies = parseCookieHeader(req.headers.cookie);
+    const profile = await playerService.resolveSessionProfile(cookies[SESSION_COOKIE_NAME]);
+    if (!profile) {
+      res.status(401).json({ error: "No active session" });
+      return;
+    }
+    const progression = await progressionStore.getPlayerProgression(profile.id);
+    if (!progression) {
+      res.status(404).json({ error: "Progression not found" });
+      return;
+    }
+    res.status(200).json({ progression });
+  } catch (error) {
+    console.error("[IRON DRIFT] Progression fetch error:", error);
+    res.status(503).json({ error: "Database unavailable" });
+  }
+});
+
 // Revoke active session and clear HttpOnly cookie
 app.post("/api/auth/logout", async (req, res) => {
   if (playerService) {
@@ -175,6 +212,7 @@ async function shutdown(signal: string): Promise<void> {
   try {
     await gameServer.gracefullyShutdown(false);
     await prismaStore?.disconnect();
+    await progressionStore?.disconnect();
     httpServer.close(() => {
       process.exit(0);
     });
