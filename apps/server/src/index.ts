@@ -11,6 +11,7 @@ import {
 } from "@iron-drift/shared";
 import { loadServerConfig } from "./config.js";
 import { FoundationRoom } from "./rooms/FoundationRoom.js";
+import { ArenaRoom } from "./rooms/ArenaRoom.js";
 
 const config = loadServerConfig();
 const startTimeMs = Date.now();
@@ -57,6 +58,7 @@ const gameServer = new Server({
 });
 
 gameServer.define("foundation", FoundationRoom);
+gameServer.define("arena", ArenaRoom);
 
 httpServer.listen(config.port, config.host, () => {
   console.log(

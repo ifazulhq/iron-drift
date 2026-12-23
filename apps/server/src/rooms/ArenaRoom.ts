@@ -1,0 +1,691 @@
+import { Room, type Client } from "@colyseus/core";
+import {
+  BoostPadTracker,
+  CollisionCooldownTracker,
+  FurnaceStateMachine,
+  MATCH_CONSTANTS,
+  MessageRateLimiter,
+  NET_MESSAGES,
+  NETWORK_CONSTANTS,
+  PickupManager,
+  SHOCK_RAM_DAMAGE_MULTIPLIER,
+  WeaponSystem,
+  activateSignatureAbility,
+  applyDamage,
+  calculateRamDamage,
+  createCombatState,
+  createEmptyInput,
+  createSimulationScratch,
+  createVehicleState,
+  getVehicleConfig,
+  resetCombatState,
+  resetVehicleState,
+  resolveFoundryCollisions,
+  resolveVehicleCollision,
+  sampleFoundryElevation,
+  selectFarthestSafeSpawn,
+  stepCombatTimers,
+  stepVehicleSimulation,
+  sanitizeDisplayName,
+  validateClientInput,
+  validateVehicleId,
+  type CombatActor,
+  type ExplosionEvent,
+  type NetEliminationEvent,
+  type NetExplosionEvent,
+  type NetHitEvent,
+  type VehicleCombatState,
+  type VehicleDefinition,
+  type VehicleInput,
+  type VehicleSimState,
+  type WeaponHitEvent
+} from "@iron-drift/shared";
+import {
+  ArenaState,
+  MineSchema,
+  PickupSchema,
+  PlayerSchema,
+  ProjectileSchema
+} from "../schemas/ArenaState.js";
+
+const GRAVITY = 24;
+const MAX_INPUT_MSG_PER_SEC = 65;
+const MAX_ACTION_MSG_PER_SEC = 20;
+const RECONNECT_GRACE_SECONDS = 20;
+
+interface ServerPlayerRuntime {
+  sessionId: string;
+  displayName: string;
+  config: VehicleDefinition;
+  physics: VehicleSimState;
+  combat: VehicleCombatState;
+  latestInput: VehicleInput;
+  firePrimary: boolean;
+  lastAckSeq: number;
+  score: number;
+  kills: number;
+  deaths: number;
+  assists: number;
+  respawnTimer: number;
+  connected: boolean;
+}
+
+export interface ArenaJoinOptions {
+  displayName?: unknown;
+  vehicleId?: unknown;
+}
+
+/**
+ * Authoritative 6-player Colyseus 0.16 combat room for THE FOUNDRY PIT.
+ *  - 30 Hz fixed simulation loop using @iron-drift/shared
+ *  - 20 Hz state patch synchronization
+ *  - Strict input validation, sequence tracking, and per-session rate limiting
+ *  - Reconnection support (20s grace window) and clean disposal
+ */
+export class ArenaRoom extends Room<ArenaState> {
+  override maxClients = MATCH_CONSTANTS.MAX_PLAYERS;
+  override patchRate = Math.round(1000 / NETWORK_CONSTANTS.STATE_SYNC_HZ); // 50ms = 20 Hz
+
+  private readonly playersRuntime = new Map<string, ServerPlayerRuntime>();
+  private readonly weapons = new WeaponSystem();
+  private readonly pickups = new PickupManager();
+  private readonly boostPads = new BoostPadTracker();
+  private readonly furnace = new FurnaceStateMachine();
+  private readonly cooldowns = new CollisionCooldownTracker();
+  private readonly rateLimiter = new MessageRateLimiter();
+  private readonly scratch = createSimulationScratch();
+  private readonly tempInput = createEmptyInput();
+
+  private simTime = 0;
+  private tickCount = 0;
+  private playerCounter = 1;
+
+  override onCreate(): void {
+    const state = new ArenaState();
+    this.setState(state);
+
+    // Populate initial pickup pad schemas
+    for (const p of this.pickups.pickups) {
+      const schema = new PickupSchema();
+      schema.id = p.id;
+      schema.x = p.x;
+      schema.y = p.y;
+      schema.z = p.z;
+      schema.slotType = p.slotType;
+      schema.weaponId = p.weaponId;
+      schema.available = p.available;
+      state.pickups.set(p.id, schema);
+    }
+
+    this.onMessage(NET_MESSAGES.INPUT, (client, raw) => {
+      this.handleInputMessage(client, raw);
+    });
+
+    this.onMessage(NET_MESSAGES.ACTION, (client, raw) => {
+      this.handleActionMessage(client, raw);
+    });
+
+    this.onMessage(NET_MESSAGES.SELECT_VEHICLE, (client, raw) => {
+      this.handleSelectVehicle(client, raw);
+    });
+
+    this.onMessage(NET_MESSAGES.PING, (client, raw) => {
+      const obj = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : null;
+      const clientTimeMs = typeof obj?.clientTimeMs === "number" && Number.isFinite(obj.clientTimeMs)
+        ? obj.clientTimeMs
+        : Date.now();
+      client.send(NET_MESSAGES.PONG, {
+        clientTimeMs,
+        serverTimeMs: Date.now()
+      });
+    });
+
+    // Authoritative fixed 30 Hz simulation loop
+    this.setSimulationInterval(() => {
+      this.stepSimulation(NETWORK_CONSTANTS.SIMULATION_DT);
+    }, 1000 / NETWORK_CONSTANTS.SIMULATION_HZ);
+  }
+
+  override onJoin(client: Client, options?: ArenaJoinOptions): void {
+    const vehicleId = validateVehicleId(options?.vehicleId) ?? "bruiser";
+    const config = getVehicleConfig(vehicleId);
+    const fallbackName = `DRIVER-${this.playerCounter++}`;
+    const displayName = sanitizeDisplayName(options?.displayName, fallbackName);
+
+    const enemyPositions = this.getActiveEnemyPositions(client.sessionId);
+    const spawn = selectFarthestSafeSpawn(enemyPositions);
+
+    const physics = createVehicleState(
+      client.sessionId,
+      config,
+      spawn.x,
+      spawn.y,
+      spawn.z,
+      spawn.yaw
+    );
+    const combat = createCombatState(client.sessionId, config.maxHp);
+    combat.invulnTimer = MATCH_CONSTANTS.SPAWN_INVULNERABILITY_SECONDS;
+
+    const runtime: ServerPlayerRuntime = {
+      sessionId: client.sessionId,
+      displayName,
+      config,
+      physics,
+      combat,
+      latestInput: createEmptyInput(),
+      firePrimary: false,
+      lastAckSeq: 0,
+      score: 0,
+      kills: 0,
+      deaths: 0,
+      assists: 0,
+      respawnTimer: 0,
+      connected: true
+    };
+    this.playersRuntime.set(client.sessionId, runtime);
+
+    const schema = new PlayerSchema();
+    schema.sessionId = client.sessionId;
+    schema.displayName = displayName;
+    schema.vehicleId = config.id;
+    schema.team = "none";
+    this.syncPlayerSchema(runtime, schema);
+    this.state.players.set(client.sessionId, schema);
+  }
+
+  override async onLeave(client: Client, consented: boolean): Promise<void> {
+    const runtime = this.playersRuntime.get(client.sessionId);
+    if (!runtime) return;
+
+    runtime.connected = false;
+    runtime.firePrimary = false;
+    runtime.latestInput = createEmptyInput();
+    const schema = this.state.players.get(client.sessionId);
+    if (schema) schema.connected = false;
+
+    try {
+      if (consented) {
+        throw new Error("consented_leave");
+      }
+      // Allow unexpected disconnects to reconnect seamlessly within 20 seconds
+      await this.allowReconnection(client, RECONNECT_GRACE_SECONDS);
+      runtime.connected = true;
+      if (schema) schema.connected = true;
+    } catch {
+      this.playersRuntime.delete(client.sessionId);
+      this.state.players.delete(client.sessionId);
+      this.rateLimiter.remove(client.sessionId);
+    }
+  }
+
+  override onDispose(): void {
+    this.playersRuntime.clear();
+    this.weapons.clear();
+    this.cooldowns.clear();
+    this.boostPads.clear();
+    this.rateLimiter.clear();
+  }
+
+  private getActiveEnemyPositions(excludeId: string): Array<{ x: number; z: number }> {
+    const positions: Array<{ x: number; z: number }> = [];
+    for (const p of this.playersRuntime.values()) {
+      if (p.sessionId === excludeId || !p.combat.alive) continue;
+      positions.push({ x: p.physics.x, z: p.physics.z });
+    }
+    return positions;
+  }
+
+  private handleInputMessage(client: Client, raw: unknown): void {
+    const runtime = this.playersRuntime.get(client.sessionId);
+    if (!runtime) return;
+
+    const nowMs = Date.now();
+    if (!this.rateLimiter.allow(client.sessionId, MAX_INPUT_MSG_PER_SEC, nowMs)) {
+      return;
+    }
+
+    const res = validateClientInput(raw, runtime.lastAckSeq, this.tempInput);
+    if (!res.valid) {
+      return;
+    }
+
+    runtime.lastAckSeq = res.seq;
+    runtime.latestInput.throttle = res.input.throttle;
+    runtime.latestInput.brake = res.input.brake;
+    runtime.latestInput.steer = res.input.steer;
+    runtime.latestInput.drift = res.input.drift;
+    runtime.latestInput.boost = res.input.boost;
+    runtime.firePrimary = res.firePrimary;
+  }
+
+  private handleActionMessage(client: Client, raw: unknown): void {
+    const runtime = this.playersRuntime.get(client.sessionId);
+    if (!runtime || !runtime.combat.alive) return;
+
+    if (!this.rateLimiter.allow(`${client.sessionId}:act`, MAX_ACTION_MSG_PER_SEC, Date.now())) {
+      return;
+    }
+
+    const obj = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : null;
+    const kind = obj?.kind;
+
+    if (kind === "use_ability") {
+      activateSignatureAbility(
+        runtime.config.signatureAbility,
+        runtime.physics,
+        runtime.combat,
+        runtime.config.boostSpeed
+      );
+      return;
+    }
+
+    if (kind === "fire_special") {
+      const actors = this.buildActorList();
+      const actor = actors.find((a) => a.id === client.sessionId);
+      if (!actor) return;
+
+      const res = this.weapons.fireSpecial(actor, actors, this.simTime);
+      if (!res.activated) return;
+
+      this.broadcastExplosions(res.explosions);
+      this.processHits(res.hits);
+    }
+  }
+
+  private handleSelectVehicle(client: Client, raw: unknown): void {
+    const runtime = this.playersRuntime.get(client.sessionId);
+    if (!runtime) return;
+
+    const obj = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : null;
+    const nextId = validateVehicleId(obj?.vehicleId);
+    if (!nextId || nextId === runtime.config.id) return;
+
+    const nextCfg = getVehicleConfig(nextId);
+    runtime.config = nextCfg;
+    const { x, y, z, yaw, boost } = runtime.physics;
+    runtime.physics = createVehicleState(client.sessionId, nextCfg, x, y, z, yaw);
+    runtime.physics.boost = boost;
+    runtime.combat.maxHp = nextCfg.maxHp;
+    runtime.combat.hp = Math.min(runtime.combat.hp, nextCfg.maxHp);
+    runtime.physics.hp = runtime.combat.hp;
+  }
+
+  private buildActorList(): CombatActor[] {
+    const list: CombatActor[] = [];
+    for (const p of this.playersRuntime.values()) {
+      list.push({
+        id: p.sessionId,
+        physics: p.physics,
+        combat: p.combat,
+        collisionRadius: p.config.dimensions.collisionRadius
+      });
+    }
+    return list;
+  }
+
+  private stepSimulation(dt: number): void {
+    this.simTime += dt;
+    this.tickCount++;
+
+    const players = Array.from(this.playersRuntime.values());
+
+    // 1. Step combat timers, respawns, movement, collisions, pads, pickups, firing
+    for (let i = 0; i < players.length; i++) {
+      const p = players[i];
+      if (!p) continue;
+
+      stepCombatTimers(p.combat, dt, this.simTime);
+      p.physics.hp = p.combat.hp;
+
+      if (!p.combat.alive) {
+        p.respawnTimer -= dt;
+        if (p.respawnTimer <= 0) {
+          const sp = selectFarthestSafeSpawn(this.getActiveEnemyPositions(p.sessionId));
+          resetVehicleState(p.physics, p.config, sp.x, sp.y, sp.z, sp.yaw);
+          resetCombatState(
+            p.combat,
+            p.config.maxHp,
+            MATCH_CONSTANTS.SPAWN_INVULNERABILITY_SECONDS
+          );
+          p.respawnTimer = 0;
+        }
+        continue;
+      }
+
+      const slowMult = p.combat.slowFactor < 1 ? p.combat.slowFactor : 1;
+      stepVehicleSimulation(p.physics, p.latestInput, p.config, dt * slowMult, this.scratch);
+
+      // Vertical knock-up gravity (from proximity mines)
+      const groundY = sampleFoundryElevation(p.physics.x, p.physics.z);
+      if (p.physics.y > groundY + 0.02 || p.physics.vy > 0.05) {
+        p.physics.vy -= GRAVITY * dt;
+        p.physics.y += p.physics.vy * dt;
+        if (p.physics.y <= groundY) {
+          p.physics.y = groundY;
+          p.physics.vy = 0;
+        }
+      }
+
+      resolveFoundryCollisions(p.physics, p.config.dimensions.collisionRadius, this.simTime, dt);
+
+      const pad = this.boostPads.tryActivate(p.physics, p.config.boostSpeed, this.simTime);
+      if (pad) {
+        this.broadcast(NET_MESSAGES.BOOST_PAD, { playerId: p.sessionId, padId: pad.id });
+      }
+
+      const picked = this.pickups.tryCollect(p.physics, p.combat);
+      if (picked) {
+        this.broadcast(NET_MESSAGES.PICKUP, {
+          playerId: p.sessionId,
+          pickupId: picked.id,
+          weaponId: p.combat.specialWeapon
+        });
+      }
+
+      if (p.firePrimary && p.connected) {
+        this.weapons.fireAutocannon({
+          id: p.sessionId,
+          physics: p.physics,
+          combat: p.combat,
+          collisionRadius: p.config.dimensions.collisionRadius
+        });
+      }
+    }
+
+    // 2. Pairwise vehicle-to-vehicle collisions + authoritative ramming damage
+    for (let i = 0; i < players.length; i++) {
+      const a = players[i];
+      if (!a || !a.combat.alive) continue;
+      for (let j = i + 1; j < players.length; j++) {
+        const b = players[j];
+        if (!b || !b.combat.alive) continue;
+
+        const evt = resolveVehicleCollision(
+          a.physics,
+          a.config,
+          b.physics,
+          b.config,
+          this.simTime,
+          this.cooldowns
+        );
+        if (!evt) continue;
+
+        const dmgToB =
+          calculateRamDamage(evt.closingSpeed, a.config.ramMultiplier) *
+          (a.combat.shockRamActive ? SHOCK_RAM_DAMAGE_MULTIPLIER : 1);
+        const dmgToA =
+          calculateRamDamage(evt.closingSpeed, b.config.ramMultiplier) *
+          (b.combat.shockRamActive ? SHOCK_RAM_DAMAGE_MULTIPLIER : 1);
+
+        if (dmgToB > 0) {
+          const r = applyDamage(b.combat, dmgToB, "ram", a.sessionId, this.simTime);
+          b.physics.hp = b.combat.hp;
+          if (r.applied > 0 || r.eliminated) {
+            this.processSingleResult(
+              "ram",
+              a.sessionId,
+              b.sessionId,
+              r.applied,
+              r.eliminated,
+              r.killerId,
+              r.assistIds,
+              b.physics.x,
+              b.physics.y + 1,
+              b.physics.z
+            );
+          }
+        }
+        if (dmgToA > 0) {
+          const r = applyDamage(a.combat, dmgToA, "ram", b.sessionId, this.simTime);
+          a.physics.hp = a.combat.hp;
+          if (r.applied > 0 || r.eliminated) {
+            this.processSingleResult(
+              "ram",
+              b.sessionId,
+              a.sessionId,
+              r.applied,
+              r.eliminated,
+              r.killerId,
+              r.assistIds,
+              a.physics.x,
+              a.physics.y + 1,
+              a.physics.z
+            );
+          }
+        }
+      }
+    }
+
+    // 3. Pickups & furnace hazard (45s cycle / 30 DPS)
+    this.pickups.step(dt);
+    const furnaceStatus = this.furnace.update(dt);
+    for (let i = 0; i < players.length; i++) {
+      const p = players[i];
+      if (!p || !p.combat.alive) continue;
+      const dmg = this.furnace.computeDamage(p.physics, dt);
+      if (dmg > 0) {
+        const r = applyDamage(p.combat, dmg, "furnace", null, this.simTime);
+        p.physics.hp = p.combat.hp;
+        if (r.applied > 0 || r.eliminated) {
+          this.processSingleResult(
+            "furnace",
+            null,
+            p.sessionId,
+            r.applied,
+            r.eliminated,
+            r.killerId,
+            r.assistIds,
+            p.physics.x,
+            p.physics.y + 1,
+            p.physics.z
+          );
+        }
+      }
+    }
+
+    // 4. Weapons, projectiles, homing rockets, proximity mines
+    const weaponRes = this.weapons.step(dt, this.buildActorList(), this.simTime);
+    this.broadcastExplosions(weaponRes.explosions);
+    this.processHits(weaponRes.hits);
+
+    // 5. Synchronize Colyseus state schema
+    this.state.tick = this.tickCount;
+    this.state.serverTimeMs = Date.now();
+    this.state.furnacePhase = furnaceStatus.phase;
+    this.state.furnaceCountdown =
+      furnaceStatus.phase === "ACTIVE"
+        ? furnaceStatus.timeRemainingInPhase
+        : furnaceStatus.timeUntilActive;
+
+    for (const p of players) {
+      const schema = this.state.players.get(p.sessionId);
+      if (schema) this.syncPlayerSchema(p, schema);
+    }
+
+    this.syncProjectilesSchema();
+    this.syncMinesSchema();
+    this.syncPickupsSchema();
+  }
+
+  private broadcastExplosions(explosions: readonly ExplosionEvent[]): void {
+    for (const e of explosions) {
+      const msg: NetExplosionEvent = {
+        kind: e.kind,
+        x: e.x,
+        y: e.y,
+        z: e.z,
+        radius: e.radius,
+        ownerId: e.ownerId
+      };
+      this.broadcast(NET_MESSAGES.EXPLOSION, msg);
+    }
+  }
+
+  private processHits(hits: readonly WeaponHitEvent[]): void {
+    for (const h of hits) {
+      this.processSingleResult(
+        h.kind,
+        h.attackerId,
+        h.targetId,
+        h.damage,
+        h.eliminated,
+        h.killerId,
+        h.assistIds,
+        h.x,
+        h.y,
+        h.z
+      );
+    }
+  }
+
+  private processSingleResult(
+    kind: NetHitEvent["kind"],
+    attackerId: string | null,
+    targetId: string,
+    damage: number,
+    eliminated: boolean,
+    killerId: string | null,
+    assistIds: readonly string[],
+    x: number,
+    y: number,
+    z: number
+  ): void {
+    const hitMsg: NetHitEvent = {
+      kind,
+      attackerId,
+      targetId,
+      damage,
+      x,
+      y,
+      z
+    };
+    this.broadcast(NET_MESSAGES.HIT, hitMsg);
+
+    if (!eliminated) return;
+
+    const victim = this.playersRuntime.get(targetId);
+    if (victim) {
+      victim.deaths++;
+      victim.respawnTimer = MATCH_CONSTANTS.RESPAWN_DELAY_SECONDS;
+    }
+
+    const killer = killerId ? this.playersRuntime.get(killerId) : undefined;
+    if (killer && killer.sessionId !== targetId) {
+      killer.kills++;
+      killer.score += MATCH_CONSTANTS.KILL_SCORE;
+    }
+
+    for (const aId of assistIds) {
+      const helper = this.playersRuntime.get(aId);
+      if (helper) {
+        helper.assists++;
+        helper.score += MATCH_CONSTANTS.ASSIST_SCORE;
+      }
+    }
+
+    const elimMsg: NetEliminationEvent = {
+      victimId: targetId,
+      victimName: victim?.displayName ?? targetId,
+      killerId,
+      killerName: killer?.displayName ?? null,
+      assistIds,
+      source: kind
+    };
+    this.broadcast(NET_MESSAGES.ELIMINATION, elimMsg);
+  }
+
+  private syncPlayerSchema(p: ServerPlayerRuntime, s: PlayerSchema): void {
+    s.vehicleId = p.config.id;
+    s.x = p.physics.x;
+    s.y = p.physics.y;
+    s.z = p.physics.z;
+    s.vx = p.physics.vx;
+    s.vy = p.physics.vy;
+    s.vz = p.physics.vz;
+    s.yaw = p.physics.yaw;
+    s.yawRate = p.physics.yawRate;
+    s.speed = p.physics.speed;
+    s.boost = p.physics.boost;
+    s.hp = p.combat.hp;
+    s.maxHp = p.combat.maxHp;
+    s.alive = p.combat.alive;
+    s.isDrifting = p.physics.isDrifting;
+    s.isBoosting = p.physics.isBoosting;
+    s.visualRearYawDeg = p.physics.visualRearYawDeg;
+    s.visualBodyRollDeg = p.physics.visualBodyRollDeg;
+    s.visualBodyPitchDeg = p.physics.visualBodyPitchDeg;
+    s.visualWheelSteerDeg = p.physics.visualWheelSteerDeg;
+    s.wheelSpinRad = p.physics.wheelSpinRad;
+    s.specialWeapon = p.combat.specialWeapon ?? "";
+    s.abilityCooldown = p.combat.abilityCooldown;
+    s.abilityActive = p.combat.abilityActiveTimer > 0;
+    s.slowed = p.combat.slowTimer > 0;
+    s.invulnerable = p.combat.invulnTimer > 0;
+    s.score = p.score;
+    s.kills = p.kills;
+    s.deaths = p.deaths;
+    s.assists = p.assists;
+    s.lastAckSeq = p.lastAckSeq;
+    s.connected = p.connected;
+  }
+
+  private syncProjectilesSchema(): void {
+    const aliveIds = new Set<string>();
+    for (const proj of this.weapons.projectiles) {
+      aliveIds.add(proj.id);
+      let s = this.state.projectiles.get(proj.id);
+      if (!s) {
+        s = new ProjectileSchema();
+        s.id = proj.id;
+        s.kind = proj.kind;
+        s.ownerId = proj.ownerId;
+        this.state.projectiles.set(proj.id, s);
+      }
+      s.x = proj.x;
+      s.y = proj.y;
+      s.z = proj.z;
+      s.vx = proj.vx;
+      s.vy = proj.vy;
+      s.vz = proj.vz;
+    }
+
+    for (const id of this.state.projectiles.keys()) {
+      if (!aliveIds.has(id)) {
+        this.state.projectiles.delete(id);
+      }
+    }
+  }
+
+  private syncMinesSchema(): void {
+    const aliveIds = new Set<string>();
+    for (const mine of this.weapons.mines) {
+      aliveIds.add(mine.id);
+      let s = this.state.mines.get(mine.id);
+      if (!s) {
+        s = new MineSchema();
+        s.id = mine.id;
+        s.ownerId = mine.ownerId;
+        this.state.mines.set(mine.id, s);
+      }
+      s.x = mine.x;
+      s.y = mine.y;
+      s.z = mine.z;
+      s.armed = mine.armed;
+    }
+
+    for (const id of this.state.mines.keys()) {
+      if (!aliveIds.has(id)) {
+        this.state.mines.delete(id);
+      }
+    }
+  }
+
+  private syncPickupsSchema(): void {
+    for (const p of this.pickups.pickups) {
+      const s = this.state.pickups.get(p.id);
+      if (!s) continue;
+      s.weaponId = p.weaponId;
+      s.available = p.available;
+    }
+  }
+}
