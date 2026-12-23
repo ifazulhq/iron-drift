@@ -164,8 +164,8 @@ export function resolveStaticObstacle(
   const closestX = Math.max(obstacle.minX, Math.min(state.x, obstacle.maxX));
   const closestZ = Math.max(obstacle.minZ, Math.min(state.z, obstacle.maxZ));
 
-  let dx = state.x - closestX;
-  let dz = state.z - closestZ;
+  const dx = state.x - closestX;
+  const dz = state.z - closestZ;
   const distSq = dx * dx + dz * dz;
 
   if (distSq >= radius * radius) {

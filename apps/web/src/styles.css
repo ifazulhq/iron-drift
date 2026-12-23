@@ -26,6 +26,7 @@ body {
   background-color: var(--id-bg);
   color: var(--id-text-main);
   font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  user-select: none;
 }
 
 #game-canvas {
@@ -40,57 +41,253 @@ body {
   inset: 0;
   pointer-events: none;
   display: flex;
-  align-items: flex-start;
-  justify-content: flex-start;
-  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
-    max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  flex-direction: column;
+  justify-content: space-between;
+  padding: max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right))
+    max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
 }
 
-.status-badge {
-  background: rgba(27, 32, 36, 0.88);
-  border: 1px solid rgba(232, 117, 50, 0.45);
+.hud-top,
+.hud-bottom {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.hud-top {
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.brand-panel {
+  background: rgba(27, 32, 36, 0.86);
   border-left: 3px solid var(--id-primary);
-  padding: 12px 16px;
-  min-width: 260px;
+  padding: 8px 14px;
 }
 
 .brand-title {
   font-family: "Barlow Condensed", "Oswald", "Arial Narrow", sans-serif;
-  font-size: 24px;
+  font-size: 20px;
   font-weight: 800;
   letter-spacing: 0.14em;
-  line-height: 1.05;
-  color: var(--id-text-main);
+  line-height: 1;
 }
 
-.brand-tagline {
+.brand-sub {
   margin-top: 2px;
   font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.2em;
+  font-weight: 700;
+  letter-spacing: 0.16em;
   color: var(--id-primary);
 }
 
-.meta-grid {
-  margin-top: 10px;
-  display: grid;
-  grid-template-columns: auto auto;
-  gap: 4px 12px;
-  font-size: 12px;
+.vehicle-switcher,
+.utility-actions {
+  display: flex;
+  gap: 6px;
+  pointer-events: auto;
+  align-items: center;
+}
+
+button {
+  appearance: none;
+  background: rgba(27, 32, 36, 0.88);
+  color: var(--id-text-secondary);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  padding: 7px 12px;
+  font-family: "Barlow Condensed", "Oswald", "Arial Narrow", sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  cursor: pointer;
+  transition: border-color 120ms ease, color 120ms ease, background 120ms ease;
+}
+
+button:hover {
+  color: var(--id-text-main);
+  border-color: var(--id-primary);
+}
+
+button.active {
+  background: var(--id-primary);
+  color: #101214;
+  border-color: var(--id-primary);
+}
+
+.fps-pill {
+  background: rgba(16, 18, 20, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 6px 10px;
+  font-size: 11px;
   font-variant-numeric: tabular-nums;
   color: var(--id-text-secondary);
 }
 
-.meta-grid .value {
+.impact-banner {
+  align-self: center;
+  padding: 6px 14px;
+  background: rgba(228, 73, 73, 0.9);
+  color: #fff;
+  font-family: "Barlow Condensed", "Oswald", "Arial Narrow", sans-serif;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  opacity: 0;
+  transform: translateY(-6px);
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+
+.impact-banner.visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.controls-card {
+  background: rgba(16, 18, 20, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 10px 12px;
+  font-size: 11px;
+  line-height: 1.65;
+  color: var(--id-text-secondary);
+}
+
+kbd {
+  display: inline-block;
+  min-width: 18px;
+  padding: 1px 4px;
+  margin-right: 2px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.16);
   color: var(--id-text-main);
-  text-align: right;
-  font-weight: 600;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  text-align: center;
 }
 
-.meta-grid .ok {
-  color: var(--id-success);
+.telemetry-card {
+  background: rgba(27, 32, 36, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-right: 3px solid var(--id-primary);
+  padding: 12px 16px;
+  min-width: 248px;
+  font-variant-numeric: tabular-nums;
 }
 
-.meta-grid .warn {
+.state-badges {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.badge {
+  padding: 2px 7px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: rgba(150, 157, 163, 0.45);
+}
+
+.badge.active {
+  background: var(--id-primary);
+  color: #101214;
+  border-color: var(--id-primary);
+}
+
+.badge.boost.active {
+  background: var(--id-secondary);
+  border-color: var(--id-secondary);
+}
+
+.speed-readout {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.speed-num {
+  font-family: "Barlow Condensed", "Oswald", "Arial Narrow", sans-serif;
+  font-size: 46px;
+  font-weight: 800;
+  line-height: 0.92;
+  color: var(--id-text-main);
+}
+
+.speed-unit {
+  font-size: 12px;
+  font-weight: 700;
   color: var(--id-primary);
+}
+
+.speed-ms {
+  font-size: 11px;
+  color: var(--id-text-secondary);
+  margin-left: 4px;
+}
+
+.gauge-row {
+  margin-top: 8px;
+  display: grid;
+  grid-template-columns: 42px 1fr 28px;
+  align-items: center;
+  gap: 8px;
+}
+
+.gauge-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--id-text-secondary);
+}
+
+.gauge-track {
+  height: 7px;
+  background: rgba(16, 18, 20, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.gauge-fill {
+  height: 100%;
+  width: 50%;
+  transition: width 60ms linear;
+}
+
+.gauge-fill.boost {
+  background: var(--id-secondary);
+}
+
+.gauge-fill.hp {
+  background: var(--id-success);
+}
+
+.gauge-val {
+  font-size: 11px;
+  font-weight: 700;
+  text-align: right;
+}
+
+.vehicle-meta {
+  margin-top: 8px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: var(--id-text-secondary);
+  text-align: right;
+}
+
+@media (max-width: 720px) {
+  .controls-card {
+    display: none;
+  }
+  .telemetry-card {
+    min-width: 196px;
+    padding: 8px 12px;
+  }
+  .speed-num {
+    font-size: 34px;
+  }
 }

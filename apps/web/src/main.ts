@@ -1,58 +1,6 @@
 import "./styles.css";
-import {
-  GAME_IDENTITY,
-  NETWORK_CONSTANTS,
-  VEHICLE_IDS,
-  getVehicleConfig,
-  type ServerHealthResponse
-} from "@iron-drift/shared";
-import { createFoundationEngine } from "./engine/bootstrap";
-
-const SERVER_HTTP_URL =
-  import.meta.env.VITE_SERVER_HTTP_URL ??
-  `http://localhost:${NETWORK_CONSTANTS.DEFAULT_SERVER_PORT}`;
-
-function renderMetaRow(label: string, value: string, tone?: "ok" | "warn"): string {
-  const cls = tone ? `value ${tone}` : "value";
-  return `<span>${label}</span><span class="${cls}">${value}</span>`;
-}
-
-async function checkServerHealth(): Promise<ServerHealthResponse | null> {
-  try {
-    const response = await fetch(`${SERVER_HTTP_URL}/health`, {
-      method: "GET",
-      headers: { Accept: "application/json" }
-    });
-    if (!response.ok) {
-      return null;
-    }
-    return (await response.json()) as ServerHealthResponse;
-  } catch {
-    return null;
-  }
-}
-
-function updateOverlay(
-  metaEl: HTMLElement | null,
-  rendererType: string,
-  health: ServerHealthResponse | null
-): void {
-  if (!metaEl) {
-    return;
-  }
-
-  const vehicles = VEHICLE_IDS.map((id) => getVehicleConfig(id).displayName).join(" / ");
-  const serverLabel = health ? `ONLINE (${health.simulationHz}Hz)` : "OFFLINE";
-  const serverTone = health ? "ok" : "warn";
-
-  metaEl.innerHTML = [
-    renderMetaRow("PHASE", "0 — FOUNDATION"),
-    renderMetaRow("VERSION", GAME_IDENTITY.VERSION),
-    renderMetaRow("RENDERER", rendererType, "ok"),
-    renderMetaRow("SHARED VEHICLES", vehicles, "ok"),
-    renderMetaRow("SERVER", serverLabel, serverTone)
-  ].join("");
-}
+import type { VehicleId } from "@iron-drift/shared";
+import { DrivingTestScene, type DrivingTelemetry } from "./scenes/DrivingTestScene";
 
 function bootstrap(): void {
   const canvas = document.getElementById("game-canvas");
@@ -60,18 +8,70 @@ function bootstrap(): void {
     throw new Error("Missing #game-canvas element in index.html");
   }
 
-  const metaEl = document.getElementById("runtime-meta");
-  const engine = createFoundationEngine(canvas);
+  const speedEl = document.getElementById("hud-speed");
+  const speedMsEl = document.getElementById("hud-speed-ms");
+  const boostBarEl = document.getElementById("hud-boost-bar");
+  const boostValEl = document.getElementById("hud-boost-val");
+  const hpBarEl = document.getElementById("hud-hp-bar");
+  const hpValEl = document.getElementById("hud-hp-val");
+  const vehicleMetaEl = document.getElementById("hud-vehicle-meta");
+  const badgeDriftEl = document.getElementById("badge-drift");
+  const badgeBoostEl = document.getElementById("badge-boost");
+  const impactEl = document.getElementById("hud-impact");
+  const fpsEl = document.getElementById("hud-fps");
+  const muteBtn = document.getElementById("btn-mute");
+  const resetBtn = document.getElementById("btn-reset");
+  const classButtons = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-vehicle]"));
 
-  updateOverlay(metaEl, engine.rendererType, null);
+  const updateHud = (t: DrivingTelemetry): void => {
+    if (speedEl) speedEl.textContent = String(t.speedKmh);
+    if (speedMsEl) speedMsEl.textContent = `${t.speedMs.toFixed(1)} m/s`;
+    if (boostBarEl) boostBarEl.style.width = `${Math.max(0, Math.min(100, t.boost))}%`;
+    if (boostValEl) boostValEl.textContent = String(Math.round(t.boost));
+    const hpPct = t.maxHp > 0 ? (t.hp / t.maxHp) * 100 : 0;
+    if (hpBarEl) hpBarEl.style.width = `${Math.max(0, Math.min(100, hpPct))}%`;
+    if (hpValEl) hpValEl.textContent = String(Math.round(t.hp));
+    if (vehicleMetaEl) vehicleMetaEl.textContent = `${t.displayName} · ${t.role}`;
+    if (badgeDriftEl) badgeDriftEl.classList.toggle("active", t.isDrifting);
+    if (badgeBoostEl) badgeBoostEl.classList.toggle("active", t.isBoosting);
+    if (fpsEl) fpsEl.textContent = `${t.fps} FPS · ${t.rendererType}`;
+    if (muteBtn) muteBtn.textContent = t.muted ? "SFX OFF" : "SFX ON";
 
-  void checkServerHealth().then((health) => {
-    updateOverlay(metaEl, engine.rendererType, health);
+    if (impactEl) {
+      if (t.impactFlash) {
+        impactEl.textContent = `IMPACT ${t.lastImpactSpeed.toFixed(1)} m/s`;
+        impactEl.classList.add("visible");
+      } else {
+        impactEl.classList.remove("visible");
+      }
+    }
+
+    for (const btn of classButtons) {
+      btn.classList.toggle("active", btn.dataset.vehicle === t.vehicleId);
+    }
+  };
+
+  const scene = new DrivingTestScene(canvas, updateHud);
+
+  for (const btn of classButtons) {
+    btn.addEventListener("click", () => {
+      const id = btn.dataset.vehicle as VehicleId | undefined;
+      if (id) scene.selectVehicle(id);
+    });
+  }
+
+  muteBtn?.addEventListener("click", () => {
+    const muted = scene.toggleMute();
+    if (muteBtn) muteBtn.textContent = muted ? "SFX OFF" : "SFX ON";
+  });
+
+  resetBtn?.addEventListener("click", () => {
+    scene.resetScene();
   });
 
   if (import.meta.hot) {
     import.meta.hot.dispose(() => {
-      engine.destroy();
+      scene.destroy();
     });
   }
 }
