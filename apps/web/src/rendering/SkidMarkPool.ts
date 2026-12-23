@@ -40,7 +40,8 @@ export class SkidMarkPool {
     trackWidth: number,
     rearOffsetZ: number,
     wheelWidth: number,
-    dt: number
+    dt: number,
+    groundY = 0
   ): void {
     this.spawnAccum += dt;
     if (this.spawnAccum < 0.032) {
@@ -61,16 +62,16 @@ export class SkidMarkPool {
     const rearX = x - fwdX * rearOffsetZ;
     const rearZ = z - fwdZ * rearOffsetZ;
 
-    this.placeOne(rearX - rightX * halfTrack, rearZ - rightZ * halfTrack, yawDeg, wheelWidth);
-    this.placeOne(rearX + rightX * halfTrack, rearZ + rightZ * halfTrack, yawDeg, wheelWidth);
+    this.placeOne(rearX - rightX * halfTrack, groundY + 0.03, rearZ - rightZ * halfTrack, yawDeg, wheelWidth);
+    this.placeOne(rearX + rightX * halfTrack, groundY + 0.03, rearZ + rightZ * halfTrack, yawDeg, wheelWidth);
   }
 
-  private placeOne(x: number, z: number, yawDeg: number, width: number): void {
+  private placeOne(x: number, y: number, z: number, yawDeg: number, width: number): void {
     const entity = this.pool[this.cursor];
     this.cursor = (this.cursor + 1) % this.pool.length;
     if (!entity) return;
 
-    entity.setPosition(x, 0.03, z);
+    entity.setPosition(x, y, z);
     entity.setEulerAngles(0, yawDeg, 0);
     entity.setLocalScale(width * 0.9, 1, 0.85);
     entity.enabled = true;

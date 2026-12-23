@@ -333,7 +333,7 @@ export class FoundryPitBuilder {
 
       let rx = 0;
       let ry = 0;
-      let rz = 0;
+      const rz = 0;
       if (r.axis === "north") {
         // Rises going +Z (south toward center)
         rx = pitchDeg;
