@@ -26,6 +26,9 @@ model Player {
   inventory    PlayerInventory[]
   achievements PlayerAchievement[]
   leaderboard  LeaderboardEntry[]
+  friendsSent  Friendship[]        @relation("FriendRequester")
+  friendsRecv  Friendship[]        @relation("FriendAddressee")
+  partyMember  PartyMember?
 
   @@map("players")
 }
@@ -212,4 +215,55 @@ model LeaderboardEntry {
   @@id([seasonId, playerId])
   @@index([seasonId, rating(sort: Desc)])
   @@map("leaderboard_entries")
+}
+
+model Friendship {
+  id          String   @id @default(cuid())
+  requesterId String
+  addresseeId String
+  status      String   @default("pending") @db.VarChar(16)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  requester   Player   @relation("FriendRequester", fields: [requesterId], references: [id], onDelete: Cascade)
+  addressee   Player   @relation("FriendAddressee", fields: [addresseeId], references: [id], onDelete: Cascade)
+
+  @@unique([requesterId, addresseeId])
+  @@index([requesterId])
+  @@index([addresseeId])
+  @@map("friendships")
+}
+
+model Party {
+  id        String        @id @default(cuid())
+  code      String        @unique @db.VarChar(8)
+  hostId    String
+  maxSize   Int           @default(3)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  members   PartyMember[]
+
+  @@index([hostId])
+  @@map("parties")
+}
+
+model PartyMember {
+  partyId  String
+  playerId String   @unique
+  joinedAt DateTime @default(now())
+
+  party    Party    @relation(fields: [partyId], references: [id], onDelete: Cascade)
+  player   Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@id([partyId, playerId])
+  @@map("party_members")
+}
+
+model RankedMatchLog {
+  matchUuid   String   @id @db.VarChar(64)
+  seasonId    String   @db.VarChar(32)
+  processedAt DateTime @default(now())
+
+  @@map("ranked_match_logs")
 }
