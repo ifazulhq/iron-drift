@@ -96,6 +96,8 @@ export interface NetArenaSnapshot {
   phase: string;
   mode: string;
   isPrivate: boolean;
+  isRanked: boolean;
+  spectatorCount: number;
   roomCode: string;
   hostId: string;
   matchTimeRemaining: number;
@@ -118,6 +120,8 @@ interface RawArenaState {
   phase: string;
   mode: string;
   isPrivate: boolean;
+  isRanked: boolean;
+  spectatorCount: number;
   roomCode: string;
   hostId: string;
   arena: string;
@@ -160,6 +164,9 @@ export interface ConnectOptions {
   readonly vehicleId: VehicleId;
   readonly mode: GameMode;
   readonly isPrivate?: boolean;
+  readonly isRanked?: boolean;
+  readonly spectator?: boolean;
+  readonly roomId?: string;
   readonly roomCode?: string;
   readonly playerId?: string;
 }
@@ -177,7 +184,8 @@ export class NetworkClient {
   private pingMs = 0;
   private pingTimerId: number | null = null;
   private nextSeq = 1;
-  private readonly pendingInputs: PendingInputRecord[] = [];
+  private pendingInputs: PendingInputRecord[] = [];
+  private isSpectatorSession = false;
   private disposed = false;
 
   constructor(callbacks: NetworkCallbacks = {}, wsUrl?: string) {
@@ -217,17 +225,28 @@ export class NetworkClient {
     this.setStatus("CONNECTING");
 
     try {
-      const payload = {
-        displayName: opts.displayName,
-        vehicleId: opts.vehicleId,
-        mode: opts.mode,
-        isPrivate: Boolean(opts.isPrivate),
-        roomCode: opts.roomCode?.trim().toUpperCase() ?? "",
-        playerId: opts.playerId ?? ""
-      };
-      const room = opts.isPrivate && !opts.roomCode
-        ? await this.client.create<RawArenaState>("arena", payload)
-        : await this.client.joinOrCreate<RawArenaState>("arena", payload);
+      this.isSpectatorSession = Boolean(opts.spectator);
+      let room: Room<RawArenaState>;
+
+      if (opts.spectator && opts.roomId) {
+        room = await this.client.joinById<RawArenaState>(opts.roomId, {
+          spectator: true,
+          playerId: opts.playerId ?? ""
+        });
+      } else {
+        const payload = {
+          displayName: opts.displayName,
+          vehicleId: opts.vehicleId,
+          mode: opts.mode,
+          isPrivate: Boolean(opts.isPrivate),
+          isRanked: Boolean(opts.isRanked),
+          roomCode: opts.roomCode?.trim().toUpperCase() ?? "",
+          playerId: opts.playerId ?? ""
+        };
+        room = opts.isPrivate && !opts.roomCode
+          ? await this.client.create<RawArenaState>("arena", payload)
+          : await this.client.joinOrCreate<RawArenaState>("arena", payload);
+      }
       this.attachRoom(room);
       return true;
     } catch (error) {
@@ -265,6 +284,8 @@ export class NetworkClient {
         phase: state.phase,
         mode: state.mode,
         isPrivate: state.isPrivate,
+        isRanked: Boolean(state.isRanked),
+        spectatorCount: state.spectatorCount ?? 0,
         roomCode: state.roomCode,
         hostId: state.hostId,
         matchTimeRemaining: state.matchTimeRemaining,
@@ -344,7 +365,7 @@ export class NetworkClient {
   }
 
   sendInput(input: VehicleInput, firePrimary: boolean, dt: number): number | null {
-    if (!this.room || this.status !== "CONNECTED") return null;
+    if (!this.room || this.status !== "CONNECTED" || this.isSpectatorSession) return null;
     const seq = this.nextSeq++;
     const payload: ClientInputMessage = {
       seq,
@@ -380,27 +401,27 @@ export class NetworkClient {
   }
 
   sendAction(kind: ClientActionMessage["kind"]): void {
-    if (!this.room || this.status !== "CONNECTED") return;
+    if (!this.room || this.status !== "CONNECTED" || this.isSpectatorSession) return;
     this.room.send(NET_MESSAGES.ACTION, { kind });
   }
 
   sendSelectVehicle(vehicleId: VehicleId): void {
-    if (!this.room || this.status !== "CONNECTED") return;
+    if (!this.room || this.status !== "CONNECTED" || this.isSpectatorSession) return;
     this.room.send(NET_MESSAGES.SELECT_VEHICLE, { vehicleId });
   }
 
   sendReady(ready: boolean): void {
-    if (!this.room || this.status !== "CONNECTED") return;
+    if (!this.room || this.status !== "CONNECTED" || this.isSpectatorSession) return;
     this.room.send(NET_MESSAGES.READY, { ready });
   }
 
   sendStartMatch(): void {
-    if (!this.room || this.status !== "CONNECTED") return;
+    if (!this.room || this.status !== "CONNECTED" || this.isSpectatorSession) return;
     this.room.send(NET_MESSAGES.START_MATCH, {});
   }
 
   sendRematch(): void {
-    if (!this.room || this.status !== "CONNECTED") return;
+    if (!this.room || this.status !== "CONNECTED" || this.isSpectatorSession) return;
     this.room.send(NET_MESSAGES.REMATCH, {});
   }
 

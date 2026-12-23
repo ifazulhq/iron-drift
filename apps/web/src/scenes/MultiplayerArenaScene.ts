@@ -56,6 +56,10 @@ export interface MultiplayerTelemetry {
   readonly phase: MatchPhase;
   readonly mode: GameMode;
   readonly isPrivate: boolean;
+  readonly isRanked: boolean;
+  readonly isSpectator: boolean;
+  readonly spectatorCount: number;
+  readonly spectateTargetName: string;
   readonly roomCode: string;
   readonly isHost: boolean;
   readonly isReady: boolean;
@@ -160,6 +164,12 @@ export class MultiplayerArenaScene {
   private phase: MatchPhase = "WAITING";
   private mode: GameMode = "ffa";
   private isPrivate = false;
+  private isRanked = false;
+  private isSpectator = false;
+  private spectatorCount = 0;
+  private spectateRoomId = "";
+  private spectateTargetIndex = 0;
+  private spectateTargetName = "";
   private roomCode = "";
   private hostId = "";
   private matchTimeRemaining = 0;
@@ -182,6 +192,7 @@ export class MultiplayerArenaScene {
   private hudEmitAccum = 0;
 
   private readonly onResize: () => void;
+  private readonly onSpectateKey: (e: KeyboardEvent) => void;
   private readonly onTelemetry: (telemetry: MultiplayerTelemetry) => void;
   private readonly onTogglePause?: () => void;
   private readonly displayName: string;
@@ -198,11 +209,17 @@ export class MultiplayerArenaScene {
     persistentPlayerId?: string,
     initialLoadout?: VehicleLoadout,
     isPrivate = false,
-    roomCode = ""
+    roomCode = "",
+    isRanked = false,
+    isSpectator = false,
+    spectateRoomId = ""
   ) {
     this.onTelemetry = onTelemetry;
     this.onTogglePause = onTogglePause;
     this.mode = mode;
+    this.isRanked = isRanked;
+    this.isSpectator = isSpectator;
+    this.spectateRoomId = spectateRoomId;
     this.displayName = displayName ?? `DRIVER-${Math.floor(100 + Math.random() * 899)}`;
     this.persistentPlayerId = persistentPlayerId ?? "";
     this.activeLoadout = initialLoadout ?? null;
@@ -225,6 +242,18 @@ export class MultiplayerArenaScene {
 
     this.onResize = () => app.resizeCanvas();
     window.addEventListener("resize", this.onResize);
+
+    this.onSpectateKey = (e: KeyboardEvent) => {
+      if (!this.isSpectator) return;
+      if (e.code === "Tab" || e.code === "ArrowRight") {
+        e.preventDefault();
+        this.cycleSpectateTarget(1);
+      } else if (e.code === "ArrowLeft") {
+        e.preventDefault();
+        this.cycleSpectateTarget(-1);
+      }
+    };
+    window.addEventListener("keydown", this.onSpectateKey);
 
     this.rendererType = app.graphicsDevice.isWebGL2
       ? "WebGL 2"
@@ -314,14 +343,24 @@ export class MultiplayerArenaScene {
       }
     });
 
-    void this.joinQueue(mode, isPrivate, roomCode);
+    void this.joinQueue(mode, isPrivate, roomCode, isRanked, isSpectator, spectateRoomId);
 
     app.on("update", this.onUpdate, this);
     app.start();
   }
 
-  joinQueue(mode: GameMode, isPrivate = false, roomCode = ""): void {
+  joinQueue(
+    mode: GameMode,
+    isPrivate = false,
+    roomCode = "",
+    isRanked = false,
+    isSpectator = false,
+    roomId = ""
+  ): void {
     this.mode = mode;
+    this.isRanked = isRanked;
+    this.isSpectator = isSpectator;
+    this.spectateRoomId = roomId;
     this.results = null;
     this.killFeed = [];
     void this.net.connect({
@@ -329,9 +368,19 @@ export class MultiplayerArenaScene {
       vehicleId: this.localConfig.id,
       mode,
       isPrivate,
+      isRanked,
+      spectator: isSpectator,
+      roomId: roomId || undefined,
       roomCode,
       playerId: this.persistentPlayerId
     });
+  }
+
+  cycleSpectateTarget(delta = 1): void {
+    const aliveIds = this.latestPlayers.filter((p) => p.alive).map((p) => p.sessionId);
+    if (aliveIds.length === 0) return;
+    this.spectateTargetIndex =
+      (this.spectateTargetIndex + delta + aliveIds.length) % aliveIds.length;
   }
 
   toggleReady(): void {
@@ -349,7 +398,14 @@ export class MultiplayerArenaScene {
   }
 
   reconnect(): void {
-    this.joinQueue(this.mode, this.isPrivate, this.roomCode);
+    this.joinQueue(
+      this.mode,
+      this.isPrivate,
+      this.roomCode,
+      this.isRanked,
+      this.isSpectator,
+      this.spectateRoomId
+    );
   }
 
   selectVehicle(vehicleId: VehicleId): void {
@@ -418,6 +474,8 @@ export class MultiplayerArenaScene {
     this.phase = nextPhase;
     this.mode = snap.mode === "tdm" ? "tdm" : "ffa";
     this.isPrivate = snap.isPrivate;
+    this.isRanked = snap.isRanked;
+    this.spectatorCount = snap.spectatorCount;
     this.roomCode = snap.roomCode;
     this.hostId = snap.hostId;
     this.matchTimeRemaining = snap.matchTimeRemaining;
@@ -593,7 +651,7 @@ export class MultiplayerArenaScene {
     while (this.netSendAccum >= FIXED_NET_DT) {
       this.netSendAccum -= FIXED_NET_DT;
       const alive = this.localServerSnap?.alive ?? true;
-      if (this.connectionStatus === "CONNECTED" && canMove && alive) {
+      if (!this.isSpectator && this.connectionStatus === "CONNECTED" && canMove && alive) {
         this.net.sendInput(currentInput, firingPrimary, FIXED_NET_DT);
         const slowMult = this.localServerSnap?.slowed ? 0.6 : 1;
         stepVehicleSimulation(
@@ -612,13 +670,15 @@ export class MultiplayerArenaScene {
       }
     }
 
-    const localAlive = this.localServerSnap?.alive ?? true;
+    const localAlive = !this.isSpectator && (this.localServerSnap?.alive ?? true);
     this.localVisual.root.enabled = localAlive;
-    this.localVisual.sync(
-      this.localPredicted,
-      canMove && currentInput.brake > 0.1 && this.localPredicted.forwardSpeed > 0.5,
-      dt
-    );
+    if (localAlive) {
+      this.localVisual.sync(
+        this.localPredicted,
+        canMove && currentInput.brake > 0.1 && this.localPredicted.forwardSpeed > 0.5,
+        dt
+      );
+    }
 
     if (canMove && localAlive && this.localPredicted.isDrifting) {
       this.skidMarks.emitPair(
@@ -655,9 +715,28 @@ export class MultiplayerArenaScene {
 
     this.vfx.sync(this.latestProjectiles, this.latestMines, this.latestPickups, dt);
 
+    let camTargetState = this.localPredicted;
+    let camTargetConfig = this.localConfig;
+    if (this.isSpectator) {
+      const alivePlayers = this.latestPlayers.filter((p) => p.alive);
+      if (alivePlayers.length > 0) {
+        const picked = alivePlayers[this.spectateTargetIndex % alivePlayers.length];
+        if (picked) {
+          this.spectateTargetName = picked.displayName;
+          const rig = this.remoteRigs.get(picked.sessionId);
+          if (rig) {
+            camTargetState = rig.simState;
+            camTargetConfig = getVehicleConfig(rig.vehicleId);
+          }
+        }
+      } else {
+        this.spectateTargetName = "ARENA";
+      }
+    }
+
     this.chaseCamera.update(
-      this.localPredicted,
-      this.localConfig,
+      camTargetState,
+      camTargetConfig,
       dt,
       FOUNDRY_CAMERA_OBSTACLES,
       CAMERA_BOUNDS
@@ -708,6 +787,10 @@ export class MultiplayerArenaScene {
         phase: this.phase,
         mode: this.mode,
         isPrivate: this.isPrivate,
+        isRanked: this.isRanked,
+        isSpectator: this.isSpectator,
+        spectatorCount: this.spectatorCount,
+        spectateTargetName: this.spectateTargetName,
         roomCode: this.roomCode,
         isHost: Boolean(this.net.sessionId && this.hostId === this.net.sessionId),
         isReady: this.localServerSnap?.ready ?? false,
@@ -766,6 +849,7 @@ export class MultiplayerArenaScene {
 
   destroy(): void {
     window.removeEventListener("resize", this.onResize);
+    window.removeEventListener("keydown", this.onSpectateKey);
     this.app.off("update", this.onUpdate, this);
     this.net.destroy();
     this.input.destroy();

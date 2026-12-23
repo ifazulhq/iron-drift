@@ -10,9 +10,16 @@ import {
   getVehicleConfig,
   type CosmeticOption,
   type GameMode,
+  type LeaderboardScope,
   type VehicleLoadout
 } from "@iron-drift/shared";
 import type { PlayerProfile, ProgressionData } from "../services/AuthService";
+import type {
+  ActiveRoomDto,
+  FriendsDataDto,
+  LeaderboardDataDto,
+  PartyDataDto
+} from "../services/SocialService";
 
 export type MenuTab =
   | "home"
@@ -24,12 +31,26 @@ export type MenuTab =
   | "social";
 
 export interface MainMenuCallbacks {
-  onLaunchMatch: (opts: { mode: GameMode; isPrivate?: boolean; roomCode?: string }) => void;
+  onLaunchMatch: (opts: {
+    mode: GameMode;
+    isPrivate?: boolean;
+    isRanked?: boolean;
+    roomCode?: string;
+  }) => void;
+  onLaunchSpectate: (roomId: string, mode: GameMode) => void;
   onLaunchSolo: () => void;
   onUpdateLoadout: (patch: Partial<VehicleLoadout>) => void;
   onToggleExhaustPreview: (active: boolean) => void;
   onOpenSettings: () => void;
   onSaveDisplayName: (name: string) => Promise<{ ok: boolean; error?: string }>;
+  onLoadLeaderboard: (scope: LeaderboardScope, page: number) => Promise<void>;
+  onRefreshSocial: () => Promise<void>;
+  onSendFriendRequest: (target: string) => Promise<{ ok: boolean; error?: string }>;
+  onRespondFriendRequest: (friendshipId: string, action: "accept" | "decline") => Promise<{ ok: boolean; error?: string }>;
+  onRemoveFriend: (playerId: string) => Promise<void>;
+  onCreateParty: () => Promise<{ ok: boolean; error?: string }>;
+  onJoinParty: (code: string) => Promise<{ ok: boolean; error?: string }>;
+  onLeaveParty: () => Promise<void>;
 }
 
 function renderSwatches<T extends string>(
@@ -69,6 +90,13 @@ export class MainMenu {
   private loadout: VehicleLoadout;
   private profile: PlayerProfile | null = null;
   private progression: ProgressionData | null = null;
+  private leaderboard: LeaderboardDataDto | null = null;
+  private leaderboardScope: LeaderboardScope = "season";
+  private leaderboardPage = 1;
+  private friendsData: FriendsDataDto | null = null;
+  private partyData: PartyDataDto | null = null;
+  private activeRooms: ActiveRoomDto[] = [];
+  private socialFeedback = "";
   private exhaustPreview = false;
   private nameFeedback = "";
 
@@ -136,7 +164,13 @@ export class MainMenu {
       btn.classList.toggle("active", btn.dataset.tab === tab);
     }
     this.nameFeedback = "";
+    this.socialFeedback = "";
     this.render();
+    if (tab === "leaderboard") {
+      void this.callbacks.onLoadLeaderboard(this.leaderboardScope, this.leaderboardPage);
+    } else if (tab === "social") {
+      void this.callbacks.onRefreshSocial();
+    }
   }
 
   updateLoadout(loadout: VehicleLoadout): void {
@@ -162,6 +196,26 @@ export class MainMenu {
   updateProgression(progression: ProgressionData | null): void {
     this.progression = progression;
     if (this.activeTab === "career") {
+      this.render();
+    }
+  }
+
+  updateLeaderboard(data: LeaderboardDataDto | null): void {
+    this.leaderboard = data;
+    if (this.activeTab === "leaderboard") {
+      this.render();
+    }
+  }
+
+  updateSocialState(
+    friends: FriendsDataDto | null,
+    party: PartyDataDto | null,
+    rooms: ActiveRoomDto[]
+  ): void {
+    this.friendsData = friends;
+    this.partyData = party;
+    this.activeRooms = rooms;
+    if (this.activeTab === "social") {
       this.render();
     }
   }
@@ -197,6 +251,10 @@ export class MainMenu {
           <div class="panel-title">DEPLOY TO ARENA</div>
           <div class="panel-sub">REAL-TIME 6-PLAYER MULTIPLAYER · 30HZ SERVER AUTHORITY</div>
           <div class="mode-grid">
+            <button type="button" class="mode-card ranked" id="play-ranked">
+              <div class="mode-name">RANKED FFA</div>
+              <div class="mode-desc">Competitive Elo/MMR · Iron to Apex tiers · Min 2 players · Season 0</div>
+            </button>
             <button type="button" class="mode-card" id="play-ffa">
               <div class="mode-name">FREE FOR ALL</div>
               <div class="mode-desc">6 players · 180s + 30s sudden-death OT · Highest score wins</div>
@@ -220,6 +278,7 @@ export class MainMenu {
           </div>
         </section>
       `;
+      this.bodyEl.querySelector("#play-ranked")?.addEventListener("click", () => this.callbacks.onLaunchMatch({ mode: "ffa", isRanked: true }));
       this.bodyEl.querySelector("#play-ffa")?.addEventListener("click", () => this.callbacks.onLaunchMatch({ mode: "ffa" }));
       this.bodyEl.querySelector("#play-tdm")?.addEventListener("click", () => this.callbacks.onLaunchMatch({ mode: "tdm" }));
       this.bodyEl.querySelector("#play-solo")?.addEventListener("click", () => this.callbacks.onLaunchSolo());
@@ -412,21 +471,173 @@ export class MainMenu {
     }
 
     if (this.activeTab === "leaderboard") {
+      const lb = this.leaderboard;
+      const rowsHtml =
+        lb && lb.entries.length > 0
+          ? lb.entries
+              .map(
+                (e) => `
+                  <div class="result-row lb-row">
+                    <span><strong>#${e.rank}</strong> <span class="rank-pill tier-${e.rankInfo.tier.toLowerCase()}">${e.rankInfo.label}</span> ${e.displayName}</span>
+                    <span><strong>${e.rating}</strong> MMR · ${e.wins}W / ${e.matches}M</span>
+                  </div>`
+              )
+              .join("")
+          : `<div class="empty-note">${lb ? "No ranked matches completed yet. Play Ranked FFA to claim the #1 spot." : "Leaderboard unavailable — ensure PostgreSQL &amp; server are running."}</div>`;
+
       this.bodyEl.innerHTML = `
-        <section class="menu-panel">
+        <section class="menu-panel menu-panel-wide">
           <div class="panel-title">LEADERBOARD</div>
-          <div class="panel-sub">SEASONAL &amp; GLOBAL RANKINGS</div>
-          <div class="empty-note">Global ranked leaderboards unlock in Phase 10 (Social &amp; Competitive Multiplayer). No simulated rankings are displayed.</div>
+          <div class="panel-sub">${lb?.seasonName ?? "SEASONAL &amp; GLOBAL RANKINGS"}</div>
+          <div class="lb-toolbar">
+            <div class="lb-tabs">
+              <button type="button" id="lb-scope-season" class="${this.leaderboardScope === "season" ? "active" : ""}">SEASON 0</button>
+              <button type="button" id="lb-scope-global" class="${this.leaderboardScope === "global" ? "active" : ""}">GLOBAL</button>
+            </div>
+            <button type="button" id="lb-refresh">REFRESH</button>
+          </div>
+          <div class="results-table">${rowsHtml}</div>
+          <div class="lb-pager">
+            <button type="button" id="lb-prev"${(lb?.page ?? 1) <= 1 ? " disabled" : ""}>PREV</button>
+            <span>PAGE ${lb?.page ?? 1} / ${lb?.totalPages ?? 1} (${lb?.totalCount ?? 0} PLAYERS)</span>
+            <button type="button" id="lb-next"${!lb || lb.page >= lb.totalPages ? " disabled" : ""}>NEXT</button>
+          </div>
         </section>
       `;
+
+      this.bodyEl.querySelector("#lb-scope-season")?.addEventListener("click", () => {
+        this.leaderboardScope = "season";
+        this.leaderboardPage = 1;
+        void this.callbacks.onLoadLeaderboard("season", 1);
+      });
+      this.bodyEl.querySelector("#lb-scope-global")?.addEventListener("click", () => {
+        this.leaderboardScope = "global";
+        this.leaderboardPage = 1;
+        void this.callbacks.onLoadLeaderboard("global", 1);
+      });
+      this.bodyEl.querySelector("#lb-refresh")?.addEventListener("click", () => {
+        void this.callbacks.onLoadLeaderboard(this.leaderboardScope, this.leaderboardPage);
+      });
+      this.bodyEl.querySelector("#lb-prev")?.addEventListener("click", () => {
+        if (this.leaderboardPage > 1) {
+          this.leaderboardPage--;
+          void this.callbacks.onLoadLeaderboard(this.leaderboardScope, this.leaderboardPage);
+        }
+      });
+      this.bodyEl.querySelector("#lb-next")?.addEventListener("click", () => {
+        if (lb && this.leaderboardPage < lb.totalPages) {
+          this.leaderboardPage++;
+          void this.callbacks.onLoadLeaderboard(this.leaderboardScope, this.leaderboardPage);
+        }
+      });
       return;
     }
 
-    // Social
+    // Social: Party, Friends, Private Rooms & Live Match Spectator Browser
+    const party = this.partyData;
+    const friends = this.friendsData;
+
+    const partyHtml = party
+      ? `
+        <div class="loadout-card">
+          <div class="panel-label">SQUAD CODE: <strong style="color:var(--id-primary)">${party.code}</strong> (${party.members.length}/${party.maxSize})</div>
+          <div class="results-table">
+            ${party.members
+              .map(
+                (m) =>
+                  `<div class="result-row"><span>${m.isHost ? "★ " : ""}${m.displayName} (LVL ${m.accountLevel})</span><span class="presence-tag ${m.presence.online ? "online" : ""}">${m.presence.activity.toUpperCase()}</span></div>`
+              )
+              .join("")}
+          </div>
+          <div class="private-row" style="margin-top:8px">
+            <button type="button" id="party-deploy" class="primary-btn">DEPLOY PRIVATE</button>
+            <button type="button" id="party-leave">LEAVE</button>
+          </div>
+        </div>
+      `
+      : `
+        <div class="private-row">
+          <button type="button" id="party-create" class="secondary-btn">CREATE PARTY</button>
+          <input type="text" id="party-join-code" maxlength="6" placeholder="PARTY CODE" />
+          <button type="button" id="party-join" class="primary-btn">JOIN</button>
+        </div>
+      `;
+
+    const incomingHtml =
+      friends && friends.incoming.length > 0
+        ? `
+          <div class="panel-label" style="margin-top:10px">INCOMING REQUESTS</div>
+          <div class="results-table">
+            ${friends.incoming
+              .map(
+                (r) => `
+                  <div class="result-row">
+                    <span>${r.displayName}</span>
+                    <span class="inline-actions">
+                      <button type="button" data-accept-friend="${r.friendshipId}" class="primary-btn mini-btn">ACCEPT</button>
+                      <button type="button" data-decline-friend="${r.friendshipId}" class="mini-btn">DENY</button>
+                    </span>
+                  </div>`
+              )
+              .join("")}
+          </div>`
+        : "";
+
+    const friendsHtml =
+      friends && friends.friends.length > 0
+        ? friends.friends
+            .map(
+              (f) => `
+                <div class="result-row">
+                  <span><span class="presence-dot ${f.presence.online ? "online" : ""}"></span>${f.displayName} <small>(${f.presence.activity.toUpperCase()})</small></span>
+                  <button type="button" data-remove-friend="${f.playerId}" class="mini-btn">REMOVE</button>
+                </div>`
+            )
+            .join("")
+        : `<div class="empty-note">${this.profile?.persistent ? "No friends added yet. Search by exact display name." : "Connect PostgreSQL &amp; server to persist friends."}</div>`;
+
+    const roomsHtml =
+      this.activeRooms.length > 0
+        ? this.activeRooms
+            .map(
+              (r) => `
+                <div class="result-row">
+                  <span>${r.isRanked ? "RANKED " : ""}${r.mode.toUpperCase()} · ${r.phase} (${r.playerCount}/${r.maxPlayers})</span>
+                  <button type="button" data-spectate-room="${r.roomId}" data-spectate-mode="${r.mode}" class="secondary-btn mini-btn"${r.spectatorCount >= 4 || r.locked ? " disabled" : ""}>${r.locked ? "FULL" : "SPECTATE"}</button>
+                </div>`
+            )
+            .join("")
+        : `<div class="empty-note">No live public matches active right now. Start one from PLAY.</div>`;
+
     this.bodyEl.innerHTML = `
-      <section class="menu-panel">
-        <div class="panel-title">SOCIAL &amp; SQUADS</div>
-        <div class="panel-sub">PRIVATE MATCHES AVAILABLE NOW · FRIENDS &amp; PARTIES IN PHASE 10</div>
+      <section class="menu-panel menu-panel-wide">
+        <div class="panel-title">SOCIAL &amp; COMPETITIVE</div>
+        <div class="panel-sub">PARTIES (MAX 3) · FRIENDS · LIVE SPECTATOR BROWSER</div>
+        ${this.socialFeedback ? `<div class="feedback-note">${this.socialFeedback}</div>` : ""}
+
+        <div class="private-box">
+          <div class="panel-label">PARTY SQUAD</div>
+          ${partyHtml}
+        </div>
+
+        <div class="private-box">
+          <div class="panel-label">FRIENDS &amp; INVITES</div>
+          <div class="private-row">
+            <input type="text" id="friend-add-input" maxlength="24" placeholder="PLAYER NAME OR ID" />
+            <button type="button" id="friend-add-btn" class="primary-btn">ADD</button>
+          </div>
+          ${incomingHtml}
+          <div class="results-table" style="margin-top:8px">${friendsHtml}</div>
+        </div>
+
+        <div class="private-box">
+          <div class="lb-toolbar">
+            <div class="panel-label" style="margin:0">LIVE MATCHES (SPECTATE)</div>
+            <button type="button" id="rooms-refresh" class="mini-btn">REFRESH</button>
+          </div>
+          <div class="results-table" style="margin-top:6px">${roomsHtml}</div>
+        </div>
+
         <div class="private-box">
           <div class="panel-label">QUICK PRIVATE ROOM</div>
           <div class="private-row">
@@ -437,6 +648,63 @@ export class MainMenu {
         </div>
       </section>
     `;
+
+    this.bodyEl.querySelector("#party-create")?.addEventListener("click", () => {
+      void this.callbacks.onCreateParty().then((res) => {
+        this.socialFeedback = res.ok ? "Party created." : res.error ?? "Unable to create party.";
+        this.render();
+      });
+    });
+    this.bodyEl.querySelector("#party-join")?.addEventListener("click", () => {
+      const code = (this.bodyEl.querySelector("#party-join-code") as HTMLInputElement | null)?.value ?? "";
+      void this.callbacks.onJoinParty(code).then((res) => {
+        this.socialFeedback = res.ok ? "Joined party." : res.error ?? "Unable to join party.";
+        this.render();
+      });
+    });
+    this.bodyEl.querySelector("#party-leave")?.addEventListener("click", () => {
+      void this.callbacks.onLeaveParty();
+    });
+    this.bodyEl.querySelector("#party-deploy")?.addEventListener("click", () => {
+      if (party) {
+        this.callbacks.onLaunchMatch({ mode: "tdm", isPrivate: true, roomCode: party.code });
+      }
+    });
+    this.bodyEl.querySelector("#friend-add-btn")?.addEventListener("click", () => {
+      const target = (this.bodyEl.querySelector("#friend-add-input") as HTMLInputElement | null)?.value ?? "";
+      void this.callbacks.onSendFriendRequest(target).then((res) => {
+        this.socialFeedback = res.ok ? "Friend request sent." : res.error ?? "Unable to add friend.";
+        this.render();
+      });
+    });
+    for (const btn of this.bodyEl.querySelectorAll<HTMLButtonElement>("[data-accept-friend]")) {
+      btn.addEventListener("click", () => {
+        const id = btn.dataset.acceptFriend;
+        if (id) void this.callbacks.onRespondFriendRequest(id, "accept");
+      });
+    }
+    for (const btn of this.bodyEl.querySelectorAll<HTMLButtonElement>("[data-decline-friend]")) {
+      btn.addEventListener("click", () => {
+        const id = btn.dataset.declineFriend;
+        if (id) void this.callbacks.onRespondFriendRequest(id, "decline");
+      });
+    }
+    for (const btn of this.bodyEl.querySelectorAll<HTMLButtonElement>("[data-remove-friend]")) {
+      btn.addEventListener("click", () => {
+        const id = btn.dataset.removeFriend;
+        if (id) void this.callbacks.onRemoveFriend(id);
+      });
+    }
+    this.bodyEl.querySelector("#rooms-refresh")?.addEventListener("click", () => {
+      void this.callbacks.onRefreshSocial();
+    });
+    for (const btn of this.bodyEl.querySelectorAll<HTMLButtonElement>("[data-spectate-room]")) {
+      btn.addEventListener("click", () => {
+        const roomId = btn.dataset.spectateRoom;
+        const mode: GameMode = btn.dataset.spectateMode === "tdm" ? "tdm" : "ffa";
+        if (roomId) this.callbacks.onLaunchSpectate(roomId, mode);
+      });
+    }
     this.bodyEl.querySelector("#social-create")?.addEventListener("click", () => this.callbacks.onLaunchMatch({ mode: "ffa", isPrivate: true }));
     this.bodyEl.querySelector("#social-join")?.addEventListener("click", () => {
       const input = this.bodyEl.querySelector("#social-join-code") as HTMLInputElement | null;

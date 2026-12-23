@@ -16,6 +16,7 @@ import {
 import { SettingsService } from "./services/SettingsService";
 import { LoadoutService } from "./services/LoadoutService";
 import { AuthService } from "./services/AuthService";
+import { SocialService } from "./services/SocialService";
 import { SettingsModal } from "./ui/SettingsModal";
 import { MainMenu } from "./ui/MainMenu";
 import { TouchControls } from "./controls/TouchControls";
@@ -124,6 +125,7 @@ function bootstrap(): void {
   const settingsService = new SettingsService();
   const loadoutService = new LoadoutService();
   const authService = new AuthService();
+  const socialService = new SocialService();
 
   let screen: AppScreen = "menu";
   let garageScene: GarageScene | null = null;
@@ -155,9 +157,21 @@ function bootstrap(): void {
     }
   });
 
+  const refreshSocialPanel = async (): Promise<void> => {
+    const [friends, party, rooms] = await Promise.all([
+      socialService.fetchFriends(),
+      socialService.fetchMyParty(),
+      socialService.fetchActiveRooms()
+    ]);
+    mainMenu.updateSocialState(friends, party, rooms);
+  };
+
   const mainMenu = new MainMenu(document.body, loadoutService.loadout, {
     onLaunchMatch: (opts) => {
-      switchScreen("multiplayer", opts.mode, opts.isPrivate, opts.roomCode);
+      switchScreen("multiplayer", opts.mode, opts.isPrivate, opts.roomCode, opts.isRanked);
+    },
+    onLaunchSpectate: (roomId, mode) => {
+      switchScreen("multiplayer", mode, false, "", false, true, roomId);
     },
     onLaunchSolo: () => {
       switchScreen("solo");
@@ -173,6 +187,39 @@ function bootstrap(): void {
       const res = await authService.updateDisplayName(name);
       if (res.ok && res.profile) mainMenu.updateProfile(res.profile);
       return { ok: res.ok, error: res.error };
+    },
+    onLoadLeaderboard: async (scope, page) => {
+      const data = await socialService.fetchLeaderboard(scope, page);
+      mainMenu.updateLeaderboard(data);
+    },
+    onRefreshSocial: refreshSocialPanel,
+    onSendFriendRequest: async (target) => {
+      const res = await socialService.sendFriendRequest(target);
+      if (res.ok) await refreshSocialPanel();
+      return res;
+    },
+    onRespondFriendRequest: async (friendshipId, action) => {
+      const res = await socialService.respondFriendRequest(friendshipId, action);
+      if (res.ok) await refreshSocialPanel();
+      return res;
+    },
+    onRemoveFriend: async (playerId) => {
+      await socialService.removeFriend(playerId);
+      await refreshSocialPanel();
+    },
+    onCreateParty: async () => {
+      const res = await socialService.createParty();
+      if (res.ok) await refreshSocialPanel();
+      return { ok: res.ok, error: res.error };
+    },
+    onJoinParty: async (code) => {
+      const res = await socialService.joinParty(code);
+      if (res.ok) await refreshSocialPanel();
+      return { ok: res.ok, error: res.error };
+    },
+    onLeaveParty: async () => {
+      await socialService.leaveParty();
+      await refreshSocialPanel();
     }
   });
 
@@ -237,16 +284,21 @@ function bootstrap(): void {
     if (netEl) {
       netEl.classList.toggle("ok", t.connectionStatus === "CONNECTED");
       netEl.classList.toggle("err", t.connectionStatus === "ERROR" || t.connectionStatus === "DISCONNECTED");
+      const modeTag = t.isSpectator
+        ? `SPECTATING ${t.spectateTargetName || "ARENA"} (TAB/←/→)`
+        : t.isRanked
+          ? `RANKED ${t.playerCount}/${t.maxPlayers}`
+          : `LIVE ${t.playerCount}/${t.maxPlayers}`;
       netEl.textContent =
         t.connectionStatus === "CONNECTED"
-          ? `LIVE ${t.playerCount}/${t.maxPlayers} · ${t.pingMs}ms`
+          ? `${modeTag} · ${t.pingMs}ms`
           : t.connectionStatus === "ERROR"
             ? "SERVER OFFLINE"
             : t.connectionStatus;
     }
     if (reconnectBtn) reconnectBtn.style.display = t.connectionStatus === "CONNECTED" ? "none" : "inline-block";
 
-    const showLobby = t.phase === "WAITING" && t.connectionStatus === "CONNECTED";
+    const showLobby = !t.isSpectator && t.phase === "WAITING" && t.connectionStatus === "CONNECTED";
     if (lobbyOverlay) lobbyOverlay.classList.toggle("hidden", !showLobby);
     if (showLobby) {
       if (lobbyTitle) {
@@ -312,7 +364,7 @@ function bootstrap(): void {
             ? t.results.winnerTeam !== "none"
             : t.results.winnerName === t.displayName;
         const xp = estimateMatchXpPreview(t.kills, t.assists, won);
-        resultsXp.textContent = `XP PREVIEW: +${xp.total} XP (Match ${xp.base} · Kills ${xp.kills} · Assists ${xp.assists}${xp.victory ? ` · Win ${xp.victory}` : ""}) — Awarded in Phase 9`;
+        resultsXp.textContent = `XP EARNED: +${xp.total} XP (Match ${xp.base} · Kills ${xp.kills} · Assists ${xp.assists}${xp.victory ? ` · Win ${xp.victory}` : ""})`;
       }
     }
 
@@ -458,7 +510,10 @@ function bootstrap(): void {
     next: AppScreen,
     mode: GameMode = "ffa",
     isPrivate = false,
-    roomCode = ""
+    roomCode = "",
+    isRanked = false,
+    isSpectator = false,
+    spectateRoomId = ""
   ): void => {
     garageScene?.destroy();
     garageScene = null;
@@ -503,7 +558,10 @@ function bootstrap(): void {
         profile?.id,
         loadout,
         isPrivate,
-        roomCode
+        roomCode,
+        isRanked,
+        isSpectator,
+        spectateRoomId
       );
       mpScene.applySettings(settingsService.settings);
     } else {

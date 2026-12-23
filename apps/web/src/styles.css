@@ -1346,3 +1346,96 @@ kbd {
     font-size: 34px;
   }
 }
+
+/* ---------- Phase 10: Ranked, Leaderboards, Social & Spectator ---------- */
+
+.menu-panel-wide {
+  width: min(580px, 94vw);
+}
+
+.mode-card.ranked {
+  border-left-color: #f4b942;
+  background: rgba(244, 185, 66, 0.08);
+}
+
+.lb-toolbar,
+.lb-pager {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.lb-tabs {
+  display: flex;
+  gap: 6px;
+}
+
+.lb-tabs button.active {
+  background: var(--id-primary);
+  color: #101214;
+  border-color: var(--id-primary);
+}
+
+.lb-pager {
+  font-size: 11px;
+  color: var(--id-text-secondary);
+}
+
+.lb-row {
+  align-items: center;
+}
+
+.rank-pill {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  padding: 2px 6px;
+  border-radius: 2px;
+  margin: 0 4px;
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--id-text-main);
+}
+
+.rank-pill.tier-iron { background: #3f454c; color: #d0d4d8; }
+.rank-pill.tier-bronze { background: #7f4d2c; color: #f6d5bc; }
+.rank-pill.tier-silver { background: #7a8896; color: #101214; }
+.rank-pill.tier-gold { background: #e0a52c; color: #101214; }
+.rank-pill.tier-platinum { background: #39b9d8; color: #101214; }
+.rank-pill.tier-apex { background: #e87532; color: #101214; }
+
+.presence-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(150, 157, 163, 0.45);
+  margin-right: 6px;
+}
+
+.presence-dot.online {
+  background: var(--id-success);
+  box-shadow: 0 0 6px rgba(83, 183, 123, 0.7);
+}
+
+.presence-tag {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--id-text-secondary);
+}
+
+.presence-tag.online {
+  color: var(--id-success);
+}
+
+.inline-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.mini-btn {
+  padding: 4px 8px;
+  font-size: 10px;
+}
