@@ -1,0 +1,17 @@
+# Local PostgreSQL development instance for IRON DRIFT (Phase 7+)
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: iron-drift-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: irondrift
+      POSTGRES_PASSWORD: irondrift_dev
+      POSTGRES_DB: iron_drift
+    ports:
+      - "5432:5432"
+    volumes:
+      - iron_drift_pgdata:/var/lib/postgresql/data
+
+volumes:
+  iron_drift_pgdata:

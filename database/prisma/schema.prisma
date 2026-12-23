@@ -1,6 +1,5 @@
-// IRON DRIFT — Prisma Schema (Phase 0 Foundation)
-// Full player identity, inventory, match history, and progression models
-// will be added in Phase 7 (Guest Accounts and Persistence) and Phase 9.
+// IRON DRIFT — Prisma Schema (Phase 7: Guest Identity, Sessions & Match Persistence)
+// Progression, cosmetics, seasons, and leaderboards expand in Phases 8–10.
 
 generator client {
   provider = "prisma-client-js"
@@ -12,14 +11,96 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
-/// Minimal foundational player record for Phase 0 schema validation.
-/// Expanded in Phase 7 with sessions, vehicles, cosmetics, stats, and matches.
 model Player {
-  id          String   @id @default(cuid())
-  displayName String   @db.VarChar(32)
-  isGuest     Boolean  @default(true)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id           String             @id @default(cuid())
+  displayName  String             @db.VarChar(24)
+  isGuest      Boolean            @default(true)
+  accountLevel Int                @default(1)
+  xp           Int                @default(0)
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  sessions     PlayerSession[]
+  stats        PlayerStats?
+  matches      MatchParticipant[]
 
   @@map("players")
+}
+
+model PlayerSession {
+  id         String    @id @default(cuid())
+  playerId   String
+  /// SHA-256 hex digest of the raw HttpOnly cookie token (raw token is never stored).
+  tokenHash  String    @unique @db.Char(64)
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  lastSeenAt DateTime  @default(now())
+  createdAt  DateTime  @default(now())
+
+  player     Player    @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@index([playerId])
+  @@index([expiresAt])
+  @@map("player_sessions")
+}
+
+model Match {
+  id              String             @id @default(cuid())
+  /// Unique idempotency key preventing duplicate match result persistence.
+  matchUuid       String             @unique @db.VarChar(64)
+  mode            String             @db.VarChar(16)
+  arena           String             @db.VarChar(64)
+  winnerId        String?
+  winnerTeam      String             @default("none") @db.VarChar(16)
+  teamAlphaScore  Int                @default(0)
+  teamBravoScore  Int                @default(0)
+  endedInOvertime Boolean            @default(false)
+  durationSeconds Int                @default(0)
+  startedAt       DateTime           @default(now())
+  completedAt     DateTime           @default(now())
+
+  participants    MatchParticipant[]
+
+  @@index([completedAt])
+  @@map("matches")
+}
+
+model MatchParticipant {
+  id          String   @id @default(cuid())
+  matchId     String
+  playerId    String
+  vehicleId   String   @db.VarChar(16)
+  team        String   @default("none") @db.VarChar(16)
+  score       Int      @default(0)
+  kills       Int      @default(0)
+  deaths      Int      @default(0)
+  assists     Int      @default(0)
+  damageDealt Int      @default(0)
+  placement   Int      @default(1)
+  won         Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  match       Match    @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  player      Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@unique([matchId, playerId])
+  @@index([playerId, createdAt])
+  @@map("match_participants")
+}
+
+model PlayerStats {
+  playerId     String   @id
+  totalMatches Int      @default(0)
+  wins         Int      @default(0)
+  losses       Int      @default(0)
+  kills        Int      @default(0)
+  deaths       Int      @default(0)
+  assists      Int      @default(0)
+  damageDealt  Int      @default(0)
+  totalScore   Int      @default(0)
+  updatedAt    DateTime @updatedAt
+
+  player       Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+
+  @@map("player_stats")
 }
