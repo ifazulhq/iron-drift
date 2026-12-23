@@ -6,5 +6,6 @@ export * from "./weapons/index.js";
 export * from "./arena/index.js";
 export * from "./match/index.js";
 export * from "./cosmetics/index.js";
+export * from "./progression/index.js";
 export * from "./validation/index.js";
 export * from "./vehicles/index.js";
