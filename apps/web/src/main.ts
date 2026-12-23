@@ -1,6 +1,7 @@
 import "./styles.css";
 import {
   estimateMatchXpPreview,
+  type ArenaId,
   type GameMode,
   type VehicleId
 } from "@iron-drift/shared";
@@ -168,7 +169,16 @@ function bootstrap(): void {
 
   const mainMenu = new MainMenu(document.body, loadoutService.loadout, {
     onLaunchMatch: (opts) => {
-      switchScreen("multiplayer", opts.mode, opts.isPrivate, opts.roomCode, opts.isRanked);
+      switchScreen(
+        "multiplayer",
+        opts.mode,
+        opts.isPrivate,
+        opts.roomCode,
+        opts.isRanked,
+        false,
+        "",
+        opts.arenaId ?? "foundry_pit"
+      );
     },
     onLaunchSpectate: (roomId, mode) => {
       switchScreen("multiplayer", mode, false, "", false, true, roomId);
@@ -513,7 +523,8 @@ function bootstrap(): void {
     roomCode = "",
     isRanked = false,
     isSpectator = false,
-    spectateRoomId = ""
+    spectateRoomId = "",
+    arenaId: ArenaId = "foundry_pit"
   ): void => {
     garageScene?.destroy();
     garageScene = null;
@@ -561,7 +572,8 @@ function bootstrap(): void {
         roomCode,
         isRanked,
         isSpectator,
-        spectateRoomId
+        spectateRoomId,
+        arenaId
       );
       mpScene.applySettings(settingsService.settings);
     } else {

@@ -4,6 +4,7 @@ import {
   NETWORK_CONSTANTS,
   type ClientActionMessage,
   type ClientInputMessage,
+  type ArenaId,
   type GameMode,
   type MatchResultsSummary,
   type NetEliminationEvent,
@@ -163,6 +164,7 @@ export interface ConnectOptions {
   readonly displayName: string;
   readonly vehicleId: VehicleId;
   readonly mode: GameMode;
+  readonly arenaId?: ArenaId;
   readonly isPrivate?: boolean;
   readonly isRanked?: boolean;
   readonly spectator?: boolean;
@@ -238,6 +240,7 @@ export class NetworkClient {
           displayName: opts.displayName,
           vehicleId: opts.vehicleId,
           mode: opts.mode,
+          arenaId: opts.arenaId ?? "foundry_pit",
           isPrivate: Boolean(opts.isPrivate),
           isRanked: Boolean(opts.isRanked),
           roomCode: opts.roomCode?.trim().toUpperCase() ?? "",

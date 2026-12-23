@@ -16,6 +16,7 @@ import {
   resolveFoundryCollisions,
   stepVehicleSimulation,
   type ArenaBounds,
+  type ArenaId,
   type FurnacePhase,
   type GameMode,
   type KillFeedEntry,
@@ -163,6 +164,7 @@ export class MultiplayerArenaScene {
   private latestPlayers: NetPlayerSnapshot[] = [];
   private phase: MatchPhase = "WAITING";
   private mode: GameMode = "ffa";
+  private arenaId: ArenaId = "foundry_pit";
   private isPrivate = false;
   private isRanked = false;
   private isSpectator = false;
@@ -212,11 +214,13 @@ export class MultiplayerArenaScene {
     roomCode = "",
     isRanked = false,
     isSpectator = false,
-    spectateRoomId = ""
+    spectateRoomId = "",
+    arenaId: ArenaId = "foundry_pit"
   ) {
     this.onTelemetry = onTelemetry;
     this.onTogglePause = onTogglePause;
     this.mode = mode;
+    this.arenaId = arenaId;
     this.isRanked = isRanked;
     this.isSpectator = isSpectator;
     this.spectateRoomId = spectateRoomId;
@@ -367,6 +371,7 @@ export class MultiplayerArenaScene {
       displayName: this.displayName,
       vehicleId: this.localConfig.id,
       mode,
+      arenaId: this.arenaId,
       isPrivate,
       isRanked,
       spectator: isSpectator,

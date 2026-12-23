@@ -1,13 +1,19 @@
 import {
   ABILITY_CONFIGS,
+  ARENA_CONFIGS,
+  ARENA_IDS,
   BODY_KIT_OPTIONS,
   DECAL_OPTIONS,
   EXHAUST_OPTIONS,
+  LIMITED_TIME_EVENTS,
+  MODE_RULESETS,
   PAINT_OPTIONS,
+  PLAYER_TITLES,
   UNDERGLOW_OPTIONS,
   VEHICLE_IDS,
   WHEEL_OPTIONS,
   getVehicleConfig,
+  type ArenaId,
   type CosmeticOption,
   type GameMode,
   type LeaderboardScope,
@@ -33,6 +39,7 @@ export type MenuTab =
 export interface MainMenuCallbacks {
   onLaunchMatch: (opts: {
     mode: GameMode;
+    arenaId?: ArenaId;
     isPrivate?: boolean;
     isRanked?: boolean;
     roomCode?: string;
@@ -97,6 +104,7 @@ export class MainMenu {
   private partyData: PartyDataDto | null = null;
   private activeRooms: ActiveRoomDto[] = [];
   private socialFeedback = "";
+  private selectedArena: ArenaId = "foundry_pit";
   private exhaustPreview = false;
   private nameFeedback = "";
 
@@ -246,22 +254,43 @@ export class MainMenu {
     }
 
     if (this.activeTab === "play") {
+      const lte = LIMITED_TIME_EVENTS[0];
       this.bodyEl.innerHTML = `
-        <section class="menu-panel">
+        <section class="menu-panel menu-panel-wide">
           <div class="panel-title">DEPLOY TO ARENA</div>
-          <div class="panel-sub">REAL-TIME 6-PLAYER MULTIPLAYER · 30HZ SERVER AUTHORITY</div>
+          <div class="panel-sub">REAL-TIME 6-PLAYER MULTIPLAYER · 4 ARENAS · 5 MODES</div>
+          ${lte ? `<div class="lte-banner"><strong>EVENT: ${lte.name}</strong><span>${lte.tagline} · ${lte.xpMultiplier}× XP</span></div>` : ""}
+          <div class="panel-label" style="margin-top:10px">ARENA MAP</div>
+          <div class="class-cards" style="grid-template-columns:repeat(4,1fr);margin-top:4px">
+            ${ARENA_IDS.map((id) => {
+              const a = ARENA_CONFIGS[id];
+              return `<button type="button" class="class-card${id === this.selectedArena ? " active" : ""}" data-select-arena="${id}"><strong>${a.name}</strong><span>${a.hazardName}</span></button>`;
+            }).join("")}
+          </div>
           <div class="mode-grid">
             <button type="button" class="mode-card ranked" id="play-ranked">
               <div class="mode-name">RANKED FFA</div>
               <div class="mode-desc">Competitive Elo/MMR · Iron to Apex tiers · Min 2 players · Season 0</div>
             </button>
             <button type="button" class="mode-card" id="play-ffa">
-              <div class="mode-name">FREE FOR ALL</div>
-              <div class="mode-desc">6 players · 180s + 30s sudden-death OT · Highest score wins</div>
+              <div class="mode-name">${MODE_RULESETS.ffa.displayName}</div>
+              <div class="mode-desc">${MODE_RULESETS.ffa.description}</div>
             </button>
             <button type="button" class="mode-card" id="play-tdm">
-              <div class="mode-name">3V3 TEAM DEATHMATCH</div>
-              <div class="mode-desc">Alpha vs Bravo · Balanced squads · No friendly fire</div>
+              <div class="mode-name">${MODE_RULESETS.tdm.displayName}</div>
+              <div class="mode-desc">${MODE_RULESETS.tdm.description}</div>
+            </button>
+            <button type="button" class="mode-card" id="play-core">
+              <div class="mode-name">${MODE_RULESETS.core_control.displayName}</div>
+              <div class="mode-desc">${MODE_RULESETS.core_control.description}</div>
+            </button>
+            <button type="button" class="mode-card" id="play-lcs">
+              <div class="mode-name">${MODE_RULESETS.last_car_standing.displayName}</div>
+              <div class="mode-desc">${MODE_RULESETS.last_car_standing.description}</div>
+            </button>
+            <button type="button" class="mode-card" id="play-chaos">
+              <div class="mode-name">${MODE_RULESETS.chaos_rush.displayName}</div>
+              <div class="mode-desc">${MODE_RULESETS.chaos_rush.description}</div>
             </button>
             <button type="button" class="mode-card solo" id="play-solo">
               <div class="mode-name">SOLO PRACTICE</div>
@@ -278,16 +307,28 @@ export class MainMenu {
           </div>
         </section>
       `;
-      this.bodyEl.querySelector("#play-ranked")?.addEventListener("click", () => this.callbacks.onLaunchMatch({ mode: "ffa", isRanked: true }));
-      this.bodyEl.querySelector("#play-ffa")?.addEventListener("click", () => this.callbacks.onLaunchMatch({ mode: "ffa" }));
-      this.bodyEl.querySelector("#play-tdm")?.addEventListener("click", () => this.callbacks.onLaunchMatch({ mode: "tdm" }));
+      for (const b of this.bodyEl.querySelectorAll<HTMLButtonElement>("[data-select-arena]")) {
+        b.addEventListener("click", () => {
+          const aid = b.dataset.selectArena as ArenaId | undefined;
+          if (aid) {
+            this.selectedArena = aid;
+            this.render();
+          }
+        });
+      }
+      this.bodyEl.querySelector("#play-ranked")?.addEventListener("click", () => this.callbacks.onLaunchMatch({ mode: "ffa", arenaId: this.selectedArena, isRanked: true }));
+      this.bodyEl.querySelector("#play-ffa")?.addEventListener("click", () => this.callbacks.onLaunchMatch({ mode: "ffa", arenaId: this.selectedArena }));
+      this.bodyEl.querySelector("#play-tdm")?.addEventListener("click", () => this.callbacks.onLaunchMatch({ mode: "tdm", arenaId: this.selectedArena }));
+      this.bodyEl.querySelector("#play-core")?.addEventListener("click", () => this.callbacks.onLaunchMatch({ mode: "core_control", arenaId: this.selectedArena }));
+      this.bodyEl.querySelector("#play-lcs")?.addEventListener("click", () => this.callbacks.onLaunchMatch({ mode: "last_car_standing", arenaId: this.selectedArena }));
+      this.bodyEl.querySelector("#play-chaos")?.addEventListener("click", () => this.callbacks.onLaunchMatch({ mode: "chaos_rush", arenaId: this.selectedArena }));
       this.bodyEl.querySelector("#play-solo")?.addEventListener("click", () => this.callbacks.onLaunchSolo());
-      this.bodyEl.querySelector("#play-create-private")?.addEventListener("click", () => this.callbacks.onLaunchMatch({ mode: "ffa", isPrivate: true }));
+      this.bodyEl.querySelector("#play-create-private")?.addEventListener("click", () => this.callbacks.onLaunchMatch({ mode: "ffa", arenaId: this.selectedArena, isPrivate: true }));
       this.bodyEl.querySelector("#play-join-code")?.addEventListener("click", () => {
         const input = this.bodyEl.querySelector("#menu-join-code") as HTMLInputElement | null;
         const code = input?.value.trim().toUpperCase() ?? "";
         if (code.length >= 4) {
-          this.callbacks.onLaunchMatch({ mode: "ffa", isPrivate: true, roomCode: code });
+          this.callbacks.onLaunchMatch({ mode: "ffa", arenaId: this.selectedArena, isPrivate: true, roomCode: code });
         }
       });
       return;
@@ -423,6 +464,12 @@ export class MainMenu {
                   `<div class="result-row"><span>${c.completed ? "✓ " : ""}${c.title}</span><span>${c.progress}/${c.target} (+${c.xpReward} XP)</span></div>`
               )
               .join("")}
+          </div>
+          <div class="panel-label" style="margin-top:10px">EXCLUSIVE TITLES</div>
+          <div class="results-table">
+            ${PLAYER_TITLES.map(
+              (t) => `<div class="result-row"><span>${t.label}</span><span>${t.requirement}</span></div>`
+            ).join("")}
           </div>
           <div class="panel-label" style="margin-top:10px">ACHIEVEMENTS (${prog.achievements.filter((a) => a.unlocked).length}/${prog.achievements.length}) · INVENTORY: ${prog.ownedCosmetics.length}</div>
           <div class="results-table">

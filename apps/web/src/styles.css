@@ -1439,3 +1439,26 @@ kbd {
   padding: 4px 8px;
   font-size: 10px;
 }
+
+/* ---------- Phase 11: Limited-Time Events & Expansion ---------- */
+
+.lte-banner {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 12px;
+  background: rgba(57, 185, 216, 0.14);
+  border: 1px solid rgba(57, 185, 216, 0.5);
+  border-left: 3px solid var(--id-secondary);
+  font-size: 11px;
+}
+
+.lte-banner strong {
+  color: var(--id-secondary);
+  letter-spacing: 0.1em;
+}
+
+.lte-banner span {
+  color: var(--id-text-secondary);
+}
