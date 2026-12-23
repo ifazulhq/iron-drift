@@ -1,5 +1,16 @@
 import * as pc from "playcanvas";
-import type { VehicleDefinition, VehicleSimState } from "@iron-drift/shared";
+import {
+  BODY_KIT_OPTIONS,
+  DECAL_OPTIONS,
+  EXHAUST_OPTIONS,
+  PAINT_OPTIONS,
+  UNDERGLOW_OPTIONS,
+  WHEEL_OPTIONS,
+  findCosmeticHex,
+  type VehicleDefinition,
+  type VehicleLoadout,
+  type VehicleSimState
+} from "@iron-drift/shared";
 
 const RAD_TO_DEG = 180 / Math.PI;
 
@@ -68,6 +79,11 @@ export class VehicleVisual {
   private readonly wheels: WheelRig[] = [];
   private readonly flameLeft: pc.Entity;
   private readonly flameRight: pc.Entity;
+  private readonly bodyMat: pc.StandardMaterial;
+  private readonly wheelRimMat: pc.StandardMaterial;
+  private readonly accentMat: pc.StandardMaterial;
+  private readonly trimMat: pc.StandardMaterial;
+  private readonly flameMat: pc.StandardMaterial;
   private readonly brakeLightMat: pc.StandardMaterial;
   private readonly underglowLight: pc.Entity;
   private readonly materials: pc.StandardMaterial[] = [];
@@ -98,6 +114,11 @@ export class VehicleVisual {
     const tireMat = makePbrMaterial("#17191C", 0.08, 0.16);
     const flameMat = makePbrMaterial("#39B9D8", 0.0, 0.9, "#FF9A3C", 3.2);
 
+    this.bodyMat = bodyMat;
+    this.wheelRimMat = metalMat;
+    this.accentMat = accentMat;
+    this.trimMat = darkTrimMat;
+    this.flameMat = flameMat;
     this.brakeLightMat = brakeMat;
     this.materials.push(
       bodyMat,
@@ -353,6 +374,56 @@ export class VehicleVisual {
     addPart(this.chassisPivot, "stack-l", "cylinder", metalMat, -0.78, baseY + 0.92, 1.75, 0.28, 1.15, 0.28);
     addPart(this.chassisPivot, "stack-r", "cylinder", metalMat, 0.78, baseY + 0.92, 1.75, 0.28, 1.15, 0.28);
     addPart(this.chassisPivot, "roof-beacon", "box", accentMat, 0, baseY + 1.1, 0.0, 0.72, 0.12, 0.34);
+  }
+
+  /**
+   * Applies purely visual cosmetic customizations live without touching stats.
+   */
+  applyLoadout(loadout: VehicleLoadout): void {
+    const paintHex = findCosmeticHex(PAINT_OPTIONS, loadout.paint, this.config.chassisHex);
+    this.bodyMat.diffuse.fromString(paintHex);
+    this.bodyMat.update();
+
+    const wheelHex = findCosmeticHex(WHEEL_OPTIONS, loadout.wheels, "#767E87");
+    this.wheelRimMat.diffuse.fromString(wheelHex);
+    this.wheelRimMat.update();
+
+    const decalHex = findCosmeticHex(DECAL_OPTIONS, loadout.decal, this.config.accentHex);
+    this.accentMat.diffuse.fromString(decalHex);
+    this.accentMat.emissive.fromString(decalHex);
+    this.accentMat.emissiveIntensity = loadout.decal === "minimal" ? 0.04 : 0.55;
+    this.accentMat.update();
+
+    const kitHex = findCosmeticHex(BODY_KIT_OPTIONS, loadout.bodyKit, "#15171A");
+    this.trimMat.diffuse.fromString(kitHex);
+    this.trimMat.update();
+
+    const glowLight = this.underglowLight.light;
+    if (glowLight) {
+      if (loadout.underglow === "off") {
+        glowLight.enabled = false;
+      } else {
+        glowLight.enabled = true;
+        const glowHex =
+          loadout.underglow === "default"
+            ? this.config.accentHex
+            : findCosmeticHex(UNDERGLOW_OPTIONS, loadout.underglow, this.config.accentHex);
+        glowLight.color.fromString(glowHex);
+      }
+    }
+
+    const exhaustHex = findCosmeticHex(EXHAUST_OPTIONS, loadout.exhaust, "#FF9A3C");
+    this.flameMat.emissive.fromString(exhaustHex);
+    this.flameMat.update();
+  }
+
+  setExhaustPreview(active: boolean): void {
+    this.flameLeft.enabled = active;
+    this.flameRight.enabled = active;
+    if (active) {
+      this.flameLeft.setLocalScale(0.24, 1.15, 0.24);
+      this.flameRight.setLocalScale(0.24, 1.15, 0.24);
+    }
   }
 
   /**
