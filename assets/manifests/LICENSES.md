@@ -28,6 +28,19 @@ No paid or external 3D asset may be downloaded, purchased, or integrated without
 | `tex-arena-asphalt_floor-*` | Asphalt Floor 1K (`Diffuse`, `nor_gl`, `Rough`) | Texture | [Poly Haven](https://polyhaven.com/a/asphalt_floor) | **CC0 1.0** | Yes | Not required | Approved & Integrated (Step 4) |
 | `tex-arena-factory_wall-*` | Factory Wall 1K (`Diffuse`, `nor_gl`, `Rough`) | Texture | [Poly Haven](https://polyhaven.com/a/factory_wall) | **CC0 1.0** | Yes | Not required | Approved & Integrated (Step 4) |
 | `tex-arena-metal_grate_rusty-*` | Metal Grate Rusty 1K (`Diffuse`, `nor_gl`, `Rough`) | Texture | [Poly Haven](https://polyhaven.com/a/metal_grate_rusty) | **CC0 1.0** | Yes | Not required | Approved & Integrated (Step 4) |
+| `hdri-neon-city` | Shanghai Bund 1K Night HDRI | Lighting / HDRI | [Poly Haven](https://polyhaven.com/a/shanghai_bund) | **CC0 1.0** | Yes | Not required | Approved & Integrated (Step 4B) |
+| `hdri-arctic-snow` | Snow Field 2 Pure Sky 1K HDRI | Lighting / HDRI | [Poly Haven](https://polyhaven.com/a/snow_field_2_puresky) | **CC0 1.0** | Yes | Not required | Approved & Integrated (Step 4B) |
+| `prop-concrete-barrier` | Concrete Road Barrier (`.gltf` + 1K PBR) | Prop (Photogrammetry) | [Poly Haven](https://polyhaven.com/a/concrete_road_barrier) | **CC0 1.0** | Yes | Not required | Approved & Integrated (Step 4B) |
+| `prop-barrel` | Rusted Industrial Barrel (`.gltf` + 1K PBR) | Prop (Photogrammetry) | [Poly Haven](https://polyhaven.com/a/Barrel_01) | **CC0 1.0** | Yes | Not required | Approved & Integrated (Step 4B) |
+| `prop-boulder` | Natural Boulder Rock (`.gltf` + 1K PBR) | Prop (Photogrammetry) | [Poly Haven](https://polyhaven.com/a/boulder_01) | **CC0 1.0** | Yes | Not required | Approved & Integrated (Step 4B) |
+| `prop-floodlight` | Tripod Work Flood Lights (`.gltf` + 1K PBR) | Prop (Photogrammetry) | [Poly Haven](https://polyhaven.com/a/flood_lights) | **CC0 1.0** | Yes | Not required | Approved & Integrated (Step 4B) |
+| `tex-arena-asphalt_pit_lane-*` | Asphalt Pit Lane 1K (`Diffuse`, `nor_gl`, `Rough`) | Texture | [Poly Haven](https://polyhaven.com/a/asphalt_pit_lane) | **CC0 1.0** | Yes | Not required | Approved & Integrated (Step 4B) |
+| `tex-arena-concrete_wall_005-*` | Concrete Wall 005 1K (`Diffuse`, `nor_gl`, `Rough`) | Texture | [Poly Haven](https://polyhaven.com/a/concrete_wall_005) | **CC0 1.0** | Yes | Not required | Approved & Integrated (Step 4B) |
+| `tex-arena-rusty_metal_02-*` | Rusty Metal 02 1K (`Diffuse`, `nor_gl`, `Rough`) | Texture | [Poly Haven](https://polyhaven.com/a/rusty_metal_02) | **CC0 1.0** | Yes | Not required | Approved & Integrated (Step 4B) |
+| `tex-arena-red_sand-*` | Red Sand 1K (`Diffuse`, `nor_gl`, `Rough`) | Texture | [Poly Haven](https://polyhaven.com/a/red_sand) | **CC0 1.0** | Yes | Not required | Approved & Integrated (Step 4B) |
+| `tex-arena-red_sandstone_wall-*` | Red Sandstone Wall 1K (`Diffuse`, `nor_gl`, `Rough`) | Texture | [Poly Haven](https://polyhaven.com/a/red_sandstone_wall) | **CC0 1.0** | Yes | Not required | Approved & Integrated (Step 4B) |
+| `tex-arena-asphalt_snow-*` | Asphalt Snow 1K (`Diffuse`, `nor_gl`, `Rough`) | Texture | [Poly Haven](https://polyhaven.com/a/asphalt_snow) | **CC0 1.0** | Yes | Not required | Approved & Integrated (Step 4B) |
+| `tex-arena-snow_02-*` | Snow 02 1K (`Diffuse`, `nor_gl`, `Rough`) | Texture | [Poly Haven](https://polyhaven.com/a/snow_02) | **CC0 1.0** | Yes | Not required | Approved & Integrated (Step 4B) |
 
 ### CC BY 4.0 Attribution Notice
 
@@ -41,4 +54,4 @@ All 7 vehicle GLBs are currently single `LOD0` meshes (`~108k–134k` tris each,
 
 | Planned ID | Target Scope | Recommended Source Type | Status |
 |---|---|---|---|
-| `arenas-expansion-3` | Distinct modular biome kits for `neon_district`, `dust_devil`, `frostbite` | Modular GLB + CC0 PBR/HDRI | **PENDING ACQUISITION** (Phase 11 Visual) |
+| *(All 4 launch & expansion arena biomes integrated with distinct CC0 PBR + HDRIs + photogrammetry props)* | — | — | **COMPLETED** |

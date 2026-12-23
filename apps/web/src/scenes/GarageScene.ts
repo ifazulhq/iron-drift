@@ -306,7 +306,7 @@ export class GarageScene {
     signMat.useMetalness = true;
     signMat.update();
     this.materials.push(signMat);
-    addBox("garage-sign", signMat, -9.2, 4.4, -12.6, 6.4, 1.6, 0.08);
+    addBox("garage-sign", signMat, 0, 6.25, -12.66, 7.2, 1.55, 0.08);
 
     // ----- Overhead LED Strip Fixtures & Pendant Bay Lamps -----
     addBox("led-bar-center-a", warmLightMat, -2.5, 7.28, 1.6, 5.2, 0.12, 0.28);

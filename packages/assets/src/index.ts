@@ -293,7 +293,142 @@ export const ASSET_MANIFEST: readonly AssetManifestEntry[] = [
   polyHavenTexture("arena", "factory_wall", "Rough", "factory_wall"),
   polyHavenTexture("arena", "metal_grate_rusty", "Diffuse", "metal_grate_rusty"),
   polyHavenTexture("arena", "metal_grate_rusty", "nor_gl", "metal_grate_rusty"),
-  polyHavenTexture("arena", "metal_grate_rusty", "Rough", "metal_grate_rusty")
+  {
+    id: "hdri-neon-city",
+    displayName: "Shanghai Bund 1K Night HDRI (envAtlas)",
+    category: "hdri",
+    format: "hdr",
+    path: "/hdri/shanghai_bund_1k.hdr",
+    fileSizeBytes: 1640377,
+    textureDimensions: "1024x512",
+    qualityTier: "shared",
+    approvalStatus: "approved",
+    version: "1",
+    license: {
+      source: "https://polyhaven.com/a/shanghai_bund",
+      author: "Poly Haven",
+      license: "CC0 1.0",
+      licenseUrl: "https://creativecommons.org/publicdomain/zero/1.0/",
+      attributionRequired: false,
+      commercialUseAllowed: true,
+      modifications: "Converted at runtime to PlayCanvas envAtlas + skybox cubemap"
+    }
+  },
+  {
+    id: "hdri-arctic-snow",
+    displayName: "Snow Field 2 Pure Sky 1K HDRI (envAtlas)",
+    category: "hdri",
+    format: "hdr",
+    path: "/hdri/snow_field_2_puresky_1k.hdr",
+    fileSizeBytes: 1012239,
+    textureDimensions: "1024x512",
+    qualityTier: "shared",
+    approvalStatus: "approved",
+    version: "1",
+    license: {
+      source: "https://polyhaven.com/a/snow_field_2_puresky",
+      author: "Poly Haven",
+      license: "CC0 1.0",
+      licenseUrl: "https://creativecommons.org/publicdomain/zero/1.0/",
+      attributionRequired: false,
+      commercialUseAllowed: true,
+      modifications: "Converted at runtime to PlayCanvas envAtlas + skybox cubemap"
+    }
+  },
+  {
+    id: "prop-concrete-barrier",
+    displayName: "Concrete Road Barrier (Photogrammetry)",
+    category: "prop",
+    format: "gltf",
+    path: "/models/props/concrete_road_barrier/concrete_road_barrier.gltf",
+    qualityTier: "shared",
+    approvalStatus: "approved",
+    version: "1",
+    license: {
+      source: "https://polyhaven.com/a/concrete_road_barrier",
+      author: "Poly Haven",
+      license: "CC0 1.0",
+      licenseUrl: "https://creativecommons.org/publicdomain/zero/1.0/",
+      attributionRequired: false,
+      commercialUseAllowed: true
+    }
+  },
+  {
+    id: "prop-barrel",
+    displayName: "Rusted Industrial Barrel (Photogrammetry)",
+    category: "prop",
+    format: "gltf",
+    path: "/models/props/Barrel_01/Barrel_01.gltf",
+    qualityTier: "shared",
+    approvalStatus: "approved",
+    version: "1",
+    license: {
+      source: "https://polyhaven.com/a/Barrel_01",
+      author: "Poly Haven",
+      license: "CC0 1.0",
+      licenseUrl: "https://creativecommons.org/publicdomain/zero/1.0/",
+      attributionRequired: false,
+      commercialUseAllowed: true
+    }
+  },
+  {
+    id: "prop-boulder",
+    displayName: "Natural Boulder Rock (Photogrammetry)",
+    category: "prop",
+    format: "gltf",
+    path: "/models/props/boulder_01/boulder_01.gltf",
+    qualityTier: "shared",
+    approvalStatus: "approved",
+    version: "1",
+    license: {
+      source: "https://polyhaven.com/a/boulder_01",
+      author: "Poly Haven",
+      license: "CC0 1.0",
+      licenseUrl: "https://creativecommons.org/publicdomain/zero/1.0/",
+      attributionRequired: false,
+      commercialUseAllowed: true
+    }
+  },
+  {
+    id: "prop-floodlight",
+    displayName: "Tripod Work Flood Lights (Photogrammetry)",
+    category: "prop",
+    format: "gltf",
+    path: "/models/props/flood_lights/flood_lights.gltf",
+    qualityTier: "shared",
+    approvalStatus: "approved",
+    version: "1",
+    license: {
+      source: "https://polyhaven.com/a/flood_lights",
+      author: "Poly Haven",
+      license: "CC0 1.0",
+      licenseUrl: "https://creativecommons.org/publicdomain/zero/1.0/",
+      attributionRequired: false,
+      commercialUseAllowed: true
+    }
+  },
+  polyHavenTexture("arena", "metal_grate_rusty", "Rough", "metal_grate_rusty"),
+  polyHavenTexture("arena", "asphalt_pit_lane", "Diffuse", "asphalt_pit_lane"),
+  polyHavenTexture("arena", "asphalt_pit_lane", "nor_gl", "asphalt_pit_lane"),
+  polyHavenTexture("arena", "asphalt_pit_lane", "Rough", "asphalt_pit_lane"),
+  polyHavenTexture("arena", "concrete_wall_005", "Diffuse", "concrete_wall_005"),
+  polyHavenTexture("arena", "concrete_wall_005", "nor_gl", "concrete_wall_005"),
+  polyHavenTexture("arena", "concrete_wall_005", "Rough", "concrete_wall_005"),
+  polyHavenTexture("arena", "rusty_metal_02", "Diffuse", "rusty_metal_02"),
+  polyHavenTexture("arena", "rusty_metal_02", "nor_gl", "rusty_metal_02"),
+  polyHavenTexture("arena", "rusty_metal_02", "Rough", "rusty_metal_02"),
+  polyHavenTexture("arena", "red_sand", "Diffuse", "red_sand"),
+  polyHavenTexture("arena", "red_sand", "nor_gl", "red_sand"),
+  polyHavenTexture("arena", "red_sand", "Rough", "red_sand"),
+  polyHavenTexture("arena", "red_sandstone_wall", "Diffuse", "red_sandstone_wall"),
+  polyHavenTexture("arena", "red_sandstone_wall", "nor_gl", "red_sandstone_wall"),
+  polyHavenTexture("arena", "red_sandstone_wall", "Rough", "red_sandstone_wall"),
+  polyHavenTexture("arena", "asphalt_snow", "Diffuse", "asphalt_snow"),
+  polyHavenTexture("arena", "asphalt_snow", "nor_gl", "asphalt_snow"),
+  polyHavenTexture("arena", "asphalt_snow", "Rough", "asphalt_snow"),
+  polyHavenTexture("arena", "snow_02", "Diffuse", "snow_02"),
+  polyHavenTexture("arena", "snow_02", "nor_gl", "snow_02"),
+  polyHavenTexture("arena", "snow_02", "Rough", "snow_02")
 ];
 
 export function getAssetById(

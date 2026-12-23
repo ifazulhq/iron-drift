@@ -189,8 +189,8 @@ function bootstrap(): void {
     onLaunchSpectate: (roomId, mode) => {
       switchScreen("multiplayer", mode, false, "", false, true, roomId);
     },
-    onLaunchSolo: () => {
-      switchScreen("solo");
+    onLaunchSolo: (arenaId) => {
+      switchScreen("solo", "ffa", false, "", false, false, "", arenaId ?? "foundry_pit");
     },
     onUpdateLoadout: (patch) => {
       loadoutService.update(patch);
@@ -595,7 +595,7 @@ function bootstrap(): void {
       mpScene.applySettings(settingsService.settings);
     } else {
       if (modeBtn) modeBtn.textContent = "JOIN LIVE ARENA";
-      soloScene = new FoundryCombatScene(canvas, renderSoloHud);
+      soloScene = new FoundryCombatScene(canvas, renderSoloHud, arenaId);
       soloScene.selectVehicle(loadout.vehicleId);
       soloScene.applySettings(settingsService.settings);
     }

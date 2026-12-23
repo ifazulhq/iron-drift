@@ -31,6 +31,7 @@ import {
   stepCombatTimers,
   stepVehicleSimulation,
   type ArenaBounds,
+  type ArenaId,
   type CombatActor,
   type FurnacePhase,
   type VehicleCombatState,
@@ -41,6 +42,7 @@ import {
 } from "@iron-drift/shared";
 import {
   FoundryPitBuilder,
+  getArenaAtmosphereSettings,
   getArenaHdriAssetId,
   type FoundryArenaStats
 } from "../arena/FoundryPitBuilder";
@@ -136,6 +138,7 @@ interface CombatEntityRig {
 export class FoundryCombatScene {
   private readonly app: pc.Application;
   private readonly assetLoader: AssetLoader;
+  private readonly arenaId: ArenaId;
   private readonly rendererType: string;
   private envAtlasTex: pc.Texture | null = null;
   private skyboxTex: pc.Texture | null = null;
@@ -180,8 +183,13 @@ export class FoundryCombatScene {
   private readonly onFurnaceKey: (event: KeyboardEvent) => void;
   private readonly onTelemetry: (telemetry: CombatTelemetry) => void;
 
-  constructor(canvas: HTMLCanvasElement, onTelemetry: (telemetry: CombatTelemetry) => void) {
+  constructor(
+    canvas: HTMLCanvasElement,
+    onTelemetry: (telemetry: CombatTelemetry) => void,
+    arenaId: ArenaId = "foundry_pit"
+  ) {
     this.onTelemetry = onTelemetry;
+    this.arenaId = arenaId;
 
     const app = new pc.Application(canvas, {
       graphicsDeviceOptions: {
@@ -216,7 +224,7 @@ export class FoundryCombatScene {
         ? "WebGPU"
         : "WebGL";
 
-    this.arena = new FoundryPitBuilder(app, "foundry_pit", this.assetLoader);
+    this.arena = new FoundryPitBuilder(app, this.arenaId, this.assetLoader);
     this.chaseCamera = new ChaseCamera(app, COLOR_PALETTE.background);
     this.skidMarks = new SkidMarkPool(app, 200);
     this.vehicleAudio = new VehicleAudio();
@@ -257,20 +265,21 @@ export class FoundryCombatScene {
     );
 
     this.chaseCamera.snapTo(this.playerRig.physics, this.playerRig.config);
-    const arenaHdriId = getArenaHdriAssetId("foundry_pit");
+    const arenaHdriId = getArenaHdriAssetId(this.arenaId);
+    const atm = getArenaAtmosphereSettings(this.arenaId);
     void loadAndGenerateEnvAtlas(this.assetLoader, arenaHdriId).then((atlas) => {
       if (this.destroyed || !atlas) {
         atlas?.destroy();
         return;
       }
       this.envAtlasTex = atlas;
-      setEnvironmentAtlas(this.app, atlas, 1.05);
+      setEnvironmentAtlas(this.app, atlas, atm.envIntensity);
       const hdr = this.assetLoader.getTexture(arenaHdriId);
       if (hdr) {
         const sky = pc.EnvLighting.generateSkyboxCubemap(hdr, 256);
         this.skyboxTex = sky;
         this.app.scene.skybox = sky;
-        this.app.scene.skyboxMip = 0;
+        this.app.scene.skyboxMip = atm.skyboxMip;
       }
     });
 
@@ -437,13 +446,14 @@ export class FoundryCombatScene {
   }
 
   applySettings(settings: ControlSettings): void {
+    const atm = getArenaAtmosphereSettings(this.arenaId);
     const cfg = applyRenderPipelinePreset(this.app, {
       preset: settings.graphicsPreset,
-      exposure: 1.25,
+      exposure: atm.exposure,
       camera: this.chaseCamera.entity.camera,
       primaryLight: this.arena.primaryKeyLight
     });
-    setEnvironmentAtlas(this.app, cfg.useEnvAtlas ? this.envAtlasTex : null, 1.05);
+    setEnvironmentAtlas(this.app, cfg.useEnvAtlas ? this.envAtlasTex : null, atm.envIntensity);
     this.app.scene.skybox = cfg.useEnvAtlas ? this.skyboxTex : null;
     this.playerRig.visual.setGraphicsPreset(settings.graphicsPreset);
     for (const r of this.targetRigs) {

@@ -66,8 +66,18 @@ export function configurePrimaryShadowLight(
   light.shadowDistance = maxShadowDistance
     ? Math.min(config.shadowDistance, maxShadowDistance)
     : config.shadowDistance;
-  light.shadowBias = 0.2;
-  light.normalOffsetBias = 0.05;
+  // Cascaded shadow maps give razor-sharp contact shadows near vehicles
+  // while preserving crisp bunker, ramp, barrier, and wall shadows across the 140m arena.
+  light.numCascades =
+    maxShadowDistance && maxShadowDistance <= 32
+      ? 1
+      : config.id === "ultra" || config.id === "high"
+        ? 4
+        : 2;
+  light.cascadeDistribution = 0.62;
+  // PlayCanvas default shadowBias is -0.0005; previous 0.2 caused severe Peter-Panning.
+  light.shadowBias = maxShadowDistance && maxShadowDistance <= 32 ? 0.006 : 0.012;
+  light.normalOffsetBias = maxShadowDistance && maxShadowDistance <= 32 ? 0.025 : 0.045;
 }
 
 export function setEnvironmentAtlas(

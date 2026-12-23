@@ -8,7 +8,7 @@ import {
 
 describe("Visual Foundation — Asset Manifest & Licensing Schema", () => {
   it("contains only valid, commercially licensed entries", () => {
-    expect(ASSET_MANIFEST.length).toBe(34);
+    expect(ASSET_MANIFEST.length).toBe(61);
     for (const entry of ASSET_MANIFEST) {
       const res = validateAssetManifestEntry(entry);
       expect(res.errors).toEqual([]);
@@ -28,10 +28,13 @@ describe("Visual Foundation — Asset Manifest & Licensing Schema", () => {
     }
 
     expect(getAssetsByCategory("font").length).toBe(2);
-    expect(getAssetsByCategory("hdri").length).toBe(4);
+    expect(getAssetsByCategory("hdri").length).toBe(6);
+    expect(getAssetsByCategory("prop").length).toBe(4);
     expect(getAssetById("hdri-garage-studio")?.license.license).toBe("CC0 1.0");
     expect(getAssetById("hdri-foundry-sunset")?.license.license).toBe("CC0 1.0");
-    expect(getAssetsByCategory("texture").length).toBe(21);
+    expect(getAssetById("hdri-neon-city")?.license.license).toBe("CC0 1.0");
+    expect(getAssetById("hdri-arctic-snow")?.license.license).toBe("CC0 1.0");
+    expect(getAssetsByCategory("texture").length).toBe(42);
     expect(getAssetById("non-existent-vehicle")).toBeUndefined();
   });
 

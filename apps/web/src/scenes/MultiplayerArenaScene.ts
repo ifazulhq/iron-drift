@@ -39,7 +39,11 @@ import {
   type VehicleSimState,
   type WeaponId
 } from "@iron-drift/shared";
-import { FoundryPitBuilder, getArenaHdriAssetId } from "../arena/FoundryPitBuilder";
+import {
+  FoundryPitBuilder,
+  getArenaAtmosphereSettings,
+  getArenaHdriAssetId
+} from "../arena/FoundryPitBuilder";
 import { InputManager } from "../controls/InputManager";
 import { ChaseCamera } from "../camera/ChaseCamera";
 import { VehicleVisual } from "../vehicles/VehicleVisual";
@@ -305,19 +309,20 @@ export class MultiplayerArenaScene {
     }
     this.chaseCamera.snapTo(this.localPredicted, this.localConfig);
     const arenaHdriId = getArenaHdriAssetId(this.arenaId);
+    const atm = getArenaAtmosphereSettings(this.arenaId);
     void loadAndGenerateEnvAtlas(this.assetLoader, arenaHdriId).then((atlas) => {
       if (this.destroyed || !atlas) {
         atlas?.destroy();
         return;
       }
       this.envAtlasTex = atlas;
-      setEnvironmentAtlas(this.app, atlas, 1.05);
+      setEnvironmentAtlas(this.app, atlas, atm.envIntensity);
       const hdr = this.assetLoader.getTexture(arenaHdriId);
       if (hdr) {
         const sky = pc.EnvLighting.generateSkyboxCubemap(hdr, 256);
         this.skyboxTex = sky;
         this.app.scene.skybox = sky;
-        this.app.scene.skyboxMip = 0;
+        this.app.scene.skyboxMip = atm.skyboxMip;
       }
     });
 
@@ -474,13 +479,14 @@ export class MultiplayerArenaScene {
   }
 
   applySettings(settings: ControlSettings): void {
+    const atm = getArenaAtmosphereSettings(this.arenaId);
     const cfg = applyRenderPipelinePreset(this.app, {
       preset: settings.graphicsPreset,
-      exposure: 1.25,
+      exposure: atm.exposure,
       camera: this.chaseCamera.entity.camera,
       primaryLight: this.arena.primaryKeyLight
     });
-    setEnvironmentAtlas(this.app, cfg.useEnvAtlas ? this.envAtlasTex : null, 1.05);
+    setEnvironmentAtlas(this.app, cfg.useEnvAtlas ? this.envAtlasTex : null, atm.envIntensity);
     this.app.scene.skybox = cfg.useEnvAtlas ? this.skyboxTex : null;
     this.localVisual.setGraphicsPreset(settings.graphicsPreset);
     for (const rig of this.remoteRigs.values()) {

@@ -50,7 +50,7 @@ export interface MainMenuCallbacks {
     roomCode?: string;
   }) => void;
   onLaunchSpectate: (roomId: string, mode: GameMode) => void;
-  onLaunchSolo: () => void;
+  onLaunchSolo: (arenaId?: ArenaId) => void;
   onUpdateLoadout: (patch: Partial<VehicleLoadout>) => void;
   onSelectGarageCamera?: (preset: GarageViewPreset) => void;
   onToggleExhaustPreview: (active: boolean) => void;
@@ -297,7 +297,7 @@ export class MainMenu {
       `;
       this.bodyEl.querySelector("#hero-play")?.addEventListener("click", () => this.setTab("play"));
       this.bodyEl.querySelector("#hero-garage")?.addEventListener("click", () => this.setTab("garage"));
-      this.bodyEl.querySelector("#hero-solo")?.addEventListener("click", () => this.callbacks.onLaunchSolo());
+      this.bodyEl.querySelector("#hero-solo")?.addEventListener("click", () => this.callbacks.onLaunchSolo(this.selectedArena));
       return;
     }
 
@@ -375,7 +375,7 @@ export class MainMenu {
       this.bodyEl.querySelector("#play-core")?.addEventListener("click", () => this.callbacks.onLaunchMatch({ mode: "core_control", arenaId: this.selectedArena }));
       this.bodyEl.querySelector("#play-lcs")?.addEventListener("click", () => this.callbacks.onLaunchMatch({ mode: "last_car_standing", arenaId: this.selectedArena }));
       this.bodyEl.querySelector("#play-chaos")?.addEventListener("click", () => this.callbacks.onLaunchMatch({ mode: "chaos_rush", arenaId: this.selectedArena }));
-      this.bodyEl.querySelector("#play-solo")?.addEventListener("click", () => this.callbacks.onLaunchSolo());
+      this.bodyEl.querySelector("#play-solo")?.addEventListener("click", () => this.callbacks.onLaunchSolo(this.selectedArena));
       this.bodyEl.querySelector("#play-create-private")?.addEventListener("click", () => this.callbacks.onLaunchMatch({ mode: "ffa", arenaId: this.selectedArena, isPrivate: true }));
       this.bodyEl.querySelector("#play-join-code")?.addEventListener("click", () => {
         const input = this.bodyEl.querySelector("#menu-join-code") as HTMLInputElement | null;
