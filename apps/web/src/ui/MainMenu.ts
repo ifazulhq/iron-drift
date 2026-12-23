@@ -412,6 +412,7 @@ export class MainMenu {
             <button type="button" id="btn-exhaust-preview" class="${this.exhaustPreview ? "active" : ""}">${this.exhaustPreview ? "STOP FLAME PREVIEW" : "PREVIEW EXHAUST"}</button>
             <button type="button" id="garage-deploy" class="primary-btn">DEPLOY</button>
           </div>
+          ${cfg.id === "bruiser" ? `<div class="empty-note" style="margin-top:8px;font-size:10px;opacity:0.75">Model credit: &ldquo;Supercharged Street Machine&rdquo; by vinish.dev (CC BY 4.0) &middot; IBL: Poly Haven (CC0)</div>` : ""}
         </section>
       `;
 

@@ -8,7 +8,7 @@ import {
 
 describe("Visual Foundation — Asset Manifest & Licensing Schema", () => {
   it("contains only valid, commercially licensed entries", () => {
-    expect(ASSET_MANIFEST.length).toBeGreaterThanOrEqual(2);
+    expect(ASSET_MANIFEST.length).toBe(4);
     for (const entry of ASSET_MANIFEST) {
       const res = validateAssetManifestEntry(entry);
       expect(res.errors).toEqual([]);
@@ -16,12 +16,20 @@ describe("Visual Foundation — Asset Manifest & Licensing Schema", () => {
     }
   });
 
-  it("supports lookup by id and category", () => {
+  it("supports lookup by id and category for integrated Bruiser pilot & HDRI", () => {
     expect(getAssetById("font-barlow-condensed")?.format).toBe("woff2");
     expect(getAssetById("non-existent-vehicle")).toBeUndefined();
     expect(getAssetsByCategory("font").length).toBe(2);
-    // No unacquired placeholder 3D models should be claimed as present yet
-    expect(getAssetsByCategory("vehicle").length).toBe(0);
+
+    const bruiser = getAssetById("vehicle-bruiser-glb");
+    expect(bruiser?.format).toBe("glb");
+    expect(bruiser?.approvalStatus).toBe("approved");
+    expect(bruiser?.license.commercialUseAllowed).toBe(true);
+    expect(bruiser?.license.attributionRequired).toBe(true);
+
+    const hdri = getAssetById("hdri-garage-studio");
+    expect(hdri?.format).toBe("hdr");
+    expect(hdri?.license.license).toBe("CC0 1.0");
   });
 
   it("rejects approved entries missing commercial license permission or required metadata", () => {

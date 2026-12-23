@@ -6,7 +6,12 @@ import {
   type VehicleLoadout
 } from "@iron-drift/shared";
 import { VehicleVisual } from "../vehicles/VehicleVisual";
-import { applyRenderPipelinePreset } from "../rendering/RenderPipeline";
+import { AssetLoader } from "../assets/AssetLoader";
+import {
+  applyRenderPipelinePreset,
+  loadAndGenerateEnvAtlas,
+  setEnvironmentAtlas
+} from "../rendering/RenderPipeline";
 
 function makeMat(
   hex: string,
@@ -36,10 +41,13 @@ function makeMat(
 export class GarageScene {
   private readonly app: pc.Application;
   private readonly canvas: HTMLCanvasElement;
+  private readonly assetLoader: AssetLoader;
   private readonly camera: pc.Entity;
   private readonly keyLight: pc.LightComponent;
   private readonly turntable: pc.Entity;
   private readonly materials: pc.StandardMaterial[] = [];
+  private envAtlasTex: pc.Texture | null = null;
+  private destroyed = false;
 
   private vehicleVisual: VehicleVisual | null = null;
   private currentLoadout: VehicleLoadout;
@@ -72,6 +80,7 @@ export class GarageScene {
     });
     this.app = app;
     this.canvas = canvas;
+    this.assetLoader = new AssetLoader(app);
 
     app.setCanvasFillMode(pc.FILLMODE_FILL_WINDOW);
     app.setCanvasResolution(pc.RESOLUTION_AUTO);
@@ -223,10 +232,18 @@ export class GarageScene {
     this.applyLoadout(initialLoadout);
     applyRenderPipelinePreset(this.app, {
       preset: "high",
-      exposure: 1.25,
+      exposure: 1.35,
       camera: this.camera.camera,
       primaryLight: this.keyLight,
       maxShadowDistance: 28
+    });
+    void loadAndGenerateEnvAtlas(this.assetLoader, "hdri-garage-studio").then((atlas) => {
+      if (this.destroyed || !atlas) {
+        atlas?.destroy();
+        return;
+      }
+      this.envAtlasTex = atlas;
+      setEnvironmentAtlas(this.app, atlas, 1.3);
     });
     app.on("update", this.onUpdate, this);
     app.start();
@@ -239,7 +256,7 @@ export class GarageScene {
     if (vehicleChanged) {
       this.vehicleVisual?.destroy();
       const cfg = getVehicleConfig(loadout.vehicleId);
-      const visual = new VehicleVisual(this.app, "garage-vehicle", cfg, false);
+      const visual = new VehicleVisual(this.app, "garage-vehicle", cfg, false, this.assetLoader);
       visual.root.reparent(this.turntable);
       visual.root.setLocalPosition(0, 0.28, 0);
       visual.root.setLocalEulerAngles(0, 18, 0);
@@ -256,13 +273,15 @@ export class GarageScene {
   }
 
   applySettings(settings: ControlSettings): void {
-    applyRenderPipelinePreset(this.app, {
+    const cfg = applyRenderPipelinePreset(this.app, {
       preset: settings.graphicsPreset,
-      exposure: 1.25,
+      exposure: 1.35,
       camera: this.camera.camera,
       primaryLight: this.keyLight,
       maxShadowDistance: 28
     });
+    setEnvironmentAtlas(this.app, cfg.useEnvAtlas ? this.envAtlasTex : null, 1.3);
+    this.vehicleVisual?.setGraphicsPreset(settings.graphicsPreset);
   }
 
   private onUpdate(dt: number): void {
@@ -291,6 +310,7 @@ export class GarageScene {
   }
 
   destroy(): void {
+    this.destroyed = true;
     window.removeEventListener("resize", this.onResize);
     this.canvas.removeEventListener("pointerdown", this.onPointerDown);
     window.removeEventListener("pointermove", this.onPointerMove);
@@ -298,6 +318,10 @@ export class GarageScene {
     this.canvas.removeEventListener("wheel", this.onWheel);
     this.app.off("update", this.onUpdate, this);
     this.vehicleVisual?.destroy();
+    setEnvironmentAtlas(this.app, null, 1.0);
+    this.envAtlasTex?.destroy();
+    this.envAtlasTex = null;
+    this.assetLoader.dispose();
     for (const m of this.materials) m.destroy();
     this.app.destroy();
   }

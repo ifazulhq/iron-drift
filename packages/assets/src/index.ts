@@ -78,7 +78,6 @@ export interface AssetValidationResult {
 /**
  * Authoritative runtime asset manifest matching assets/manifests/asset-manifest.json.
  * Only assets ACTUALLY present in the repository are listed here.
- * Vehicle/environment GLBs will be added after owner approval during acquisition steps.
  */
 export const ASSET_MANIFEST: readonly AssetManifestEntry[] = [
   {
@@ -120,6 +119,51 @@ export const ASSET_MANIFEST: readonly AssetManifestEntry[] = [
       attributionRequired: false,
       commercialUseAllowed: true,
       modifications: "Self-hosted Latin weights 400, 600, and 700 bundled via Vite"
+    }
+  },
+  {
+    id: "vehicle-bruiser-glb",
+    displayName: "Bruiser — Supercharged Street Machine (Pilot GLB)",
+    category: "vehicle",
+    format: "glb",
+    path: "/models/vehicles/bruiser.glb",
+    fileSizeBytes: 3763180,
+    triangleCount: 125119,
+    materialCount: 54,
+    qualityTier: "high",
+    approvalStatus: "approved",
+    version: "1",
+    license: {
+      source: "https://vinish.dev/models/muscle-cars#supercharged-street-machine",
+      author: "vinish.dev",
+      license: "CC BY 4.0",
+      licenseUrl: "https://creativecommons.org/licenses/by/4.0/",
+      attributionRequired: true,
+      commercialUseAllowed: true,
+      modifications:
+        "Runtime 180 deg Y alignment, wheel/steer rig wrappers, PlayCanvas clearcoat PBR, paint tinting, headlight/brake-light emission"
+    }
+  },
+  {
+    id: "hdri-garage-studio",
+    displayName: "Auto Service 1K HDRI (envAtlas)",
+    category: "hdri",
+    format: "hdr",
+    path: "/hdri/auto_service_1k.hdr",
+    fileSizeBytes: 1649107,
+    textureDimensions: "1024x512",
+    qualityTier: "shared",
+    approvalStatus: "approved",
+    version: "1",
+    license: {
+      source: "https://polyhaven.com/a/auto_service",
+      author: "Poly Haven",
+      license: "CC0 1.0",
+      licenseUrl: "https://creativecommons.org/publicdomain/zero/1.0/",
+      attributionRequired: false,
+      commercialUseAllowed: true,
+      modifications:
+        "Converted at runtime to PlayCanvas PMREM envAtlas via EnvLighting.generateAtlas()"
     }
   }
 ];

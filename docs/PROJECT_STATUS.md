@@ -61,8 +61,8 @@ Overall project status: Complete playable 3D multiplayer vehicular combat game &
 | Step | Scope | Status |
 |---|---|---|
 | Step 1 | Baseline & Visual Foundation (`VISUAL_TRANSFORMATION_SPEC.md`, Hybrid Asset Strategy manifest/licenses, self-hosted `Barlow Condensed`/`Inter`, `sw.js` v3 media cache, `RenderPipeline.ts` ACES2 + shadow tiers, `AssetLoader.ts`, `low`/`medium`/`high`/`ultra` presets, `GarageScene` listener cleanup fix) | COMPLETED (verified builds/tests; Chrome DevTools capture blocked by `BLK-001`) |
-| Step 2 | Pilot Vehicle Vertical Slice — `Bruiser` GLB | PENDING APPROVAL |
-| Step 3–8 | Garage/Menu Overhaul, `Viper`/`Titan`, Foundry Pit Modular Kit, VFX, HUD Redesign, Expansion Assets | PENDING |
+| Step 2 | Pilot Vehicle Vertical Slice — `Bruiser` GLB (`supercharged-street-machine.glb`, CC BY 4.0) + Poly Haven `auto_service_1k.hdr` (CC0) `envAtlas` | COMPLETED (builds/tests green; Chrome capture blocked by `BLK-001`; `LOD1`/`LOD2` decimation pending) |
+| Step 3–8 | Garage/Menu Overhaul, `Viper`/`Titan`, Foundry Pit Modular Kit, VFX, HUD Redesign, Expansion Assets | PENDING APPROVAL |
 
 ---
 
@@ -95,6 +95,6 @@ Overall project status: Complete playable 3D multiplayer vehicular combat game &
 # 6. KNOWN ISSUES / RESIDUAL NOTES
 
 - **BLK-001:** Automated headless Chrome visual inspection (`DevToolsActivePort` missing) and physical Android/iOS manual QA should be performed on staging prior to public launch. Baseline visual audit was verified against the owner-supplied gameplay recording (`Screen Recording 2026-12-23 201401.mp4`), which also confirmed: (1) `PHANTOM`/`RAPTOR`/`HAVOC`/`WARDEN` fall back to `TITAN` silhouette in `VehicleVisual.ts`, (2) `torus` uniform scaling inflates `lane-ring-outer` and `turntable-ring` tube thickness, (3) steam vents use matte spheres, and (4) `hud-top` wraps to two rows.
-- Zero 3D GLB models/HDRIs/PBR textures have been acquired yet (`assets/manifests/LICENSES.md` tracks them as `PENDING ACQUISITION`).
+- **Integrated Step 2 Assets:** `vehicle-bruiser-glb` (`"Supercharged Street Machine"` by `vinish.dev`, **CC BY 4.0**, `3.59 MB`, `125,119` tris, 54 materials, 20 embedded textures, single `LOD0` — future `LOD1`/`LOD2` decimation recommended once Blender/`@gltf-transform/cli` is installed) and `hdri-garage-studio` (`auto_service_1k.hdr` from Poly Haven, **CC0 1.0**, `1.65 MB`, MD5 verified, runtime `pc.EnvLighting.generateAtlas()`). Other vehicles (`viper`, `titan`, expansion 4) remain placeholder/pending acquisition in `assets/manifests/LICENSES.md`.
 - Expansion arenas (`neon_district`, `dust_devil`, `frostbite`) share Foundry Pit collision geometry with distinct palettes, lighting, fog, traction, and hazard profiles.
 - Horizontal multi-node scaling requires moving rate limits, presence, and replay ring buffer to Redis.

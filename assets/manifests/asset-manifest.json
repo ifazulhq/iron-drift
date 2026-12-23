@@ -40,6 +40,45 @@
       ],
       "qualityTier": "shared",
       "approvalStatus": "approved"
+    },
+    {
+      "id": "vehicle-bruiser-glb",
+      "displayName": "Bruiser — Supercharged Street Machine (Pilot GLB)",
+      "category": "vehicle",
+      "source": "https://vinish.dev/models/muscle-cars#supercharged-street-machine",
+      "author": "vinish.dev",
+      "license": "CC BY 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "attributionRequired": true,
+      "commercialUseAllowed": true,
+      "modifications": "Runtime 180 deg Y alignment, wheel/steer rig wrappers, PlayCanvas clearcoat PBR, paint tinting, headlight/brake-light emission",
+      "format": "glb",
+      "path": "/models/vehicles/bruiser.glb",
+      "fileSizeBytes": 3763180,
+      "triangleCount": 125119,
+      "materialCount": 54,
+      "qualityTier": "high",
+      "approvalStatus": "approved",
+      "version": "1"
+    },
+    {
+      "id": "hdri-garage-studio",
+      "displayName": "Auto Service 1K HDRI (envAtlas)",
+      "category": "hdri",
+      "source": "https://polyhaven.com/a/auto_service",
+      "author": "Poly Haven",
+      "license": "CC0 1.0",
+      "licenseUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+      "attributionRequired": false,
+      "commercialUseAllowed": true,
+      "modifications": "Converted at runtime to PlayCanvas PMREM envAtlas via EnvLighting.generateAtlas()",
+      "format": "hdr",
+      "path": "/hdri/auto_service_1k.hdr",
+      "fileSizeBytes": 1649107,
+      "textureDimensions": "1024x512",
+      "qualityTier": "shared",
+      "approvalStatus": "approved",
+      "version": "1"
     }
   ]
 }

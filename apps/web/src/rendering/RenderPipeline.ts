@@ -5,6 +5,7 @@ import {
   type GraphicsPresetConfig,
   type ShadowFilterTier
 } from "@iron-drift/ui";
+import type { AssetLoader } from "../assets/AssetLoader";
 
 export interface RenderPipelineOptions {
   readonly preset: GraphicsPreset;
@@ -31,7 +32,7 @@ function mapShadowType(tier: ShadowFilterTier): number {
 
 /**
  * Shared PlayCanvas 2.25 rendering configuration helper.
- * Centralizes tone mapping, exposure, IBL envAtlas hooks, shadow tiers,
+ * Centralizes tone mapping, exposure, IBL envAtlas loading/baking, shadow tiers,
  * and DPR scaling across Garage, Arena, and Combat scenes so no duplicate
  * rendering pipelines accumulate.
  *
@@ -76,6 +77,29 @@ export function setEnvironmentAtlas(
 ): void {
   app.scene.envAtlas = envAtlas;
   app.scene.skyboxIntensity = skyboxIntensity;
+}
+
+/**
+ * Loads an equirectangular .hdr asset (auto-parsed by PlayCanvas HdrParser as RGBE)
+ * and converts it into a PMREM envAtlas via pc.EnvLighting.generateAtlas().
+ * Returns the generated Texture so the caller can destroy() it on scene teardown.
+ */
+export async function loadAndGenerateEnvAtlas(
+  loader: AssetLoader,
+  manifestAssetId: string
+): Promise<pc.Texture | null> {
+  try {
+    const asset = await loader.loadFromManifest(manifestAssetId);
+    const hdrTex = asset.resource as pc.Texture | null | undefined;
+    if (!hdrTex) {
+      console.warn(`[RenderPipeline] HDR asset "${manifestAssetId}" returned no texture.`);
+      return null;
+    }
+    return pc.EnvLighting.generateAtlas(hdrTex);
+  } catch (err) {
+    console.warn(`[RenderPipeline] Could not load envAtlas "${manifestAssetId}":`, err);
+    return null;
+  }
 }
 
 export function applyRenderPipelinePreset(

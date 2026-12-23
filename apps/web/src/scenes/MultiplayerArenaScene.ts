@@ -44,7 +44,12 @@ import { InputManager } from "../controls/InputManager";
 import { ChaseCamera } from "../camera/ChaseCamera";
 import { VehicleVisual } from "../vehicles/VehicleVisual";
 import { SkidMarkPool } from "../rendering/SkidMarkPool";
-import { applyRenderPipelinePreset } from "../rendering/RenderPipeline";
+import { AssetLoader } from "../assets/AssetLoader";
+import {
+  applyRenderPipelinePreset,
+  loadAndGenerateEnvAtlas,
+  setEnvironmentAtlas
+} from "../rendering/RenderPipeline";
 import { VehicleAudio } from "../audio/VehicleAudio";
 import { CombatAudio } from "../audio/CombatAudio";
 import { CombatVfxPool } from "../combat/CombatVfxPool";
@@ -140,7 +145,10 @@ interface RemoteVisualRig {
 
 export class MultiplayerArenaScene {
   private readonly app: pc.Application;
+  private readonly assetLoader: AssetLoader;
   private readonly rendererType: string;
+  private envAtlasTex: pc.Texture | null = null;
+  private destroyed = false;
   private readonly arena: FoundryPitBuilder;
   private readonly input: InputManager;
   private readonly chaseCamera: ChaseCamera;
@@ -254,6 +262,7 @@ export class MultiplayerArenaScene {
       keyboard: new pc.Keyboard(window)
     });
     this.app = app;
+    this.assetLoader = new AssetLoader(app);
 
     app.setCanvasFillMode(pc.FILLMODE_FILL_WINDOW);
     app.setCanvasResolution(pc.RESOLUTION_AUTO);
@@ -289,11 +298,19 @@ export class MultiplayerArenaScene {
 
     this.localConfig = getVehicleConfig(initialVehicle);
     this.localPredicted = createVehicleState("local", this.localConfig, 0, 0, 52, 0);
-    this.localVisual = new VehicleVisual(app, "local-player", this.localConfig, false);
+    this.localVisual = new VehicleVisual(app, "local-player", this.localConfig, false, this.assetLoader);
     if (this.activeLoadout) {
       this.localVisual.applyLoadout(this.activeLoadout);
     }
     this.chaseCamera.snapTo(this.localPredicted, this.localConfig);
+    void loadAndGenerateEnvAtlas(this.assetLoader, "hdri-garage-studio").then((atlas) => {
+      if (this.destroyed || !atlas) {
+        atlas?.destroy();
+        return;
+      }
+      this.envAtlasTex = atlas;
+      setEnvironmentAtlas(this.app, atlas, 0.85);
+    });
 
     this.input = new InputManager({
       onSelectVehicle: (index) => {
@@ -432,7 +449,7 @@ export class MultiplayerArenaScene {
     if (this.localConfig.id === vehicleId) return;
     this.localConfig = getVehicleConfig(vehicleId);
     this.localVisual.destroy();
-    this.localVisual = new VehicleVisual(this.app, "local-player", this.localConfig, false);
+    this.localVisual = new VehicleVisual(this.app, "local-player", this.localConfig, false, this.assetLoader);
     if (this.activeLoadout) {
       this.localVisual.applyLoadout({ ...this.activeLoadout, vehicleId });
     }
@@ -448,12 +465,17 @@ export class MultiplayerArenaScene {
   }
 
   applySettings(settings: ControlSettings): void {
-    applyRenderPipelinePreset(this.app, {
+    const cfg = applyRenderPipelinePreset(this.app, {
       preset: settings.graphicsPreset,
       exposure: 1.25,
       camera: this.chaseCamera.entity.camera,
       primaryLight: this.arena.primaryKeyLight
     });
+    setEnvironmentAtlas(this.app, cfg.useEnvAtlas ? this.envAtlasTex : null, 0.85);
+    this.localVisual.setGraphicsPreset(settings.graphicsPreset);
+    for (const rig of this.remoteRigs.values()) {
+      rig.visual.setGraphicsPreset(settings.graphicsPreset);
+    }
     this.combatAudio.setMuted(settings.muted);
     if (this.vehicleAudio.isMuted !== settings.muted) {
       this.vehicleAudio.toggleMute();
@@ -681,7 +703,7 @@ export class MultiplayerArenaScene {
     }
     if (existing) existing.visual.destroy();
     const cfg = getVehicleConfig(vId);
-    const visual = new VehicleVisual(this.app, `remote-${p.sessionId}`, cfg, false);
+    const visual = new VehicleVisual(this.app, `remote-${p.sessionId}`, cfg, false, this.assetLoader);
     const simState = createVehicleState(p.sessionId, cfg, p.x, p.y, p.z, p.yaw);
     this.remoteRigs.set(p.sessionId, { vehicleId: vId, visual, simState, alive: p.alive });
   }
@@ -905,6 +927,7 @@ export class MultiplayerArenaScene {
   }
 
   destroy(): void {
+    this.destroyed = true;
     window.removeEventListener("resize", this.onResize);
     window.removeEventListener("keydown", this.onSpectateKey);
     this.app.off("update", this.onUpdate, this);
@@ -917,6 +940,10 @@ export class MultiplayerArenaScene {
     this.localVisual.destroy();
     for (const rig of this.remoteRigs.values()) rig.visual.destroy();
     this.remoteRigs.clear();
+    setEnvironmentAtlas(this.app, null, 1.0);
+    this.envAtlasTex?.destroy();
+    this.envAtlasTex = null;
+    this.assetLoader.dispose();
     this.arena.destroy();
     this.chaseCamera.destroy();
     this.app.destroy();

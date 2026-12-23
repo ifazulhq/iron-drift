@@ -44,7 +44,12 @@ import { InputManager } from "../controls/InputManager";
 import { ChaseCamera } from "../camera/ChaseCamera";
 import { VehicleVisual } from "../vehicles/VehicleVisual";
 import { SkidMarkPool } from "../rendering/SkidMarkPool";
-import { applyRenderPipelinePreset } from "../rendering/RenderPipeline";
+import { AssetLoader } from "../assets/AssetLoader";
+import {
+  applyRenderPipelinePreset,
+  loadAndGenerateEnvAtlas,
+  setEnvironmentAtlas
+} from "../rendering/RenderPipeline";
 import { VehicleAudio } from "../audio/VehicleAudio";
 import { CombatAudio } from "../audio/CombatAudio";
 import { CombatVfxPool } from "../combat/CombatVfxPool";
@@ -126,7 +131,10 @@ interface CombatEntityRig {
  */
 export class FoundryCombatScene {
   private readonly app: pc.Application;
+  private readonly assetLoader: AssetLoader;
   private readonly rendererType: string;
+  private envAtlasTex: pc.Texture | null = null;
+  private destroyed = false;
   private readonly arena: FoundryPitBuilder;
   private readonly input: InputManager;
   private readonly chaseCamera: ChaseCamera;
@@ -182,6 +190,7 @@ export class FoundryCombatScene {
       keyboard: new pc.Keyboard(window)
     });
     this.app = app;
+    this.assetLoader = new AssetLoader(app);
 
     app.setCanvasFillMode(pc.FILLMODE_FILL_WINDOW);
     app.setCanvasResolution(pc.RESOLUTION_AUTO);
@@ -243,6 +252,14 @@ export class FoundryCombatScene {
     );
 
     this.chaseCamera.snapTo(this.playerRig.physics, this.playerRig.config);
+    void loadAndGenerateEnvAtlas(this.assetLoader, "hdri-garage-studio").then((atlas) => {
+      if (this.destroyed || !atlas) {
+        atlas?.destroy();
+        return;
+      }
+      this.envAtlasTex = atlas;
+      setEnvironmentAtlas(this.app, atlas, 0.85);
+    });
 
     app.on("update", this.onUpdate, this);
     app.start();
@@ -261,7 +278,7 @@ export class FoundryCombatScene {
     const y = sampleFoundryElevation(x, z);
     const physics = createVehicleState(id, config, x, y, z, yaw);
     const combat = createCombatState(id, config.maxHp);
-    const visual = new VehicleVisual(this.app, id, config, !isPlayer);
+    const visual = new VehicleVisual(this.app, id, config, !isPlayer, this.assetLoader);
     visual.sync(physics, false, 0);
     return {
       id,
@@ -316,7 +333,7 @@ export class FoundryCombatScene {
     physics.boost = prev.physics.boost;
     const combat = createCombatState("player", config.maxHp);
     combat.specialWeapon = prev.combat.specialWeapon;
-    const visual = new VehicleVisual(this.app, "player", config, false);
+    const visual = new VehicleVisual(this.app, "player", config, false, this.assetLoader);
     visual.sync(physics, false, 0);
     this.playerRig = {
       ...prev,
@@ -407,12 +424,17 @@ export class FoundryCombatScene {
   }
 
   applySettings(settings: ControlSettings): void {
-    applyRenderPipelinePreset(this.app, {
+    const cfg = applyRenderPipelinePreset(this.app, {
       preset: settings.graphicsPreset,
       exposure: 1.25,
       camera: this.chaseCamera.entity.camera,
       primaryLight: this.arena.primaryKeyLight
     });
+    setEnvironmentAtlas(this.app, cfg.useEnvAtlas ? this.envAtlasTex : null, 0.85);
+    this.playerRig.visual.setGraphicsPreset(settings.graphicsPreset);
+    for (const r of this.targetRigs) {
+      r.visual.setGraphicsPreset(settings.graphicsPreset);
+    }
     this.combatAudio.setMuted(settings.muted);
     if (this.vehicleAudio.isMuted !== settings.muted) {
       this.vehicleAudio.toggleMute();
@@ -765,6 +787,7 @@ export class FoundryCombatScene {
   }
 
   destroy(): void {
+    this.destroyed = true;
     window.removeEventListener("resize", this.onResize);
     window.removeEventListener("keydown", this.onFurnaceKey);
     this.app.off("update", this.onUpdate, this);
@@ -777,6 +800,10 @@ export class FoundryCombatScene {
     for (const d of this.targetRigs) {
       d.visual.destroy();
     }
+    setEnvironmentAtlas(this.app, null, 1.0);
+    this.envAtlasTex?.destroy();
+    this.envAtlasTex = null;
+    this.assetLoader.dispose();
     this.arena.destroy();
     this.chaseCamera.destroy();
     this.app.destroy();

@@ -1,5 +1,10 @@
 import * as pc from "playcanvas";
 import {
+  getAssetById
+} from "@iron-drift/assets";
+import type { GraphicsPreset } from "@iron-drift/ui";
+import { getGraphicsPresetConfig } from "@iron-drift/ui";
+import {
   BODY_KIT_OPTIONS,
   DECAL_OPTIONS,
   EXHAUST_OPTIONS,
@@ -11,6 +16,7 @@ import {
   type VehicleLoadout,
   type VehicleSimState
 } from "@iron-drift/shared";
+import type { AssetLoader } from "../assets/AssetLoader";
 
 const RAD_TO_DEG = 180 / Math.PI;
 
@@ -66,16 +72,24 @@ interface WheelRig {
   isFront: boolean;
 }
 
+interface GlbWheelRig {
+  steerPivot: pc.Entity;
+  spinPivot: pc.Entity;
+  isFront: boolean;
+}
+
 /**
- * Procedural realistic-industrial PlayCanvas vehicle visual hierarchy
- * strictly separated from simulation state. Exposes attachment point entities
- * ready for Phase 3 weapons and Phase 8 cosmetics.
+ * PlayCanvas vehicle visual hierarchy strictly separated from simulation state.
+ * Loads approved GLB vehicle models via AssetLoader when present in ASSET_MANIFEST
+ * (e.g., Bruiser CC-BY-4.0 pilot), keeping procedural meshes strictly as immediate
+ * loading stand-ins and for classes whose GLBs are still pending acquisition.
  */
 export class VehicleVisual {
   readonly root: pc.Entity;
   readonly chassisPivot: pc.Entity;
   readonly attachmentNodes: Record<string, pc.Entity> = {};
 
+  private readonly proceduralGroup: pc.Entity;
   private readonly wheels: WheelRig[] = [];
   private readonly flameLeft: pc.Entity;
   private readonly flameRight: pc.Entity;
@@ -88,18 +102,34 @@ export class VehicleVisual {
   private readonly underglowLight: pc.Entity;
   private readonly materials: pc.StandardMaterial[] = [];
 
+  private readonly glbWheels: GlbWheelRig[] = [];
+  private glbSteeringWheel: pc.Entity | null = null;
+  private readonly glbSteeringBaseRot = new pc.Quat();
+  private readonly tempSteerQuat = new pc.Quat();
+  private readonly tempFinalQuat = new pc.Quat();
+  private readonly glbPaintMats: pc.StandardMaterial[] = [];
+  private readonly glbBrakeMats: pc.StandardMaterial[] = [];
+  private readonly glbRimMats: pc.StandardMaterial[] = [];
+  private readonly glbClonedMats: pc.StandardMaterial[] = [];
+  private latestLoadout: VehicleLoadout | null = null;
+  private clearCoatEnabled = true;
+  private destroyed = false;
+
   private boostFlamePulse = 0;
 
   constructor(
     app: pc.Application,
     name: string,
     readonly config: VehicleDefinition,
-    isDummy = false
+    isDummy = false,
+    assetLoader?: AssetLoader
   ) {
     const dim = config.dimensions;
     this.root = new pc.Entity(name);
     this.chassisPivot = new pc.Entity(`${name}-chassis-pivot`);
     this.root.addChild(this.chassisPivot);
+    this.proceduralGroup = new pc.Entity(`${name}-procedural-placeholder`);
+    this.chassisPivot.addChild(this.proceduralGroup);
 
     const chassisHex = isDummy ? "#3A3E42" : config.chassisHex;
     const accentHex = isDummy ? "#8E949A" : config.accentHex;
@@ -142,16 +172,16 @@ export class VehicleVisual {
       this.buildTitan(dim, baseHeight, bodyMat, darkTrimMat, metalMat, accentMat, glassMat);
     }
 
-    // Headlights & brake lights
+    // Headlights & brake lights (procedural placeholder)
     const frontZ = -dim.length * 0.5 + 0.02;
     const rearZ = dim.length * 0.5 - 0.02;
     const lightX = dim.width * 0.34;
     const lightY = dim.groundClearance + dim.height * 0.34;
 
-    addPart(this.chassisPivot, "headlight-l", "box", headlightMat, -lightX, lightY, frontZ, 0.36, 0.12, 0.08);
-    addPart(this.chassisPivot, "headlight-r", "box", headlightMat, lightX, lightY, frontZ, 0.36, 0.12, 0.08);
-    addPart(this.chassisPivot, "brakelight-l", "box", brakeMat, -lightX, lightY + 0.05, rearZ, 0.42, 0.12, 0.08);
-    addPart(this.chassisPivot, "brakelight-r", "box", brakeMat, lightX, lightY + 0.05, rearZ, 0.42, 0.12, 0.08);
+    addPart(this.proceduralGroup, "headlight-l", "box", headlightMat, -lightX, lightY, frontZ, 0.36, 0.12, 0.08);
+    addPart(this.proceduralGroup, "headlight-r", "box", headlightMat, lightX, lightY, frontZ, 0.36, 0.12, 0.08);
+    addPart(this.proceduralGroup, "brakelight-l", "box", brakeMat, -lightX, lightY + 0.05, rearZ, 0.42, 0.12, 0.08);
+    addPart(this.proceduralGroup, "brakelight-r", "box", brakeMat, lightX, lightY + 0.05, rearZ, 0.42, 0.12, 0.08);
 
     // Exhaust flames (hidden unless boosting)
     const exL = config.attachments.exhaustLeft;
@@ -290,6 +320,143 @@ export class VehicleVisual {
     }
 
     app.root.addChild(this.root);
+
+    // Load approved GLB model asynchronously if registered in ASSET_MANIFEST
+    const manifestEntry = getAssetById(`vehicle-${config.id}-glb`);
+    if (assetLoader && manifestEntry && manifestEntry.approvalStatus === "approved") {
+      void this.attachGlbModel(assetLoader, manifestEntry.id, isDummy);
+    }
+  }
+
+  private async attachGlbModel(
+    loader: AssetLoader,
+    assetId: string,
+    isDummy: boolean
+  ): Promise<void> {
+    try {
+      await loader.loadFromManifest(assetId);
+      if (this.destroyed) return;
+
+      const model = loader.instantiateGlb(assetId, `${this.root.name}-glb`);
+      if (!model) return;
+
+      // GLB faces +Z forward; rotate 180 deg around Y to match IRON DRIFT -Z forward
+      model.setLocalEulerAngles(0, 180, 0);
+      model.setLocalPosition(0, 0, 0);
+      this.chassisPivot.addChild(model);
+
+      // Disable procedural box hull & wheels once real GLB is attached
+      this.proceduralGroup.enabled = false;
+      for (const w of this.wheels) {
+        w.pivot.enabled = false;
+      }
+
+      // Clone customizable materials so multiple vehicles stay independent, enable shadows & clearcoat
+      const clonedMap = new Map<pc.StandardMaterial, pc.StandardMaterial>();
+      const renders = model.findComponents("render") as pc.RenderComponent[];
+      for (const renderComp of renders) {
+        renderComp.castShadows = true;
+        renderComp.receiveShadows = true;
+        for (const mi of renderComp.meshInstances) {
+          const orig = mi.material;
+          if (!(orig instanceof pc.StandardMaterial)) continue;
+
+          const name = orig.name ?? "";
+          const isPaint = name.startsWith("Paint_Oxblood") || name.startsWith("Paint_Body");
+          const isBrake = name === "Lens_Red" || name === "Lamp_RedDark";
+          const isHeadlight = name === "Lamp_Glass" || name === "Reflector_Chrome";
+          const isRim = name === "Alloy_Dark";
+
+          if (!isPaint && !isBrake && !isHeadlight && !isRim) {
+            continue;
+          }
+
+          let cloned = clonedMap.get(orig);
+          if (!cloned) {
+            cloned = orig.clone();
+            clonedMap.set(orig, cloned);
+            this.glbClonedMats.push(cloned);
+
+            if (isPaint) {
+              cloned.clearCoat = this.clearCoatEnabled ? 1.0 : 0.0;
+              cloned.clearCoatGloss = 0.92;
+              cloned.metalness = Math.max(cloned.metalness, 0.55);
+              cloned.gloss = Math.max(cloned.gloss, 0.65);
+              if (isDummy) {
+                cloned.diffuse.fromString("#3A3E42");
+              }
+              cloned.update();
+              this.glbPaintMats.push(cloned);
+            } else if (isBrake) {
+              cloned.emissive.set(1.0, 0.08, 0.05);
+              cloned.emissiveIntensity = 0.45;
+              cloned.update();
+              this.glbBrakeMats.push(cloned);
+            } else if (isHeadlight) {
+              cloned.emissive.set(1.0, 0.92, 0.76);
+              cloned.emissiveIntensity = 1.35;
+              cloned.update();
+            } else if (isRim) {
+              this.glbRimMats.push(cloned);
+            }
+          }
+          mi.material = cloned;
+        }
+      }
+
+      // Wrap wheel nodes in steerPivot -> spinPivot preserving exact mesh rotations
+      const wheelDefs: ReadonlyArray<{ nodeName: string; isFront: boolean }> = [
+        { nodeName: "Wheel_FL", isFront: true },
+        { nodeName: "Wheel_FR", isFront: true },
+        { nodeName: "Wheel_RL", isFront: false },
+        { nodeName: "Wheel_RR", isFront: false }
+      ];
+
+      for (const wd of wheelDefs) {
+        const node = model.findByName(wd.nodeName) as pc.Entity | null;
+        if (!node || !node.parent) continue;
+        const parent = node.parent;
+        const localPos = node.getLocalPosition().clone();
+        const localRot = node.getLocalRotation().clone();
+
+        const steerPivot = new pc.Entity(`${wd.nodeName}-steer-pivot`);
+        steerPivot.setLocalPosition(localPos);
+        parent.addChild(steerPivot);
+
+        const spinPivot = new pc.Entity(`${wd.nodeName}-spin-pivot`);
+        steerPivot.addChild(spinPivot);
+
+        node.reparent(spinPivot);
+        node.setLocalPosition(0, 0, 0);
+        node.setLocalRotation(localRot);
+
+        this.glbWheels.push({ steerPivot, spinPivot, isFront: wd.isFront });
+      }
+
+      const steerWheel = model.findByName("Steering_Wheel") as pc.Entity | null;
+      if (steerWheel) {
+        this.glbSteeringWheel = steerWheel;
+        this.glbSteeringBaseRot.copy(steerWheel.getLocalRotation());
+      }
+
+      if (this.latestLoadout) {
+        this.applyLoadout(this.latestLoadout);
+      }
+    } catch (err) {
+      console.warn(
+        `[VehicleVisual] Falling back to placeholder mesh for "${this.config.id}":`,
+        err
+      );
+    }
+  }
+
+  setGraphicsPreset(preset: GraphicsPreset): void {
+    const cfg = getGraphicsPresetConfig(preset);
+    this.clearCoatEnabled = cfg.useClearCoat;
+    for (const mat of this.glbPaintMats) {
+      mat.clearCoat = cfg.useClearCoat ? 1.0 : 0.0;
+      mat.update();
+    }
   }
 
   private buildViper(
@@ -302,21 +469,21 @@ export class VehicleVisual {
     glassMat: pc.StandardMaterial
   ): void {
     // Low sleek wedge body
-    addPart(this.chassisPivot, "hull-main", "box", bodyMat, 0, baseY, 0, dim.width, 0.48, dim.length * 0.96);
-    addPart(this.chassisPivot, "nose-splitter", "box", trimMat, 0, dim.groundClearance + 0.06, -dim.length * 0.47, dim.width * 0.96, 0.14, 0.55);
-    addPart(this.chassisPivot, "hood-stripe", "box", accentMat, 0, baseY + 0.26, -0.75, 0.42, 0.04, 2.2);
+    addPart(this.proceduralGroup, "hull-main", "box", bodyMat, 0, baseY, 0, dim.width, 0.48, dim.length * 0.96);
+    addPart(this.proceduralGroup, "nose-splitter", "box", trimMat, 0, dim.groundClearance + 0.06, -dim.length * 0.47, dim.width * 0.96, 0.14, 0.55);
+    addPart(this.proceduralGroup, "hood-stripe", "box", accentMat, 0, baseY + 0.26, -0.75, 0.42, 0.04, 2.2);
     // Low canopy
-    addPart(this.chassisPivot, "cockpit", "box", glassMat, 0, baseY + 0.36, 0.2, dim.width * 0.68, 0.38, 1.9, -4, 0, 0);
+    addPart(this.proceduralGroup, "cockpit", "box", glassMat, 0, baseY + 0.36, 0.2, dim.width * 0.68, 0.38, 1.9, -4, 0, 0);
     // Side intake blades
-    addPart(this.chassisPivot, "skirt-l", "box", accentMat, -dim.width * 0.51, baseY - 0.12, 0.05, 0.08, 0.16, 2.6);
-    addPart(this.chassisPivot, "skirt-r", "box", accentMat, dim.width * 0.51, baseY - 0.12, 0.05, 0.08, 0.16, 2.6);
+    addPart(this.proceduralGroup, "skirt-l", "box", accentMat, -dim.width * 0.51, baseY - 0.12, 0.05, 0.08, 0.16, 2.6);
+    addPart(this.proceduralGroup, "skirt-r", "box", accentMat, dim.width * 0.51, baseY - 0.12, 0.05, 0.08, 0.16, 2.6);
     // Twin-pylon rear wing
-    addPart(this.chassisPivot, "wing-pylon-l", "box", metalMat, -0.68, baseY + 0.42, dim.length * 0.4, 0.09, 0.48, 0.32);
-    addPart(this.chassisPivot, "wing-pylon-r", "box", metalMat, 0.68, baseY + 0.42, dim.length * 0.4, 0.09, 0.48, 0.32);
-    addPart(this.chassisPivot, "wing-blade", "box", accentMat, 0, baseY + 0.68, dim.length * 0.42, dim.width * 1.02, 0.08, 0.46, 10, 0, 0);
+    addPart(this.proceduralGroup, "wing-pylon-l", "box", metalMat, -0.68, baseY + 0.42, dim.length * 0.4, 0.09, 0.48, 0.32);
+    addPart(this.proceduralGroup, "wing-pylon-r", "box", metalMat, 0.68, baseY + 0.42, dim.length * 0.4, 0.09, 0.48, 0.32);
+    addPart(this.proceduralGroup, "wing-blade", "box", accentMat, 0, baseY + 0.68, dim.length * 0.42, dim.width * 1.02, 0.08, 0.46, 10, 0, 0);
     // Twin rear exhausts
-    addPart(this.chassisPivot, "ex-l", "cylinder", metalMat, -0.42, 0.42, dim.length * 0.49, 0.24, 0.32, 0.24, 90, 0, 0);
-    addPart(this.chassisPivot, "ex-r", "cylinder", metalMat, 0.42, 0.42, dim.length * 0.49, 0.24, 0.32, 0.24, 90, 0, 0);
+    addPart(this.proceduralGroup, "ex-l", "cylinder", metalMat, -0.42, 0.42, dim.length * 0.49, 0.24, 0.32, 0.24, 90, 0, 0);
+    addPart(this.proceduralGroup, "ex-r", "cylinder", metalMat, 0.42, 0.42, dim.length * 0.49, 0.24, 0.32, 0.24, 90, 0, 0);
   }
 
   private buildBruiser(
@@ -329,23 +496,23 @@ export class VehicleVisual {
     glassMat: pc.StandardMaterial
   ): void {
     // Muscular armored chassis
-    addPart(this.chassisPivot, "hull-main", "box", bodyMat, 0, baseY, 0, dim.width, 0.62, dim.length * 0.96);
+    addPart(this.proceduralGroup, "hull-main", "box", bodyMat, 0, baseY, 0, dim.width, 0.62, dim.length * 0.96);
     // Armored front ram bumper
-    addPart(this.chassisPivot, "front-bumper", "box", metalMat, 0, baseY - 0.14, -dim.length * 0.49, dim.width * 1.04, 0.34, 0.38);
+    addPart(this.proceduralGroup, "front-bumper", "box", metalMat, 0, baseY - 0.14, -dim.length * 0.49, dim.width * 1.04, 0.34, 0.38);
     // Exposed chrome supercharger blower on hood
-    addPart(this.chassisPivot, "blower-base", "box", trimMat, 0, baseY + 0.38, -1.1, 0.68, 0.26, 0.95);
-    addPart(this.chassisPivot, "blower-scoop", "box", metalMat, 0, baseY + 0.56, -1.18, 0.58, 0.22, 0.58);
+    addPart(this.proceduralGroup, "blower-base", "box", trimMat, 0, baseY + 0.38, -1.1, 0.68, 0.26, 0.95);
+    addPart(this.proceduralGroup, "blower-scoop", "box", metalMat, 0, baseY + 0.56, -1.18, 0.58, 0.22, 0.58);
     // Combat hood stripes
-    addPart(this.chassisPivot, "stripe-l", "box", accentMat, -0.56, baseY + 0.32, 0, 0.18, 0.04, dim.length * 0.94);
-    addPart(this.chassisPivot, "stripe-r", "box", accentMat, 0.56, baseY + 0.32, 0, 0.18, 0.04, dim.length * 0.94);
+    addPart(this.proceduralGroup, "stripe-l", "box", accentMat, -0.56, baseY + 0.32, 0, 0.18, 0.04, dim.length * 0.94);
+    addPart(this.proceduralGroup, "stripe-r", "box", accentMat, 0.56, baseY + 0.32, 0, 0.18, 0.04, dim.length * 0.94);
     // Fastback armored cabin
-    addPart(this.chassisPivot, "cabin", "box", bodyMat, 0, baseY + 0.5, 0.35, dim.width * 0.76, 0.48, 1.95);
-    addPart(this.chassisPivot, "windshield", "box", glassMat, 0, baseY + 0.52, -0.62, dim.width * 0.7, 0.34, 0.12, -24, 0, 0);
+    addPart(this.proceduralGroup, "cabin", "box", bodyMat, 0, baseY + 0.5, 0.35, dim.width * 0.76, 0.48, 1.95);
+    addPart(this.proceduralGroup, "windshield", "box", glassMat, 0, baseY + 0.52, -0.62, dim.width * 0.7, 0.34, 0.12, -24, 0, 0);
     // Rear louvers & lip spoiler
-    addPart(this.chassisPivot, "spoiler", "box", accentMat, 0, baseY + 0.46, dim.length * 0.44, dim.width * 0.98, 0.16, 0.36, 18, 0, 0);
+    addPart(this.proceduralGroup, "spoiler", "box", accentMat, 0, baseY + 0.46, dim.length * 0.44, dim.width * 0.98, 0.16, 0.36, 18, 0, 0);
     // Heavy rear exhaust pipes
-    addPart(this.chassisPivot, "ex-l", "cylinder", metalMat, -0.58, 0.46, dim.length * 0.49, 0.28, 0.38, 0.28, 90, 0, 0);
-    addPart(this.chassisPivot, "ex-r", "cylinder", metalMat, 0.58, 0.46, dim.length * 0.49, 0.28, 0.38, 0.28, 90, 0, 0);
+    addPart(this.proceduralGroup, "ex-l", "cylinder", metalMat, -0.58, 0.46, dim.length * 0.49, 0.28, 0.38, 0.28, 90, 0, 0);
+    addPart(this.proceduralGroup, "ex-r", "cylinder", metalMat, 0.58, 0.46, dim.length * 0.49, 0.28, 0.38, 0.28, 90, 0, 0);
   }
 
   private buildTitan(
@@ -358,35 +525,48 @@ export class VehicleVisual {
     glassMat: pc.StandardMaterial
   ): void {
     // Hulking armored hull
-    addPart(this.chassisPivot, "hull-main", "box", bodyMat, 0, baseY + 0.08, 0.1, dim.width, 0.88, dim.length * 0.92);
+    addPart(this.proceduralGroup, "hull-main", "box", bodyMat, 0, baseY + 0.08, 0.1, dim.width, 0.88, dim.length * 0.92);
     // Heavy angled bulldozer ram plow
-    addPart(this.chassisPivot, "ram-plow", "box", metalMat, 0, baseY - 0.18, -dim.length * 0.48, dim.width * 1.12, 0.62, 0.55, 18, 0, 0);
-    addPart(this.chassisPivot, "ram-edge", "box", accentMat, 0, baseY - 0.42, -dim.length * 0.54, dim.width * 1.14, 0.16, 0.18);
+    addPart(this.proceduralGroup, "ram-plow", "box", metalMat, 0, baseY - 0.18, -dim.length * 0.48, dim.width * 1.12, 0.62, 0.55, 18, 0, 0);
+    addPart(this.proceduralGroup, "ram-edge", "box", accentMat, 0, baseY - 0.42, -dim.length * 0.54, dim.width * 1.14, 0.16, 0.18);
     // Reinforced side armor skirts
-    addPart(this.chassisPivot, "armor-l", "box", trimMat, -dim.width * 0.52, baseY - 0.08, 0.0, 0.18, 0.56, dim.length * 0.78);
-    addPart(this.chassisPivot, "armor-r", "box", trimMat, dim.width * 0.52, baseY - 0.08, 0.0, 0.18, 0.56, dim.length * 0.78);
-    addPart(this.chassisPivot, "hazard-l", "box", accentMat, -dim.width * 0.56, baseY + 0.12, -0.4, 0.08, 0.18, 1.4);
-    addPart(this.chassisPivot, "hazard-r", "box", accentMat, dim.width * 0.56, baseY + 0.12, -0.4, 0.08, 0.18, 1.4);
+    addPart(this.proceduralGroup, "armor-l", "box", trimMat, -dim.width * 0.52, baseY - 0.08, 0.0, 0.18, 0.56, dim.length * 0.78);
+    addPart(this.proceduralGroup, "armor-r", "box", trimMat, dim.width * 0.52, baseY - 0.08, 0.0, 0.18, 0.56, dim.length * 0.78);
+    addPart(this.proceduralGroup, "hazard-l", "box", accentMat, -dim.width * 0.56, baseY + 0.12, -0.4, 0.08, 0.18, 1.4);
+    addPart(this.proceduralGroup, "hazard-r", "box", accentMat, dim.width * 0.56, baseY + 0.12, -0.4, 0.08, 0.18, 1.4);
     // Armored turret cab & narrow visor
-    addPart(this.chassisPivot, "cab", "box", bodyMat, 0, baseY + 0.78, -0.1, dim.width * 0.76, 0.56, 2.25);
-    addPart(this.chassisPivot, "visor", "box", glassMat, 0, baseY + 0.8, -1.24, dim.width * 0.62, 0.22, 0.1);
+    addPart(this.proceduralGroup, "cab", "box", bodyMat, 0, baseY + 0.78, -0.1, dim.width * 0.76, 0.56, 2.25);
+    addPart(this.proceduralGroup, "visor", "box", glassMat, 0, baseY + 0.8, -1.24, dim.width * 0.62, 0.22, 0.1);
     // Dual vertical industrial exhaust stacks
-    addPart(this.chassisPivot, "stack-l", "cylinder", metalMat, -0.78, baseY + 0.92, 1.75, 0.28, 1.15, 0.28);
-    addPart(this.chassisPivot, "stack-r", "cylinder", metalMat, 0.78, baseY + 0.92, 1.75, 0.28, 1.15, 0.28);
-    addPart(this.chassisPivot, "roof-beacon", "box", accentMat, 0, baseY + 1.1, 0.0, 0.72, 0.12, 0.34);
+    addPart(this.proceduralGroup, "stack-l", "cylinder", metalMat, -0.78, baseY + 0.92, 1.75, 0.28, 1.15, 0.28);
+    addPart(this.proceduralGroup, "stack-r", "cylinder", metalMat, 0.78, baseY + 0.92, 1.75, 0.28, 1.15, 0.28);
+    addPart(this.proceduralGroup, "roof-beacon", "box", accentMat, 0, baseY + 1.1, 0.0, 0.72, 0.12, 0.34);
   }
 
   /**
    * Applies purely visual cosmetic customizations live without touching stats.
    */
   applyLoadout(loadout: VehicleLoadout): void {
+    this.latestLoadout = { ...loadout };
+
     const paintHex = findCosmeticHex(PAINT_OPTIONS, loadout.paint, this.config.chassisHex);
     this.bodyMat.diffuse.fromString(paintHex);
     this.bodyMat.update();
 
+    for (const mat of this.glbPaintMats) {
+      mat.diffuse.fromString(paintHex);
+      mat.clearCoat = this.clearCoatEnabled ? 1.0 : 0.0;
+      mat.update();
+    }
+
     const wheelHex = findCosmeticHex(WHEEL_OPTIONS, loadout.wheels, "#767E87");
     this.wheelRimMat.diffuse.fromString(wheelHex);
     this.wheelRimMat.update();
+
+    for (const mat of this.glbRimMats) {
+      mat.diffuse.fromString(wheelHex);
+      mat.update();
+    }
 
     const decalHex = findCosmeticHex(DECAL_OPTIONS, loadout.decal, this.config.accentHex);
     this.accentMat.diffuse.fromString(decalHex);
@@ -452,8 +632,28 @@ export class VehicleVisual {
       wheel.roller.setLocalEulerAngles(spinDeg, 0, 0);
     }
 
-    // Brake light intensity feedback
-    this.brakeLightMat.emissiveIntensity = isBraking ? 2.6 : 0.45;
+    // Drive real GLB wheel pivots & interior steering wheel when loaded
+    const glbSpinDeg = state.wheelSpinRad * RAD_TO_DEG;
+    for (let i = 0; i < this.glbWheels.length; i++) {
+      const gw = this.glbWheels[i];
+      if (!gw) continue;
+      if (gw.isFront) {
+        gw.steerPivot.setLocalEulerAngles(0, state.visualWheelSteerDeg, 0);
+      }
+      gw.spinPivot.setLocalEulerAngles(glbSpinDeg, 0, 0);
+    }
+    if (this.glbSteeringWheel) {
+      this.tempSteerQuat.setFromEulerAngles(0, 0, state.visualWheelSteerDeg * 2.4);
+      this.tempFinalQuat.mul2(this.glbSteeringBaseRot, this.tempSteerQuat);
+      this.glbSteeringWheel.setLocalRotation(this.tempFinalQuat);
+    }
+
+    // Brake light intensity feedback (both placeholder and GLB lenses)
+    const brakeIntensity = isBraking ? 2.6 : 0.45;
+    this.brakeLightMat.emissiveIntensity = brakeIntensity;
+    for (const mat of this.glbBrakeMats) {
+      mat.emissiveIntensity = brakeIntensity;
+    }
 
     // Boost exhaust flames
     if (state.isBoosting) {
@@ -470,7 +670,11 @@ export class VehicleVisual {
   }
 
   destroy(): void {
+    this.destroyed = true;
     for (const mat of this.materials) {
+      mat.destroy();
+    }
+    for (const mat of this.glbClonedMats) {
       mat.destroy();
     }
     this.root.destroy();
