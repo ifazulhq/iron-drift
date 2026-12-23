@@ -83,11 +83,12 @@ export class DynamicEventController {
     const activeType: DynamicEventType = isActive ? eventSpec.type : "none";
     const timeRemainingSec = isActive ? EVENT_CYCLE_SEC - phase : EVENT_CYCLE_SEC - EVENT_DURATION_SEC - phase;
 
-    // Two deterministic patrolling steel blast-shield barriers
+    // Two deterministic patrolling steel blast-shield barriers positioned cleanly
+    // outside the north/south ramp mouths (|z|=27) and pickup pads (|z|=36)
     const osc = Math.sin(this.elapsedSec * 0.65);
     const movingObstacles: MovingObstacleState[] = [
-      { id: "barrier-north", x: osc * 22, z: -26, halfWidth: 3.5, halfDepth: 1.4 },
-      { id: "barrier-south", x: -osc * 22, z: 26, halfWidth: 3.5, halfDepth: 1.4 }
+      { id: "barrier-north", x: osc * 22, z: -30.5, halfWidth: 3.5, halfDepth: 1.4 },
+      { id: "barrier-south", x: -osc * 22, z: 30.5, halfWidth: 3.5, halfDepth: 1.4 }
     ];
 
     // Rotating outer hazard zone when dynamic event is active

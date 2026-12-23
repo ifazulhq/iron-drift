@@ -506,7 +506,13 @@ export class FoundryPitBuilder {
     );
     const weaponPadMat = createMat(pal.accentHex, 0.2, 0.72, pal.accentHex, 1.4);
     const utilityPadMat = createMat(COLOR_PALETTE.secondary, 0.2, 0.72, COLOR_PALETTE.secondary, 1.4);
-    const barrierMat = createMat("#4A525C", 0.78, 0.48, pal.accentHex, 0.42);
+    const barrierMat = createMat(
+      arenaId === "dust_devil" ? "#5A4E44" : arenaId === "frostbite" ? "#4F5E6B" : "#3C434B",
+      0.72,
+      0.46,
+      pal.accentHex,
+      0.06
+    );
     const skylineMat = createMat(
       arenaId === "dust_devil"
         ? "#9E6D4E"
@@ -573,11 +579,17 @@ export class FoundryPitBuilder {
 
     const fireMat = new pc.StandardMaterial();
     fireMat.diffuse = new pc.Color(0, 0, 0);
-    fireMat.emissive = new pc.Color(1, 1, 1);
+    fireMat.emissive =
+      firePalette === "cryo"
+        ? new pc.Color(0.35, 0.85, 1.0)
+        : firePalette === "plasma"
+          ? new pc.Color(0.92, 0.35, 1.0)
+          : new pc.Color(1.0, 0.44, 0.14);
     fireMat.emissiveMap = flameTex;
-    fireMat.emissiveIntensity = 2.85;
+    fireMat.emissiveIntensity = 0.88;
     fireMat.opacityMap = flameTex;
     fireMat.opacityMapChannel = "a";
+    fireMat.opacity = 0.72;
     fireMat.blendType = pc.BLEND_ADDITIVEALPHA;
     fireMat.depthWrite = false;
     fireMat.cull = pc.CULLFACE_NONE;
@@ -688,7 +700,7 @@ export class FoundryPitBuilder {
         barrierMat,
         0,
         1.6,
-        i === 0 ? -26 : 26,
+        i === 0 ? -30.5 : 30.5,
         7.0,
         3.2,
         2.8
@@ -735,7 +747,16 @@ export class FoundryPitBuilder {
     this.coreControlRing.enabled = false;
 
     if (this.assetLoader) {
-      void this.loadBiomeTextures(floorMat, trackMat, wallMat, bunkerMat, deckMat, rampMat, grateMat);
+      void this.loadBiomeTextures(
+        floorMat,
+        trackMat,
+        wallMat,
+        bunkerMat,
+        deckMat,
+        rampMat,
+        grateMat,
+        barrierMat
+      );
       void this.loadPhotogrammetryProps();
     }
   }
@@ -759,7 +780,8 @@ export class FoundryPitBuilder {
     bunkerMat: pc.StandardMaterial,
     deckMat: pc.StandardMaterial,
     rampMat: pc.StandardMaterial,
-    grateMat: pc.StandardMaterial
+    grateMat: pc.StandardMaterial,
+    barrierMat: pc.StandardMaterial
   ): Promise<void> {
     if (!this.assetLoader) return;
     const bind = async (mat: pc.StandardMaterial, spec: TexBinding): Promise<void> => {
@@ -811,7 +833,13 @@ export class FoundryPitBuilder {
       bind(bunkerMat, this.biome.bunker),
       bind(deckMat, this.biome.deck),
       bind(rampMat, this.biome.ramp),
-      bind(grateMat, this.biome.grate)
+      bind(grateMat, this.biome.grate),
+      bind(barrierMat, {
+        ...this.biome.grate,
+        rx: 2,
+        ry: 1,
+        tintHex: this.arenaId === "dust_devil" ? "#7C6856" : this.arenaId === "frostbite" ? "#6F8396" : "#5A626B"
+      })
     ]);
   }
 
@@ -1142,30 +1170,37 @@ export class FoundryPitBuilder {
       const horizLen = r.axis === "north" || r.axis === "south" ? sz : sx;
       const width = r.axis === "north" || r.axis === "south" ? sx : sz;
       const slopeLen = Math.hypot(horizLen, pH);
-      const pitchDeg = Math.atan2(pH, horizLen) * RAD_TO_DEG;
+      const pitchRad = Math.atan2(pH, horizLen);
+      const pitchDeg = pitchRad * RAD_TO_DEG;
 
       const cx = (r.minX + r.maxX) * 0.5;
       const cz = (r.minZ + r.maxZ) * 0.5;
 
+      // PlayCanvas right-handed Y-up Euler (YXZ order):
+      // north/west/east orient local +Z toward the raised central platform (y=2.5),
+      // so -pitchDeg lifts local +Z up; south orients local -Z toward platform, so +pitchDeg lifts -Z up.
       let rx = 0;
       let ry = 0;
-      if (r.axis === "north") rx = pitchDeg;
-      else if (r.axis === "south") rx = -pitchDeg;
-      else if (r.axis === "west") {
-        ry = 90;
+      if (r.axis === "north") {
+        rx = -pitchDeg;
+      } else if (r.axis === "south") {
         rx = pitchDeg;
+      } else if (r.axis === "west") {
+        ry = 90;
+        rx = -pitchDeg;
       } else {
         ry = -90;
-        rx = pitchDeg;
+        rx = -pitchDeg;
       }
 
       const thickness = 0.5;
+      const centerY = pH * 0.5 - (thickness * 0.5) / Math.cos(pitchRad);
       this.addMesh(
         r.id,
         "box",
         rampMat,
         cx,
-        pH * 0.5 - thickness * 0.45,
+        centerY,
         cz,
         width,
         thickness,
@@ -1176,11 +1211,11 @@ export class FoundryPitBuilder {
       );
 
       if (r.axis === "north" || r.axis === "south") {
-        this.addMesh(`${r.id}-rail-l`, "box", steelMat, cx - width * 0.5, pH * 0.5 + 0.15, cz, 0.4, 0.65, slopeLen, rx, 0, 0);
-        this.addMesh(`${r.id}-rail-r`, "box", steelMat, cx + width * 0.5, pH * 0.5 + 0.15, cz, 0.4, 0.65, slopeLen, rx, 0, 0);
+        this.addMesh(`${r.id}-rail-l`, "box", steelMat, cx - width * 0.5, pH * 0.5 + 0.18, cz, 0.42, 0.7, slopeLen, rx, 0, 0);
+        this.addMesh(`${r.id}-rail-r`, "box", steelMat, cx + width * 0.5, pH * 0.5 + 0.18, cz, 0.42, 0.7, slopeLen, rx, 0, 0);
       } else {
-        this.addMesh(`${r.id}-rail-l`, "box", steelMat, cx, pH * 0.5 + 0.15, cz - width * 0.5, 0.4, 0.65, slopeLen, rx, ry, 0);
-        this.addMesh(`${r.id}-rail-r`, "box", steelMat, cx, pH * 0.5 + 0.15, cz + width * 0.5, 0.4, 0.65, slopeLen, rx, ry, 0);
+        this.addMesh(`${r.id}-rail-l`, "box", steelMat, cx, pH * 0.5 + 0.18, cz - width * 0.5, 0.42, 0.7, slopeLen, rx, ry, 0);
+        this.addMesh(`${r.id}-rail-r`, "box", steelMat, cx, pH * 0.5 + 0.18, cz + width * 0.5, 0.42, 0.7, slopeLen, rx, ry, 0);
       }
     }
 
@@ -1387,7 +1422,9 @@ export class FoundryPitBuilder {
         const upper = this.addMesh(`crane-upper-${i}`, "box", craneMat, 0, 21.8, z, 144, 0.9, 2.2, 0, 0, 0, this.root, false, false);
         const lower = this.addMesh(`crane-lower-${i}`, "box", craneMat, 0, 19.6, z, 144, 0.75, 2.0, 0, 0, 0, this.root, false, false);
         const trolley = this.addMesh(`crane-trolley-${i}`, "box", ribMat, i === 0 ? -18 : 20, 18.6, z, 4.6, 1.9, 3.6, 0, 0, 0, this.root, false, false);
-        this.overheadProps.push(upper, lower, trolley);
+        const legL = this.addMesh(`crane-leg-l-${i}`, "box", ribMat, -70.2, 10.7, z, 1.5, 21.4, 2.2, 0, 0, 0, this.root, false, false);
+        const legR = this.addMesh(`crane-leg-r-${i}`, "box", ribMat, 70.2, 10.7, z, 1.5, 21.4, 2.2, 0, 0, 0, this.root, false, false);
+        this.overheadProps.push(upper, lower, trolley, legL, legR);
         for (let x = -60; x <= 60; x += 15) {
           const strut = this.addMesh(`crane-strut-${i}-${x}`, "box", craneMat, x, 20.7, z, 0.55, 2.3, 1.6, 0, 0, 28, this.root, false, false);
           this.overheadProps.push(strut);

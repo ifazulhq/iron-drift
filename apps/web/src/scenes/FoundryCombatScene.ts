@@ -5,6 +5,7 @@ import {
   BoostPadTracker,
   COLOR_PALETTE,
   CollisionCooldownTracker,
+  DynamicEventController,
   FOUNDRY_CAMERA_OBSTACLES,
   FOUNDRY_PIT_LAYOUT,
   FurnaceStateMachine,
@@ -25,6 +26,7 @@ import {
   resetCombatState,
   resetVehicleState,
   resolveFoundryCollisions,
+  resolveMovingObstacleCollisions,
   resolveVehicleCollision,
   sampleFoundryElevation,
   selectFarthestSafeSpawn,
@@ -155,6 +157,7 @@ export class FoundryCombatScene {
   private readonly cooldowns = new CollisionCooldownTracker();
   private readonly boostPads = new BoostPadTracker();
   private readonly furnace = new FurnaceStateMachine();
+  private readonly dynamicEvents: DynamicEventController;
   private readonly scratch = createSimulationScratch();
   private readonly dummyInput = createEmptyInput();
 
@@ -225,6 +228,7 @@ export class FoundryCombatScene {
         : "WebGL";
 
     this.arena = new FoundryPitBuilder(app, this.arenaId, this.assetLoader);
+    this.dynamicEvents = new DynamicEventController(this.arenaId);
     this.chaseCamera = new ChaseCamera(app, COLOR_PALETTE.background);
     this.skidMarks = new SkidMarkPool(app, 200);
     this.vehicleAudio = new VehicleAudio();
@@ -428,6 +432,7 @@ export class FoundryCombatScene {
     this.weapons.clear();
     this.pickups.reset();
     this.furnace.reset();
+    this.dynamicEvents.reset();
     this.boostPads.clear();
     this.skidMarks.clear();
     this.cooldowns.clear();
@@ -576,6 +581,9 @@ export class FoundryCombatScene {
 
     // Player movement & primary firing
     const currentInput = this.input.sample();
+    // Step dynamic patrolling blast-shield barriers (1:1 parity with authoritative server)
+    const dynamicSnap = this.dynamicEvents.step(dt);
+
     if (this.playerRig.combat.alive) {
       const slowMult = this.playerRig.combat.slowFactor;
       const effectiveDt = dt * (slowMult < 1 ? slowMult : 1);
@@ -596,6 +604,15 @@ export class FoundryCombatScene {
         this.arenaId
       );
       if (hitEvt) this.recordImpact(hitEvt.closingSpeed);
+      if (
+        resolveMovingObstacleCollisions(
+          this.playerRig.physics,
+          this.playerRig.config.dimensions.collisionRadius,
+          dynamicSnap.movingObstacles
+        )
+      ) {
+        this.recordImpact(Math.max(4, this.playerRig.physics.speed * 0.6));
+      }
 
       if (this.input.isPrimaryFiring()) {
         const actors = this.getActors();
@@ -657,6 +674,11 @@ export class FoundryCombatScene {
           this.simTime,
           dt,
           this.arenaId
+        );
+        resolveMovingObstacleCollisions(
+          dummy.physics,
+          dummy.config.dimensions.collisionRadius,
+          dynamicSnap.movingObstacles
         );
       }
     }
@@ -746,7 +768,12 @@ export class FoundryCombatScene {
     );
 
     const fStatus = this.furnace.getStatus();
-    this.arena.update(fStatus, this.chaseCamera.entity.getPosition(), dt);
+    this.arena.update(
+      fStatus,
+      this.chaseCamera.entity.getPosition(),
+      dt,
+      this.dynamicEvents.getSnapshot()
+    );
     this.vehicleAudio.update(this.playerRig.physics, this.playerRig.config);
 
     this.fpsAccumTime += rawDt;
