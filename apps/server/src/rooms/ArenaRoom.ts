@@ -167,7 +167,7 @@ export class ArenaRoom extends Room<ArenaState> {
 
   override onCreate(options?: ArenaJoinOptions): void {
     this.mode = validateGameMode(options?.mode);
-    this.isRanked = Boolean(options?.isRanked) && !Boolean(options?.isPrivate);
+    this.isRanked = Boolean(options?.isRanked) && !options?.isPrivate;
     this.isPrivate = Boolean(options?.isPrivate);
     if (this.isPrivate) {
       const provided = typeof options?.roomCode === "string" ? options.roomCode.trim().toUpperCase() : "";

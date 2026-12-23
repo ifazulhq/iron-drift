@@ -254,4 +254,66 @@ describe("Phase 4 & 5 — Authoritative 6-Player ArenaRoom Multiplayer & Lifecyc
     await joinerRoom.leave(true);
     await wait(150);
   }, 15000);
+
+  it("supports ranked rooms, live /api/rooms listing, and read-only spectators blocked from authoritative inputs", async () => {
+    const p1Client = new ColyseusClient(wsUrl);
+    const p1Room = await p1Client.joinOrCreate("arena", {
+      displayName: "RANKED-1",
+      vehicleId: "viper",
+      mode: "ffa",
+      isRanked: true,
+      roomCode: ""
+    });
+    await wait(180);
+
+    // Ranked room refuses solo host start (requires >= 2 combatants)
+    p1Room.send(NET_MESSAGES.START_MATCH, {});
+    await wait(160);
+    const rState = p1Room.state as {
+      phase: string;
+      isRanked: boolean;
+      spectatorCount: number;
+      players: Map<string, { displayName: string }>;
+    };
+    expect(rState.isRanked).toBe(true);
+    expect(rState.phase).toBe("WAITING");
+
+    // Live /api/rooms endpoint lists the public ranked room without exposing secrets
+    const roomsRes = await fetch(`${httpUrl}/api/rooms`);
+    expect(roomsRes.ok).toBe(true);
+    const roomsJson = (await roomsRes.json()) as {
+      rooms: Array<{ roomId: string; isRanked: boolean; playerCount: number }>;
+    };
+    const matchRoom = roomsJson.rooms.find((r) => r.roomId === p1Room.roomId);
+    expect(matchRoom).toBeDefined();
+    expect(matchRoom?.isRanked).toBe(true);
+    expect(matchRoom?.playerCount).toBe(1);
+
+    // Spectator joins via joinById: takes 0 combat slots and cannot spawn/start/move
+    const specClient = new ColyseusClient(wsUrl);
+    const specRoom = await specClient.joinById(p1Room.roomId, { spectator: true });
+    await wait(180);
+    expect(rState.spectatorCount).toBe(1);
+    expect(rState.players.size).toBe(1);
+    expect(rState.players.has(specRoom.sessionId)).toBe(false);
+
+    specRoom.send(NET_MESSAGES.INPUT, {
+      seq: 1,
+      throttle: 1,
+      brake: 0,
+      steer: 0,
+      drift: false,
+      boost: true,
+      firePrimary: true
+    });
+    specRoom.send(NET_MESSAGES.READY, { ready: true });
+    specRoom.send(NET_MESSAGES.START_MATCH, {});
+    await wait(160);
+    expect(rState.players.has(specRoom.sessionId)).toBe(false);
+    expect(rState.phase).toBe("WAITING");
+
+    await specRoom.leave(true);
+    await p1Room.leave(true);
+    await wait(150);
+  }, 15000);
 });

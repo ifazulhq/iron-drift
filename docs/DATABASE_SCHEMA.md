@@ -10,8 +10,9 @@
 ## Applied Migrations
 - `20261223101217_init_guest_persistence`
 - `20261223105730_add_progression_models`
+- `20261223110727_add_social_models`
 
-## Complete Models (Phases 7–9)
+## Complete Models (Phases 7–10)
 
 | Model | Table | Key Columns & Constraints |
 | --- | --- | --- |
@@ -27,4 +28,8 @@
 | `Achievement` | `achievements` | Achievement catalog (`8` launch achievements) |
 | `PlayerAchievement` | `player_achievements` | `@@id([playerId, achievementId])`, `progress`, `unlockedAt` |
 | `Season` | `seasons` | Active season metadata (`season-0` / `foundry-ignition`) |
-| `LeaderboardEntry` | `leaderboard_entries` | `@@id([seasonId, playerId])`, `rating`, `wins`, `kills`, `matches` (Phase 10) |
+| `LeaderboardEntry` | `leaderboard_entries` | `@@id([seasonId, playerId])`, `rating`, `wins`, `kills`, `matches` (indexed `[seasonId, rating DESC]`) |
+| `Friendship` | `friendships` | `@@unique([requesterId, addresseeId])`, `status` (`pending` / `accepted` / `blocked`) |
+| `Party` | `parties` | `code` **@unique**, `hostId`, `maxSize` (default `3`) |
+| `PartyMember` | `party_members` | `@@id([partyId, playerId])`, `playerId` **@unique** (one active party per player) |
+| `RankedMatchLog` | `ranked_match_logs` | `matchUuid` **@id**, `seasonId`, `processedAt` (duplicate-result MMR guard) |
