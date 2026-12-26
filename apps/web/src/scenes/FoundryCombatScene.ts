@@ -244,12 +244,17 @@ export class FoundryCombatScene {
 
     this.arena = new FoundryPitBuilder(app, this.arenaId, this.assetLoader);
     this.arena.setInstancingEnabled(isVisualFeatureEnabled(this.visualFeatures, 1));
+    this.arena.setWorldPbrEnabled(isVisualFeatureEnabled(this.visualFeatures, 2));
     this.dynamicEvents = new DynamicEventController(this.arenaId);
     this.chaseCamera = new ChaseCamera(app, COLOR_PALETTE.background);
     this.cameraFrame = createHdrCameraFrame(app, this.chaseCamera.entity.camera);
     this.unbindVisualHotkeys = bindVisualLevelHotkeys((next) => {
       this.visualFeatures = next;
       this.arena.setInstancingEnabled(isVisualFeatureEnabled(this.visualFeatures, 1));
+      const pbrOn = isVisualFeatureEnabled(this.visualFeatures, 2);
+      this.arena.setWorldPbrEnabled(pbrOn);
+      this.playerRig.visual.setWorldPbrEnabled(pbrOn);
+      for (const r of this.targetRigs) r.visual.setWorldPbrEnabled(pbrOn);
       const atm = getArenaAtmosphereSettings(this.arenaId);
       applyRenderPipelinePreset(this.app, {
         preset: this.lastGraphicsPreset,
@@ -335,6 +340,7 @@ export class FoundryCombatScene {
     const physics = createVehicleState(id, config, x, y, z, yaw);
     const combat = createCombatState(id, config.maxHp);
     const visual = new VehicleVisual(this.app, id, config, !isPlayer, this.assetLoader);
+    visual.setWorldPbrEnabled(isVisualFeatureEnabled(this.visualFeatures, 2));
     visual.sync(physics, false, 0);
     return {
       id,

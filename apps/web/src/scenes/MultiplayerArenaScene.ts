@@ -310,12 +310,17 @@ export class MultiplayerArenaScene {
 
     this.arena = new FoundryPitBuilder(app, this.arenaId, this.assetLoader);
     this.arena.setInstancingEnabled(isVisualFeatureEnabled(this.visualFeatures, 1));
+    this.arena.setWorldPbrEnabled(isVisualFeatureEnabled(this.visualFeatures, 2));
     this.dynamicEvents = new DynamicEventController(this.arenaId);
     this.chaseCamera = new ChaseCamera(app, getArenaConfig(this.arenaId).palette.skyHex);
     this.cameraFrame = createHdrCameraFrame(app, this.chaseCamera.entity.camera);
     this.unbindVisualHotkeys = bindVisualLevelHotkeys((next) => {
       this.visualFeatures = next;
       this.arena.setInstancingEnabled(isVisualFeatureEnabled(this.visualFeatures, 1));
+      const pbrOn = isVisualFeatureEnabled(this.visualFeatures, 2);
+      this.arena.setWorldPbrEnabled(pbrOn);
+      this.localVisual.setWorldPbrEnabled(pbrOn);
+      for (const rig of this.remoteRigs.values()) rig.visual.setWorldPbrEnabled(pbrOn);
       const atm = getArenaAtmosphereSettings(this.arenaId);
       applyRenderPipelinePreset(this.app, {
         preset: this.lastGraphicsPreset,
@@ -334,6 +339,7 @@ export class MultiplayerArenaScene {
     this.localConfig = getVehicleConfig(initialVehicle);
     this.localPredicted = createVehicleState("local", this.localConfig, 0, 0, 52, 0);
     this.localVisual = new VehicleVisual(app, "local-player", this.localConfig, false, this.assetLoader);
+    this.localVisual.setWorldPbrEnabled(isVisualFeatureEnabled(this.visualFeatures, 2));
     if (this.activeLoadout) {
       this.localVisual.applyLoadout(this.activeLoadout);
     }
@@ -760,6 +766,7 @@ export class MultiplayerArenaScene {
     if (existing) existing.visual.destroy();
     const cfg = getVehicleConfig(vId);
     const visual = new VehicleVisual(this.app, `remote-${p.sessionId}`, cfg, false, this.assetLoader);
+    visual.setWorldPbrEnabled(isVisualFeatureEnabled(this.visualFeatures, 2));
     const simState = createVehicleState(p.sessionId, cfg, p.x, p.y, p.z, p.yaw);
     this.remoteRigs.set(p.sessionId, { vehicleId: vId, visual, simState, alive: p.alive });
   }

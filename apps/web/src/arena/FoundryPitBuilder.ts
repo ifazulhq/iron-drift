@@ -9,6 +9,7 @@ import {
 } from "@iron-drift/shared";
 import type { AssetLoader } from "../assets/AssetLoader";
 import { InstancedArenaArchitecture, type InstancingStats } from "./InstancedArchitecture";
+import { attachWorldPbrShader } from "../rendering/WorldPbrShaders";
 
 const RAD_TO_DEG = 180 / Math.PI;
 
@@ -468,6 +469,7 @@ export class FoundryPitBuilder {
   private readonly furnaceSmoke: FurnaceSmoke[] = [];
   private readonly overheadProps: pc.Entity[] = [];
   private readonly instancedArch: InstancedArenaArchitecture;
+  private readonly worldPbrSetters: Array<(enabled: boolean) => void> = [];
   private animTime = 0;
   private entityCount = 0;
   private destroyed = false;
@@ -751,6 +753,19 @@ export class FoundryPitBuilder {
     // LEVEL 1 — GPU-instanced biome & industrial architecture (3 depth layers)
     this.instancedArch = new InstancedArenaArchitecture(app, this.root, arenaId, true);
 
+    // LEVEL 2 — World-space multi-scale PBR noise breakup, rust-vs-metal gloss & micro-normals
+    const dev = app.graphicsDevice;
+    this.worldPbrSetters.push(
+      attachWorldPbrShader(dev, floorMat, { kind: "floor", arenaId }, true),
+      attachWorldPbrShader(dev, trackMat, { kind: "track", arenaId }, true),
+      attachWorldPbrShader(dev, wallMat, { kind: "wall", arenaId }, true),
+      attachWorldPbrShader(dev, bunkerMat, { kind: "bunker", arenaId }, true),
+      attachWorldPbrShader(dev, deckMat, { kind: "metal", arenaId }, true),
+      attachWorldPbrShader(dev, rampMat, { kind: "metal", arenaId }, true),
+      attachWorldPbrShader(dev, grateMat, { kind: "metal", arenaId }, true),
+      attachWorldPbrShader(dev, barrierMat, { kind: "metal", arenaId }, true)
+    );
+
     if (this.assetLoader) {
       void this.loadBiomeTextures(
         floorMat,
@@ -772,6 +787,10 @@ export class FoundryPitBuilder {
 
   setInstancingEnabled(enabled: boolean): void {
     this.instancedArch.setEnabled(enabled);
+  }
+
+  setWorldPbrEnabled(enabled: boolean): void {
+    for (const setter of this.worldPbrSetters) setter(enabled);
   }
 
   get stats(): FoundryArenaStats {

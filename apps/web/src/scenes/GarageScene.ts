@@ -20,6 +20,7 @@ import {
   type VisualFeatureState
 } from "../rendering/VisualFeatures";
 import { GarageInstancedArchitecture } from "../arena/InstancedArchitecture";
+import { attachWorldPbrShader } from "../rendering/WorldPbrShaders";
 
 export type GarageCameraPreset = "hero" | "front" | "side" | "rear" | "interior" | "top";
 
@@ -114,6 +115,7 @@ export class GarageScene {
   private readonly unbindVisualHotkeys: () => void;
   private readonly keyLight: pc.LightComponent;
   private readonly instancedArch: GarageInstancedArchitecture;
+  private readonly worldPbrSetters: Array<(enabled: boolean) => void> = [];
   private readonly turntable: pc.Entity;
   private readonly materials: pc.StandardMaterial[] = [];
   private readonly meshes: pc.Mesh[] = [];
@@ -496,10 +498,23 @@ export class GarageScene {
       this.app.root,
       isVisualFeatureEnabled(this.visualFeatures, 1)
     );
+    const dev = this.app.graphicsDevice;
+    const worldPbrOn = isVisualFeatureEnabled(this.visualFeatures, 2);
+    this.worldPbrSetters.push(
+      attachWorldPbrShader(dev, floorMat, { kind: "garageFloor" }, worldPbrOn),
+      attachWorldPbrShader(dev, brickMat, { kind: "wall" }, worldPbrOn),
+      attachWorldPbrShader(dev, corrugatedMat, { kind: "metal" }, worldPbrOn),
+      attachWorldPbrShader(dev, turntableMat, { kind: "metal" }, worldPbrOn)
+    );
+    this.vehicleVisual?.setWorldPbrEnabled(worldPbrOn);
+    this.vehicleVisual?.setWorldBaseY(0.24);
     this.cameraFrame = createHdrCameraFrame(this.app, this.camera.camera);
     this.unbindVisualHotkeys = bindVisualLevelHotkeys((next) => {
       this.visualFeatures = next;
       this.instancedArch.setEnabled(isVisualFeatureEnabled(this.visualFeatures, 1));
+      const pbrOn = isVisualFeatureEnabled(this.visualFeatures, 2);
+      for (const setter of this.worldPbrSetters) setter(pbrOn);
+      this.vehicleVisual?.setWorldPbrEnabled(pbrOn);
       applyRenderPipelinePreset(this.app, {
         preset: this.lastGraphicsPreset,
         exposure: 1.32,
@@ -625,6 +640,8 @@ export class GarageScene {
     }
 
     this.vehicleVisual?.applyLoadout(loadout);
+    this.vehicleVisual?.setWorldPbrEnabled(isVisualFeatureEnabled(this.visualFeatures, 2));
+    this.vehicleVisual?.setWorldBaseY(0.24);
     this.vehicleVisual?.setExhaustPreview(this.exhaustPreview);
   }
 

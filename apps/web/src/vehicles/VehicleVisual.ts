@@ -17,6 +17,7 @@ import {
   type VehicleSimState
 } from "@iron-drift/shared";
 import type { AssetLoader } from "../assets/AssetLoader";
+import { attachWorldPbrShader } from "../rendering/WorldPbrShaders";
 
 const RAD_TO_DEG = 180 / Math.PI;
 
@@ -112,6 +113,9 @@ export class VehicleVisual {
   private readonly glbBrakeMats: pc.StandardMaterial[] = [];
   private readonly glbRimMats: pc.StandardMaterial[] = [];
   private readonly glbClonedMats: pc.StandardMaterial[] = [];
+  private readonly graphicsDevice: pc.GraphicsDevice;
+  private readonly worldPbrSetters: Array<(enabled: boolean) => void> = [];
+  private worldPbrEnabled = true;
   private latestLoadout: VehicleLoadout | null = null;
   private clearCoatEnabled = true;
   private destroyed = false;
@@ -126,6 +130,7 @@ export class VehicleVisual {
     assetLoader?: AssetLoader
   ) {
     const dim = config.dimensions;
+    this.graphicsDevice = app.graphicsDevice;
     this.root = new pc.Entity(name);
     this.chassisPivot = new pc.Entity(`${name}-chassis-pivot`);
     this.root.addChild(this.chassisPivot);
@@ -398,8 +403,13 @@ export class VehicleVisual {
             name === "Alloy_Gun" ||
             name === "Alloy" ||
             name === "Rim";
+          const isTire =
+            name === "Tyre" ||
+            name === "Rubber" ||
+            name === "Sidewall" ||
+            name.startsWith("Tread_");
 
-          if (!isPaint && !isAccentPaint && !isBrake && !isHeadlight && !isRim) {
+          if (!isPaint && !isAccentPaint && !isBrake && !isHeadlight && !isRim && !isTire) {
             continue;
           }
 
@@ -417,8 +427,22 @@ export class VehicleVisual {
               if (isDummy) {
                 cloned.diffuse.fromString("#3A3E42");
               }
+              this.worldPbrSetters.push(
+                attachWorldPbrShader(
+                  this.graphicsDevice,
+                  cloned,
+                  { kind: "vehiclePaint" },
+                  this.worldPbrEnabled
+                )
+              );
               cloned.update();
               this.glbPaintMats.push(cloned);
+            } else if (isTire) {
+              // Strictly dielectric matte rubber (no glossy plastic tire sheen)
+              cloned.metalness = 0.0;
+              cloned.gloss = Math.min(cloned.gloss, 0.22);
+              cloned.clearCoat = 0.0;
+              cloned.update();
             } else if (isAccentPaint) {
               cloned.clearCoat = this.clearCoatEnabled ? 1.0 : 0.0;
               cloned.clearCoatGloss = 0.92;
@@ -662,9 +686,23 @@ export class VehicleVisual {
    * Synchronizes PlayCanvas transforms directly from simulation state.
    * Zero allocations.
    */
+  setWorldPbrEnabled(enabled: boolean): void {
+    this.worldPbrEnabled = enabled;
+    for (const setter of this.worldPbrSetters) setter(enabled);
+  }
+
+  setWorldBaseY(baseY: number): void {
+    for (const mat of this.glbPaintMats) {
+      mat.setParameter("uVehicleBaseY", baseY);
+    }
+  }
+
   sync(state: VehicleSimState, isBraking: boolean, dt: number): void {
     this.root.setPosition(state.x, state.y, state.z);
     this.root.setEulerAngles(0, state.yaw * RAD_TO_DEG, 0);
+    for (let i = 0; i < this.glbPaintMats.length; i++) {
+      this.glbPaintMats[i]?.setParameter("uVehicleBaseY", state.y);
+    }
 
     // Apply suspension bounce, drift rear visual yaw, roll, and pitch to chassis only
     this.chassisPivot.setLocalPosition(0, state.suspensionOffset, 0);
