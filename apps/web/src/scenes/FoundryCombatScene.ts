@@ -66,6 +66,7 @@ import {
   type VisualFeatureState
 } from "../rendering/VisualFeatures";
 import { AdaptiveQualityScaler } from "../rendering/AdaptiveQuality";
+import { PlanarReflectionSystem } from "../rendering/PlanarReflection";
 import { VehicleAudio } from "../audio/VehicleAudio";
 import { CombatAudio } from "../audio/CombatAudio";
 import { CombatVfxPool } from "../combat/CombatVfxPool";
@@ -157,6 +158,7 @@ export class FoundryCombatScene {
   private readonly input: InputManager;
   private readonly chaseCamera: ChaseCamera;
   private readonly cameraFrame: pc.CameraFrame | null;
+  private readonly planarReflection: PlanarReflectionSystem | null;
   private visualFeatures: VisualFeatureState = getInitialVisualFeatures();
   private lastGraphicsPreset: ControlSettings["graphicsPreset"] = "high";
   private readonly unbindVisualHotkeys: () => void;
@@ -250,6 +252,14 @@ export class FoundryCombatScene {
     this.dynamicEvents = new DynamicEventController(this.arenaId);
     this.chaseCamera = new ChaseCamera(app, COLOR_PALETTE.background);
     this.cameraFrame = createHdrCameraFrame(app, this.chaseCamera.entity.camera);
+    this.planarReflection = this.chaseCamera.entity.camera
+      ? new PlanarReflectionSystem(
+          app,
+          this.chaseCamera.entity.camera,
+          this.arenaId,
+          isVisualFeatureEnabled(this.visualFeatures, 5)
+        )
+      : null;
     this.unbindVisualHotkeys = bindVisualLevelHotkeys((next) => {
       this.visualFeatures = next;
       this.arena.setInstancingEnabled(isVisualFeatureEnabled(this.visualFeatures, 1));
@@ -257,6 +267,11 @@ export class FoundryCombatScene {
       this.arena.setWorldPbrEnabled(pbrOn);
       const aoOn = isVisualFeatureEnabled(this.visualFeatures, 4);
       this.arena.setAoEnabled(aoOn);
+      const reflAllowed =
+        this.lastGraphicsPreset === "high" || this.lastGraphicsPreset === "ultra";
+      this.planarReflection?.setEnabled(
+        reflAllowed && isVisualFeatureEnabled(this.visualFeatures, 5)
+      );
       this.playerRig.visual.setWorldPbrEnabled(pbrOn);
       this.playerRig.visual.setContactShadowEnabled(aoOn);
       for (const r of this.targetRigs) {
@@ -508,6 +523,10 @@ export class FoundryCombatScene {
       primaryLight: this.arena.primaryKeyLight
     });
     this.arena.setHeroLightingEnabled(isVisualFeatureEnabled(this.visualFeatures, 3));
+    this.planarReflection?.setEnabled(
+      (settings.graphicsPreset === "high" || settings.graphicsPreset === "ultra") &&
+        isVisualFeatureEnabled(this.visualFeatures, 5)
+    );
     setEnvironmentAtlas(this.app, cfg.useEnvAtlas ? this.envAtlasTex : null, profile.envIntensity);
     this.app.scene.skybox = cfg.useEnvAtlas ? this.skyboxTex : null;
     this.adaptiveQuality.setCeiling(this.app.graphicsDevice.maxPixelRatio);
@@ -839,6 +858,7 @@ export class FoundryCombatScene {
       dt,
       this.dynamicEvents.getSnapshot()
     );
+    this.planarReflection?.update(dt);
     this.vehicleAudio.update(this.playerRig.physics, this.playerRig.config);
 
     this.fpsAccumTime += rawDt;
@@ -927,6 +947,7 @@ export class FoundryCombatScene {
     this.skyboxTex = null;
     this.assetLoader.dispose();
     this.arena.destroy();
+    this.planarReflection?.destroy();
     this.cameraFrame?.destroy();
     this.chaseCamera.destroy();
     this.app.destroy();

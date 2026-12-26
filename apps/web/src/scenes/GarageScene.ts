@@ -26,6 +26,7 @@ import {
   HERO_GARAGE_LIGHTING,
   applyLightingProfile
 } from "../rendering/HeroLighting";
+import { PlanarReflectionSystem } from "../rendering/PlanarReflection";
 
 export type GarageCameraPreset = "hero" | "front" | "side" | "rear" | "interior" | "top";
 
@@ -115,6 +116,7 @@ export class GarageScene {
   private readonly assetLoader: AssetLoader;
   private readonly camera: pc.Entity;
   private readonly cameraFrame: pc.CameraFrame | null;
+  private readonly planarReflection: PlanarReflectionSystem | null;
   private visualFeatures: VisualFeatureState = getInitialVisualFeatures();
   private lastGraphicsPreset: ControlSettings["graphicsPreset"] = "high";
   private readonly unbindVisualHotkeys: () => void;
@@ -529,8 +531,21 @@ export class GarageScene {
         maxShadowDistance: 26
       });
       applyLightingProfile(this.app.scene, this.keyLight, this.rimLight, profile);
+      const reflAllowed =
+        this.lastGraphicsPreset === "high" || this.lastGraphicsPreset === "ultra";
+      this.planarReflection?.setEnabled(
+        reflAllowed && isVisualFeatureEnabled(this.visualFeatures, 5)
+      );
     };
     this.cameraFrame = createHdrCameraFrame(this.app, this.camera.camera);
+    this.planarReflection = this.camera.camera
+      ? new PlanarReflectionSystem(
+          this.app,
+          this.camera.camera,
+          "garage",
+          isVisualFeatureEnabled(this.visualFeatures, 5)
+        )
+      : null;
     this.unbindVisualHotkeys = bindVisualLevelHotkeys((next) => {
       this.visualFeatures = next;
       this.instancedArch.setEnabled(isVisualFeatureEnabled(this.visualFeatures, 1));
@@ -676,6 +691,10 @@ export class GarageScene {
       maxShadowDistance: 26
     });
     applyLightingProfile(this.app.scene, this.keyLight, this.rimLight, profile);
+    this.planarReflection?.setEnabled(
+      (settings.graphicsPreset === "high" || settings.graphicsPreset === "ultra") &&
+        isVisualFeatureEnabled(this.visualFeatures, 5)
+    );
     setEnvironmentAtlas(this.app, cfg.useEnvAtlas ? this.envAtlasTex : null, profile.envIntensity);
     this.app.scene.skybox = cfg.useEnvAtlas ? this.skyboxTex : null;
     this.vehicleVisual?.setGraphicsPreset(settings.graphicsPreset);
@@ -712,6 +731,7 @@ export class GarageScene {
 
     this.camera.setPosition(cx, cy, cz);
     this.camera.lookAt(0, this.lookAtY, 0);
+    this.planarReflection?.update(step);
 
     if (this.exhaustPreview) {
       this.vehicleVisual?.setExhaustPreview(true);
@@ -739,6 +759,7 @@ export class GarageScene {
     for (const m of this.materials) m.destroy();
     for (const mesh of this.meshes) mesh.destroy();
     this.instancedArch.destroy();
+    this.planarReflection?.destroy();
     this.cameraFrame?.destroy();
     this.app.destroy();
   }

@@ -72,7 +72,8 @@ Overall project status: Complete playable 3D multiplayer vehicular combat game &
 | HDR V2 — Step 1 (`LEVEL 1`) | GPU-Instanced Biome & Industrial Architecture (`InstancedArchitecture.ts` using `MeshInstance#setInstancing` + `BUFFER_STATIC`: 3 depth layers across `foundry_pit`/`neon_district`/`dust_devil`/`frostbite` + `GarageScene` shelving/conduits/purlins/studs, zero collision intrusion, live `Alt+0`/`Alt+1` toggle, pickup dock LED rim flush fix; `MAX_IMPLEMENTED_VISUAL_LEVEL = 1`) | COMPLETED (verified, pushed `5c143eb`) |
 | HDR V2 — Step 2 (`LEVEL 2`) | World-Space PBR Breakup, Micro-Normals & Vehicle Weathering (`WorldPbrShaders.ts` per-material PlayCanvas `2.25.0` GLSL chunk injection via `uWorldPbrStrength` zero-hitch uniform: 3-octave world-space noise breakup, drift-lane wear, ground-line splash/drip grime, rust-vs-bare-metal roughness separation, distance-faded sand ripples/snow sparkle/asphalt grit micro-normals, lower-body vehicle grime tracking `uVehicleBaseY`, matte dielectric rubber tires; `MAX_IMPLEMENTED_VISUAL_LEVEL = 2`) | COMPLETED (verified, pushed `e8958d7`) |
 | HDR V2 — Step 3 (`LEVEL 3`) | Biome Hero Lighting, Stable Cascaded Shadows & Horizon Fog (`HeroLighting.ts`: low cinematic sun/moon elevation `18°–26°`, minimal flat ambient so PMREM `envAtlas` fills shadows, warm/cool rim split across all 4 arenas + diagonal bay-door raking key in `GarageScene`, horizon-matched `FOG_EXP2`, tighter `cascadeDistribution: 0.72` + PlayCanvas built-in texel snapping; `MAX_IMPLEMENTED_VISUAL_LEVEL = 3`) | COMPLETED (verified, pushed `3e99bd1`) |
-| HDR V2 — Step 4 (`LEVEL 4`) | Ground-Truth Ambient Occlusion & Contact Shadows (native PlayCanvas `CameraFrame.ssao` with `SSAOTYPE_LIGHTING` + depth-aware blur, `?debug=ssao` B&W pass, full-res `ultra` / half-res `high` / off `medium`–`low`, feathered contact-shadow quads under all 7 vehicles sized per class footprint + AO contact aprons under 8 supply docks & 8 bunker arms; `MAX_IMPLEMENTED_VISUAL_LEVEL = 4`) | COMPLETED (91/91 tests, 5/5 typechecks, 0 lint warnings; ready for Step 5 approval) |
+| HDR V2 — Step 4 (`LEVEL 4`) | Ground-Truth Ambient Occlusion & Contact Shadows (native PlayCanvas `CameraFrame.ssao` with `SSAOTYPE_LIGHTING` + depth-aware blur, `?debug=ssao` B&W pass, full-res `ultra` / half-res `high` / off `medium`–`low`, feathered contact-shadow quads under all 7 vehicles sized per class footprint + AO contact aprons under 8 supply docks & 8 bunker arms; `MAX_IMPLEMENTED_VISUAL_LEVEL = 4`) | COMPLETED (verified, pushed `71d63cf`) |
+| HDR V2 — Step 5 (`LEVEL 5`) | Half-Resolution Planar Wet / Oil / Ice / Showroom Reflections (`PlanarReflection.ts`: mirrored camera `priority = -1` into half-res `RGBA16F`/`RGBA8` RT, isolated `PlanarReflect` layer preventing feedback loops, exact `uReflectionVP` projection, Fresnel grazing ramp, ripple distortion, wet-ground darkening preventing icy glare; biome-tuned across all 4 arenas + sealed-epoxy `GarageScene`, gated to `high`/`ultra`; `MAX_IMPLEMENTED_VISUAL_LEVEL = 5`) | COMPLETED (93/93 tests, 5/5 typechecks, 0 lint warnings; ready for Step 6 approval) |
 
 ---
 
@@ -92,11 +93,11 @@ Overall project status: Complete playable 3D multiplayer vehicular combat game &
 |---|---|---|
 | Prisma schema validation (`db:validate`) | PASS | Valid |
 | Live PostgreSQL migrations & seeds | PASS | 3 migrations applied; `7` vehicles, `31` cosmetics |
-| Unit tests (18 suites) | PASS | `85/85` passed (includes `ambientOcclusion.test.ts`, `heroLighting.test.ts`, `worldPbr.test.ts`, `instancedArchitecture.test.ts`, `visualFeatures.test.ts`, `adaptiveQuality.test.ts`, `assetManifest.test.ts`, `uiSettings.test.ts`, and `foundryArena.test.ts`) |
+| Unit tests (19 suites) | PASS | `87/87` passed (includes `planarReflection.test.ts`, `ambientOcclusion.test.ts`, `heroLighting.test.ts`, `worldPbr.test.ts`, `instancedArchitecture.test.ts`, `visualFeatures.test.ts`, `adaptiveQuality.test.ts`, `assetManifest.test.ts`, `uiSettings.test.ts`, and `foundryArena.test.ts`) |
 | Multiplayer integration (`arenaRoom.test.ts`) | PASS | `4/4` passed |
 | Performance & Load (`loadAndTick.test.ts`) | PASS | `2/2` passed (18 live clients across 3 rooms + 10,000-tick benchmark) |
 | Server build (`tsc -b`) | PASS | 0 errors |
-| Web Vite build (chunked + self-hosted fonts) | PASS | `app` `300.76 kB` (`84.77 kB` gzip), `colyseus` `127.86 kB`, `playcanvas` `2,284.73 kB`, Latin `woff2` fonts bundled |
+| Web Vite build (chunked + self-hosted fonts) | PASS | `app` `312.56 kB` (`88.39 kB` gzip), `colyseus` `127.86 kB`, `playcanvas` `2,284.78 kB`, Latin `woff2` fonts bundled |
 | Workspace typecheck (`-r typecheck`) | PASS | 5/5 projects, 0 errors |
 | ESLint (`eslint .`) | PASS | 0 errors, 0 warnings |
 
