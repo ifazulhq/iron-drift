@@ -9,9 +9,15 @@ import { VehicleVisual } from "../vehicles/VehicleVisual";
 import { AssetLoader } from "../assets/AssetLoader";
 import {
   applyRenderPipelinePreset,
+  createHdrCameraFrame,
   loadAndGenerateEnvAtlas,
   setEnvironmentAtlas
 } from "../rendering/RenderPipeline";
+import {
+  bindVisualLevelHotkeys,
+  getInitialVisualFeatures,
+  type VisualFeatureState
+} from "../rendering/VisualFeatures";
 
 export type GarageCameraPreset = "hero" | "front" | "side" | "rear" | "interior" | "top";
 
@@ -100,6 +106,10 @@ export class GarageScene {
   private readonly canvas: HTMLCanvasElement;
   private readonly assetLoader: AssetLoader;
   private readonly camera: pc.Entity;
+  private readonly cameraFrame: pc.CameraFrame | null;
+  private visualFeatures: VisualFeatureState = getInitialVisualFeatures();
+  private lastGraphicsPreset: ControlSettings["graphicsPreset"] = "high";
+  private readonly unbindVisualHotkeys: () => void;
   private readonly keyLight: pc.LightComponent;
   private readonly turntable: pc.Entity;
   private readonly materials: pc.StandardMaterial[] = [];
@@ -478,10 +488,25 @@ export class GarageScene {
     canvas.addEventListener("wheel", this.onWheel, { passive: true });
 
     this.applyLoadout(initialLoadout);
+    this.cameraFrame = createHdrCameraFrame(this.app, this.camera.camera);
+    this.unbindVisualHotkeys = bindVisualLevelHotkeys((next) => {
+      this.visualFeatures = next;
+      applyRenderPipelinePreset(this.app, {
+        preset: this.lastGraphicsPreset,
+        exposure: 1.32,
+        camera: this.camera.camera,
+        cameraFrame: this.cameraFrame,
+        visualFeatures: this.visualFeatures,
+        primaryLight: this.keyLight,
+        maxShadowDistance: 26
+      });
+    });
     applyRenderPipelinePreset(this.app, {
       preset: "high",
       exposure: 1.32,
       camera: this.camera.camera,
+      cameraFrame: this.cameraFrame,
+      visualFeatures: this.visualFeatures,
       primaryLight: this.keyLight,
       maxShadowDistance: 26
     });
@@ -600,10 +625,13 @@ export class GarageScene {
   }
 
   applySettings(settings: ControlSettings): void {
+    this.lastGraphicsPreset = settings.graphicsPreset;
     const cfg = applyRenderPipelinePreset(this.app, {
       preset: settings.graphicsPreset,
       exposure: 1.32,
       camera: this.camera.camera,
+      cameraFrame: this.cameraFrame,
+      visualFeatures: this.visualFeatures,
       primaryLight: this.keyLight,
       maxShadowDistance: 26
     });
@@ -651,6 +679,7 @@ export class GarageScene {
 
   destroy(): void {
     this.destroyed = true;
+    this.unbindVisualHotkeys();
     window.removeEventListener("resize", this.onResize);
     this.canvas.removeEventListener("pointerdown", this.onPointerDown);
     window.removeEventListener("pointermove", this.onPointerMove);
@@ -668,6 +697,7 @@ export class GarageScene {
     this.assetLoader.dispose();
     for (const m of this.materials) m.destroy();
     for (const mesh of this.meshes) mesh.destroy();
+    this.cameraFrame?.destroy();
     this.app.destroy();
   }
 }

@@ -6,12 +6,18 @@ import {
   type ShadowFilterTier
 } from "@iron-drift/ui";
 import type { AssetLoader } from "../assets/AssetLoader";
+import {
+  formatVisualFeatureSummary,
+  type VisualFeatureState
+} from "./VisualFeatures";
 
 export interface RenderPipelineOptions {
   readonly preset: GraphicsPreset;
   readonly exposure: number;
   readonly toneMapping?: number;
   readonly camera?: pc.CameraComponent | null;
+  readonly cameraFrame?: pc.CameraFrame | null;
+  readonly visualFeatures?: VisualFeatureState | null;
   readonly primaryLight?: pc.LightComponent | null;
   /** Optional scene-specific shadow distance ceiling (e.g., tighter frustum inside Garage). */
   readonly maxShadowDistance?: number;
@@ -115,6 +121,101 @@ export async function loadAndGenerateEnvAtlas(
   }
 }
 
+/**
+ * Creates a PlayCanvas 2.25 HDR CameraFrame (`RG11B10F` -> `RGBA16F` -> `RGBA8`)
+ * initialized cleanly at LEVEL 0 (all post effects disabled, single end-of-frame
+ * tone mapping) so future visual steps layer onto one unified HDR buffer.
+ */
+export function createHdrCameraFrame(
+  app: pc.Application,
+  camera: pc.CameraComponent | null | undefined,
+  toneMapping: number = pc.TONEMAP_ACES2
+): pc.CameraFrame | null {
+  if (!camera) return null;
+  try {
+    const frame = new pc.CameraFrame(app, camera);
+    frame.rendering.renderFormats = [
+      pc.PIXELFORMAT_RG11B10F,
+      pc.PIXELFORMAT_RGBA16F,
+      pc.PIXELFORMAT_RGBA8
+    ];
+    frame.rendering.samples = 1;
+    frame.rendering.renderTargetScale = 1.0;
+    frame.rendering.toneMapping = toneMapping;
+    frame.rendering.sharpness = 0;
+
+    // Initialize every built-in effect strictly OFF so LEVEL 0 matches baseline
+    frame.ssao.type = pc.SSAOTYPE_NONE;
+    frame.bloom.intensity = 0;
+    frame.grading.enabled = false;
+    frame.colorLUT.enabled = false;
+    frame.vignette.enabled = false;
+    frame.fringing.enabled = false;
+    frame.colorEnhance.enabled = false;
+    frame.dof.enabled = false;
+    frame.taa.enabled = false;
+    frame.volumetricFog.enabled = false;
+    frame.debug = null;
+    frame.enabled = false;
+    frame.update();
+    return frame;
+  } catch (err) {
+    console.warn("[RenderPipeline] CameraFrame unavailable; falling back to LDR:", err);
+    return null;
+  }
+}
+
+export function syncCameraFrame(
+  frame: pc.CameraFrame | null | undefined,
+  config: GraphicsPresetConfig,
+  exposure: number,
+  toneMapping: number,
+  visualFeatures?: VisualFeatureState | null
+): void {
+  if (!frame) return;
+  const app = frame.cameraComponent.system.app;
+  app.scene.exposure = exposure;
+
+  // Low preset bypasses offscreen HDR render target to maximize mobile / SW GPU speed
+  const useHdr = config.id !== "low";
+  frame.enabled = useHdr;
+  if (!useHdr) return;
+
+  frame.rendering.toneMapping = toneMapping;
+  // Prefer RGBA16F on Ultra for widest HDR headroom; RG11B10F is faster on High/Medium
+  frame.rendering.renderFormats =
+    config.id === "ultra"
+      ? [pc.PIXELFORMAT_RGBA16F, pc.PIXELFORMAT_RG11B10F, pc.PIXELFORMAT_RGBA8]
+      : [pc.PIXELFORMAT_RG11B10F, pc.PIXELFORMAT_RGBA16F, pc.PIXELFORMAT_RGBA8];
+
+  // Reset built-in effects cleanly; Steps 4..10 will progressively activate them
+  frame.ssao.type = pc.SSAOTYPE_NONE;
+  frame.bloom.intensity = 0;
+  frame.grading.enabled = false;
+  frame.vignette.enabled = false;
+  frame.fringing.enabled = false;
+  frame.volumetricFog.enabled = false;
+  frame.debug = null;
+
+  if (visualFeatures && typeof window !== "undefined") {
+    const debugParam = new URLSearchParams(window.location.search).get("debug");
+    if (
+      debugParam === "ssao" ||
+      debugParam === "bloom" ||
+      debugParam === "depth" ||
+      debugParam === "vignette" ||
+      debugParam === "scene"
+    ) {
+      frame.debug = debugParam;
+    }
+    console.debug(
+      `[RenderPipeline] HDR CameraFrame active (${config.id}, ${formatVisualFeatureSummary(visualFeatures)})`
+    );
+  }
+
+  frame.update();
+}
+
 export function applyRenderPipelinePreset(
   app: pc.Application,
   options: RenderPipelineOptions
@@ -125,14 +226,21 @@ export function applyRenderPipelinePreset(
   app.graphicsDevice.maxPixelRatio = Math.min(config.maxPixelRatio, Math.max(1, rawDpr));
   app.resizeCanvas();
 
+  const toneMapping = options.toneMapping ?? pc.TONEMAP_ACES2;
   if (options.camera) {
-    configureCameraToneMapping(
-      options.camera,
-      options.exposure,
-      options.toneMapping ?? pc.TONEMAP_ACES2
-    );
+    configureCameraToneMapping(options.camera, options.exposure, toneMapping);
   } else {
     app.scene.exposure = options.exposure;
+  }
+
+  if (options.cameraFrame) {
+    syncCameraFrame(
+      options.cameraFrame,
+      config,
+      options.exposure,
+      toneMapping,
+      options.visualFeatures
+    );
   }
 
   if (options.primaryLight) {

@@ -55,9 +55,15 @@ import { SkidMarkPool } from "../rendering/SkidMarkPool";
 import { AssetLoader } from "../assets/AssetLoader";
 import {
   applyRenderPipelinePreset,
+  createHdrCameraFrame,
   loadAndGenerateEnvAtlas,
   setEnvironmentAtlas
 } from "../rendering/RenderPipeline";
+import {
+  bindVisualLevelHotkeys,
+  getInitialVisualFeatures,
+  type VisualFeatureState
+} from "../rendering/VisualFeatures";
 import { AdaptiveQualityScaler } from "../rendering/AdaptiveQuality";
 import { VehicleAudio } from "../audio/VehicleAudio";
 import { CombatAudio } from "../audio/CombatAudio";
@@ -149,6 +155,10 @@ export class FoundryCombatScene {
   private readonly arena: FoundryPitBuilder;
   private readonly input: InputManager;
   private readonly chaseCamera: ChaseCamera;
+  private readonly cameraFrame: pc.CameraFrame | null;
+  private visualFeatures: VisualFeatureState = getInitialVisualFeatures();
+  private lastGraphicsPreset: ControlSettings["graphicsPreset"] = "high";
+  private readonly unbindVisualHotkeys: () => void;
   private readonly skidMarks: SkidMarkPool;
   private readonly vehicleAudio: VehicleAudio;
   private readonly combatAudio: CombatAudio;
@@ -234,6 +244,19 @@ export class FoundryCombatScene {
     this.arena = new FoundryPitBuilder(app, this.arenaId, this.assetLoader);
     this.dynamicEvents = new DynamicEventController(this.arenaId);
     this.chaseCamera = new ChaseCamera(app, COLOR_PALETTE.background);
+    this.cameraFrame = createHdrCameraFrame(app, this.chaseCamera.entity.camera);
+    this.unbindVisualHotkeys = bindVisualLevelHotkeys((next) => {
+      this.visualFeatures = next;
+      const atm = getArenaAtmosphereSettings(this.arenaId);
+      applyRenderPipelinePreset(this.app, {
+        preset: this.lastGraphicsPreset,
+        exposure: atm.exposure,
+        camera: this.chaseCamera.entity.camera,
+        cameraFrame: this.cameraFrame,
+        visualFeatures: this.visualFeatures,
+        primaryLight: this.arena.primaryKeyLight
+      });
+    });
     this.skidMarks = new SkidMarkPool(app, 200);
     this.vehicleAudio = new VehicleAudio();
     this.combatAudio = new CombatAudio();
@@ -455,11 +478,14 @@ export class FoundryCombatScene {
   }
 
   applySettings(settings: ControlSettings): void {
+    this.lastGraphicsPreset = settings.graphicsPreset;
     const atm = getArenaAtmosphereSettings(this.arenaId);
     const cfg = applyRenderPipelinePreset(this.app, {
       preset: settings.graphicsPreset,
       exposure: atm.exposure,
       camera: this.chaseCamera.entity.camera,
+      cameraFrame: this.cameraFrame,
+      visualFeatures: this.visualFeatures,
       primaryLight: this.arena.primaryKeyLight
     });
     setEnvironmentAtlas(this.app, cfg.useEnvAtlas ? this.envAtlasTex : null, atm.envIntensity);
@@ -860,6 +886,7 @@ export class FoundryCombatScene {
 
   destroy(): void {
     this.destroyed = true;
+    this.unbindVisualHotkeys();
     window.removeEventListener("resize", this.onResize);
     window.removeEventListener("keydown", this.onFurnaceKey);
     this.app.off("update", this.onUpdate, this);
@@ -880,6 +907,7 @@ export class FoundryCombatScene {
     this.skyboxTex = null;
     this.assetLoader.dispose();
     this.arena.destroy();
+    this.cameraFrame?.destroy();
     this.chaseCamera.destroy();
     this.app.destroy();
   }
