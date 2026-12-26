@@ -8,6 +8,7 @@ import {
 import type { AssetLoader } from "../assets/AssetLoader";
 import {
   formatVisualFeatureSummary,
+  isVisualFeatureEnabled,
   type VisualFeatureState
 } from "./VisualFeatures";
 
@@ -170,7 +171,8 @@ export function syncCameraFrame(
   config: GraphicsPresetConfig,
   exposure: number,
   toneMapping: number,
-  visualFeatures?: VisualFeatureState | null
+  visualFeatures?: VisualFeatureState | null,
+  maxShadowDistance?: number
 ): void {
   if (!frame) return;
   const app = frame.cameraComponent.system.app;
@@ -188,8 +190,26 @@ export function syncCameraFrame(
       ? [pc.PIXELFORMAT_RGBA16F, pc.PIXELFORMAT_RG11B10F, pc.PIXELFORMAT_RGBA8]
       : [pc.PIXELFORMAT_RG11B10F, pc.PIXELFORMAT_RGBA16F, pc.PIXELFORMAT_RGBA8];
 
-  // Reset built-in effects cleanly; Steps 4..10 will progressively activate them
-  frame.ssao.type = pc.SSAOTYPE_NONE;
+  // Reset built-in effects cleanly; each visual feature ID activates its exact pass
+  const aoOn =
+    Boolean(visualFeatures && isVisualFeatureEnabled(visualFeatures, 4)) &&
+    (config.id === "high" || config.id === "ultra");
+  if (aoOn) {
+    const isGarage = Boolean(maxShadowDistance && maxShadowDistance <= 32);
+    // SSAOTYPE_LIGHTING darkens ONLY sky/ambient light — never direct sun, lamps, or glows.
+    frame.ssao.type = pc.SSAOTYPE_LIGHTING;
+    frame.ssao.blurEnabled = true;
+    frame.ssao.randomize = false;
+    frame.ssao.intensity = isGarage ? 0.72 : 0.64;
+    frame.ssao.radius = isGarage ? 0.85 : 1.65;
+    frame.ssao.power = isGarage ? 2.4 : 2.55;
+    frame.ssao.minAngle = isGarage ? 10 : 12;
+    frame.ssao.samples = config.id === "ultra" ? 16 : 12;
+    frame.ssao.scale = config.id === "ultra" ? 1.0 : 0.5;
+  } else {
+    frame.ssao.type = pc.SSAOTYPE_NONE;
+  }
+
   frame.bloom.intensity = 0;
   frame.grading.enabled = false;
   frame.vignette.enabled = false;
@@ -239,7 +259,8 @@ export function applyRenderPipelinePreset(
       config,
       options.exposure,
       toneMapping,
-      options.visualFeatures
+      options.visualFeatures,
+      options.maxShadowDistance
     );
   }
 

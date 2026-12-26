@@ -246,6 +246,7 @@ export class FoundryCombatScene {
     this.arena.setInstancingEnabled(isVisualFeatureEnabled(this.visualFeatures, 1));
     this.arena.setWorldPbrEnabled(isVisualFeatureEnabled(this.visualFeatures, 2));
     this.arena.setHeroLightingEnabled(isVisualFeatureEnabled(this.visualFeatures, 3));
+    this.arena.setAoEnabled(isVisualFeatureEnabled(this.visualFeatures, 4));
     this.dynamicEvents = new DynamicEventController(this.arenaId);
     this.chaseCamera = new ChaseCamera(app, COLOR_PALETTE.background);
     this.cameraFrame = createHdrCameraFrame(app, this.chaseCamera.entity.camera);
@@ -254,8 +255,14 @@ export class FoundryCombatScene {
       this.arena.setInstancingEnabled(isVisualFeatureEnabled(this.visualFeatures, 1));
       const pbrOn = isVisualFeatureEnabled(this.visualFeatures, 2);
       this.arena.setWorldPbrEnabled(pbrOn);
+      const aoOn = isVisualFeatureEnabled(this.visualFeatures, 4);
+      this.arena.setAoEnabled(aoOn);
       this.playerRig.visual.setWorldPbrEnabled(pbrOn);
-      for (const r of this.targetRigs) r.visual.setWorldPbrEnabled(pbrOn);
+      this.playerRig.visual.setContactShadowEnabled(aoOn);
+      for (const r of this.targetRigs) {
+        r.visual.setWorldPbrEnabled(pbrOn);
+        r.visual.setContactShadowEnabled(aoOn);
+      }
       const profile = this.arena.setHeroLightingEnabled(isVisualFeatureEnabled(this.visualFeatures, 3));
       applyRenderPipelinePreset(this.app, {
         preset: this.lastGraphicsPreset,
@@ -343,6 +350,7 @@ export class FoundryCombatScene {
     const combat = createCombatState(id, config.maxHp);
     const visual = new VehicleVisual(this.app, id, config, !isPlayer, this.assetLoader);
     visual.setWorldPbrEnabled(isVisualFeatureEnabled(this.visualFeatures, 2));
+    visual.setContactShadowEnabled(isVisualFeatureEnabled(this.visualFeatures, 4));
     visual.sync(physics, false, 0);
     return {
       id,

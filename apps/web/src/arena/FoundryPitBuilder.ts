@@ -476,6 +476,8 @@ export class FoundryPitBuilder {
   private readonly furnaceSmoke: FurnaceSmoke[] = [];
   private readonly overheadProps: pc.Entity[] = [];
   private readonly instancedArch: InstancedArenaArchitecture;
+  private readonly aoDecalGroup: pc.Entity;
+  private readonly aoDecalMat: pc.StandardMaterial;
   private readonly worldPbrSetters: Array<(enabled: boolean) => void> = [];
   private animTime = 0;
   private entityCount = 0;
@@ -760,6 +762,66 @@ export class FoundryPitBuilder {
     // LEVEL 1 — GPU-instanced biome & industrial architecture (3 depth layers)
     this.instancedArch = new InstancedArenaArchitecture(app, this.root, arenaId, true);
 
+    // LEVEL 4 — Soft grounded contact-AO aprons beneath bunkers & supply dock pads
+    const aoTex = makeSoftCloudTexture(app.graphicsDevice, "rgba(0,0,0,0.68)", "rgba(0,0,0,0.28)");
+    this.ownedTextures.push(aoTex);
+    this.aoDecalMat = new pc.StandardMaterial();
+    this.aoDecalMat.diffuse = new pc.Color(0, 0, 0);
+    this.aoDecalMat.opacityMap = aoTex;
+    this.aoDecalMat.opacityMapChannel = "a";
+    this.aoDecalMat.opacity = 0.65;
+    this.aoDecalMat.blendType = pc.BLEND_NORMAL;
+    this.aoDecalMat.depthWrite = false;
+    this.aoDecalMat.useLighting = false;
+    this.aoDecalMat.useFog = true;
+    this.aoDecalMat.update();
+    this.materials.push(this.aoDecalMat);
+
+    this.aoDecalGroup = new pc.Entity("arena-ao-decals");
+    this.root.addChild(this.aoDecalGroup);
+    for (const p of FOUNDRY_PIT_LAYOUT.pickupLocations) {
+      this.addMesh(
+        `${p.id}-ao`,
+        "plane",
+        this.aoDecalMat,
+        p.x,
+        p.y + 0.018,
+        p.z,
+        4.6,
+        1,
+        4.6,
+        0,
+        0,
+        0,
+        this.aoDecalGroup,
+        false,
+        false
+      );
+    }
+    for (const obs of FOUNDRY_PIT_LAYOUT.bunkerObstacles) {
+      const cx = (obs.minX + obs.maxX) * 0.5;
+      const cz = (obs.minZ + obs.maxZ) * 0.5;
+      const sx = obs.maxX - obs.minX;
+      const sz = obs.maxZ - obs.minZ;
+      this.addMesh(
+        `${obs.id}-ao`,
+        "plane",
+        this.aoDecalMat,
+        cx,
+        0.016,
+        cz,
+        sx + 4.4,
+        1,
+        sz + 4.4,
+        0,
+        0,
+        0,
+        this.aoDecalGroup,
+        false,
+        false
+      );
+    }
+
     // LEVEL 2 — World-space multi-scale PBR noise breakup, rust-vs-metal gloss & micro-normals
     const dev = app.graphicsDevice;
     this.worldPbrSetters.push(
@@ -794,6 +856,10 @@ export class FoundryPitBuilder {
 
   setInstancingEnabled(enabled: boolean): void {
     this.instancedArch.setEnabled(enabled);
+  }
+
+  setAoEnabled(enabled: boolean): void {
+    this.aoDecalGroup.enabled = enabled;
   }
 
   setWorldPbrEnabled(enabled: boolean): void {

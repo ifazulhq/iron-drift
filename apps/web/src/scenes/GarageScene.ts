@@ -515,6 +515,7 @@ export class GarageScene {
     );
     this.vehicleVisual?.setWorldPbrEnabled(worldPbrOn);
     this.vehicleVisual?.setWorldBaseY(0.24);
+    this.vehicleVisual?.setContactShadowEnabled(isVisualFeatureEnabled(this.visualFeatures, 4));
     const applyGarageVisuals = (): void => {
       const heroOn = isVisualFeatureEnabled(this.visualFeatures, 3);
       const profile = heroOn ? HERO_GARAGE_LIGHTING : BASELINE_GARAGE_LIGHTING;
@@ -536,6 +537,7 @@ export class GarageScene {
       const pbrOn = isVisualFeatureEnabled(this.visualFeatures, 2);
       for (const setter of this.worldPbrSetters) setter(pbrOn);
       this.vehicleVisual?.setWorldPbrEnabled(pbrOn);
+      this.vehicleVisual?.setContactShadowEnabled(isVisualFeatureEnabled(this.visualFeatures, 4));
       applyGarageVisuals();
     });
     applyGarageVisuals();
@@ -649,6 +651,7 @@ export class GarageScene {
 
     this.vehicleVisual?.applyLoadout(loadout);
     this.vehicleVisual?.setWorldPbrEnabled(isVisualFeatureEnabled(this.visualFeatures, 2));
+    this.vehicleVisual?.setContactShadowEnabled(isVisualFeatureEnabled(this.visualFeatures, 4));
     this.vehicleVisual?.setWorldBaseY(0.24);
     this.vehicleVisual?.setExhaustPreview(this.exhaustPreview);
   }

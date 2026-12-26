@@ -21,6 +21,54 @@ import { attachWorldPbrShader } from "../rendering/WorldPbrShaders";
 
 const RAD_TO_DEG = 180 / Math.PI;
 
+/**
+ * Pure helper computing feathered ground contact-shadow decal scale from
+ * real vehicle dimensions (safe for unit tests without a WebGL context).
+ */
+export function computeContactShadowScale(dim: {
+  readonly width: number;
+  readonly length: number;
+}): { scaleX: number; scaleZ: number } {
+  return {
+    scaleX: dim.width * 1.38,
+    scaleZ: dim.length * 1.28
+  };
+}
+
+function makeContactShadowTexture(device: pc.GraphicsDevice): pc.Texture {
+  const canvas = document.createElement("canvas");
+  canvas.width = 128;
+  canvas.height = 256;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    ctx.clearRect(0, 0, 128, 256);
+    ctx.save();
+    ctx.translate(64, 128);
+    ctx.scale(1.0, 2.0);
+    // Soft multi-stop feathered radial darkening (no hard edge or grey halo)
+    const grad = ctx.createRadialGradient(0, 0, 10, 0, 0, 58);
+    grad.addColorStop(0.0, "rgba(0,0,0,0.88)");
+    grad.addColorStop(0.45, "rgba(0,0,0,0.68)");
+    grad.addColorStop(0.75, "rgba(0,0,0,0.28)");
+    grad.addColorStop(1.0, "rgba(0,0,0,0)");
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(0, 0, 58, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  const tex = new pc.Texture(device, {
+    width: 128,
+    height: 256,
+    format: pc.PIXELFORMAT_RGBA8,
+    mipmaps: true
+  });
+  tex.setSource(canvas);
+  tex.addressU = pc.ADDRESS_CLAMP_TO_EDGE;
+  tex.addressV = pc.ADDRESS_CLAMP_TO_EDGE;
+  return tex;
+}
+
 function makePbrMaterial(
   colorHex: string,
   metalness: number,
@@ -116,6 +164,8 @@ export class VehicleVisual {
   private readonly graphicsDevice: pc.GraphicsDevice;
   private readonly worldPbrSetters: Array<(enabled: boolean) => void> = [];
   private worldPbrEnabled = true;
+  private readonly contactShadowEntity: pc.Entity;
+  private readonly contactShadowTex: pc.Texture;
   private latestLoadout: VehicleLoadout | null = null;
   private clearCoatEnabled = true;
   private destroyed = false;
@@ -133,6 +183,35 @@ export class VehicleVisual {
     this.graphicsDevice = app.graphicsDevice;
     this.root = new pc.Entity(name);
     this.chassisPivot = new pc.Entity(`${name}-chassis-pivot`);
+
+    // LEVEL 4 — Soft grounded contact shadow glued to road surface beneath chassis
+    this.contactShadowTex = makeContactShadowTexture(this.graphicsDevice);
+    const contactMat = new pc.StandardMaterial();
+    contactMat.diffuse = new pc.Color(0, 0, 0);
+    contactMat.opacityMap = this.contactShadowTex;
+    contactMat.opacityMapChannel = "a";
+    contactMat.opacity = 0.72;
+    contactMat.blendType = pc.BLEND_NORMAL;
+    contactMat.depthWrite = false;
+    contactMat.metalness = 0;
+    contactMat.gloss = 0;
+    contactMat.useMetalness = true;
+    contactMat.useLighting = false;
+    contactMat.useFog = true;
+    contactMat.update();
+    this.materials.push(contactMat);
+
+    const csScale = computeContactShadowScale(dim);
+    this.contactShadowEntity = new pc.Entity(`${name}-contact-shadow`);
+    this.contactShadowEntity.addComponent("render", {
+      type: "plane",
+      material: contactMat,
+      castShadows: false,
+      receiveShadows: false
+    });
+    this.contactShadowEntity.setLocalPosition(0, 0.032, 0);
+    this.contactShadowEntity.setLocalScale(csScale.scaleX, 1, csScale.scaleZ);
+    this.root.addChild(this.contactShadowEntity);
     this.root.addChild(this.chassisPivot);
     this.proceduralGroup = new pc.Entity(`${name}-procedural-placeholder`);
     this.chassisPivot.addChild(this.proceduralGroup);
@@ -697,6 +776,10 @@ export class VehicleVisual {
     }
   }
 
+  setContactShadowEnabled(enabled: boolean): void {
+    this.contactShadowEntity.enabled = enabled;
+  }
+
   sync(state: VehicleSimState, isBraking: boolean, dt: number): void {
     this.root.setPosition(state.x, state.y, state.z);
     this.root.setEulerAngles(0, state.yaw * RAD_TO_DEG, 0);
@@ -767,6 +850,7 @@ export class VehicleVisual {
     for (const mat of this.glbClonedMats) {
       mat.destroy();
     }
+    this.contactShadowTex.destroy();
     this.root.destroy();
   }
 }

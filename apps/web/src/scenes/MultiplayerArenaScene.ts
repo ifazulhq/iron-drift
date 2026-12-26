@@ -312,6 +312,7 @@ export class MultiplayerArenaScene {
     this.arena.setInstancingEnabled(isVisualFeatureEnabled(this.visualFeatures, 1));
     this.arena.setWorldPbrEnabled(isVisualFeatureEnabled(this.visualFeatures, 2));
     this.arena.setHeroLightingEnabled(isVisualFeatureEnabled(this.visualFeatures, 3));
+    this.arena.setAoEnabled(isVisualFeatureEnabled(this.visualFeatures, 4));
     this.dynamicEvents = new DynamicEventController(this.arenaId);
     this.chaseCamera = new ChaseCamera(app, getArenaConfig(this.arenaId).palette.skyHex);
     this.cameraFrame = createHdrCameraFrame(app, this.chaseCamera.entity.camera);
@@ -320,8 +321,14 @@ export class MultiplayerArenaScene {
       this.arena.setInstancingEnabled(isVisualFeatureEnabled(this.visualFeatures, 1));
       const pbrOn = isVisualFeatureEnabled(this.visualFeatures, 2);
       this.arena.setWorldPbrEnabled(pbrOn);
+      const aoOn = isVisualFeatureEnabled(this.visualFeatures, 4);
+      this.arena.setAoEnabled(aoOn);
       this.localVisual.setWorldPbrEnabled(pbrOn);
-      for (const rig of this.remoteRigs.values()) rig.visual.setWorldPbrEnabled(pbrOn);
+      this.localVisual.setContactShadowEnabled(aoOn);
+      for (const rig of this.remoteRigs.values()) {
+        rig.visual.setWorldPbrEnabled(pbrOn);
+        rig.visual.setContactShadowEnabled(aoOn);
+      }
       const profile = this.arena.setHeroLightingEnabled(isVisualFeatureEnabled(this.visualFeatures, 3));
       applyRenderPipelinePreset(this.app, {
         preset: this.lastGraphicsPreset,
@@ -342,6 +349,7 @@ export class MultiplayerArenaScene {
     this.localPredicted = createVehicleState("local", this.localConfig, 0, 0, 52, 0);
     this.localVisual = new VehicleVisual(app, "local-player", this.localConfig, false, this.assetLoader);
     this.localVisual.setWorldPbrEnabled(isVisualFeatureEnabled(this.visualFeatures, 2));
+    this.localVisual.setContactShadowEnabled(isVisualFeatureEnabled(this.visualFeatures, 4));
     if (this.activeLoadout) {
       this.localVisual.applyLoadout(this.activeLoadout);
     }
@@ -770,6 +778,7 @@ export class MultiplayerArenaScene {
     const cfg = getVehicleConfig(vId);
     const visual = new VehicleVisual(this.app, `remote-${p.sessionId}`, cfg, false, this.assetLoader);
     visual.setWorldPbrEnabled(isVisualFeatureEnabled(this.visualFeatures, 2));
+    visual.setContactShadowEnabled(isVisualFeatureEnabled(this.visualFeatures, 4));
     const simState = createVehicleState(p.sessionId, cfg, p.x, p.y, p.z, p.yaw);
     this.remoteRigs.set(p.sessionId, { vehicleId: vId, visual, simState, alive: p.alive });
   }
