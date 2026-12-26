@@ -245,6 +245,7 @@ export class FoundryCombatScene {
     this.arena = new FoundryPitBuilder(app, this.arenaId, this.assetLoader);
     this.arena.setInstancingEnabled(isVisualFeatureEnabled(this.visualFeatures, 1));
     this.arena.setWorldPbrEnabled(isVisualFeatureEnabled(this.visualFeatures, 2));
+    this.arena.setHeroLightingEnabled(isVisualFeatureEnabled(this.visualFeatures, 3));
     this.dynamicEvents = new DynamicEventController(this.arenaId);
     this.chaseCamera = new ChaseCamera(app, COLOR_PALETTE.background);
     this.cameraFrame = createHdrCameraFrame(app, this.chaseCamera.entity.camera);
@@ -255,15 +256,16 @@ export class FoundryCombatScene {
       this.arena.setWorldPbrEnabled(pbrOn);
       this.playerRig.visual.setWorldPbrEnabled(pbrOn);
       for (const r of this.targetRigs) r.visual.setWorldPbrEnabled(pbrOn);
-      const atm = getArenaAtmosphereSettings(this.arenaId);
+      const profile = this.arena.setHeroLightingEnabled(isVisualFeatureEnabled(this.visualFeatures, 3));
       applyRenderPipelinePreset(this.app, {
         preset: this.lastGraphicsPreset,
-        exposure: atm.exposure,
+        exposure: profile.exposure,
         camera: this.chaseCamera.entity.camera,
         cameraFrame: this.cameraFrame,
         visualFeatures: this.visualFeatures,
         primaryLight: this.arena.primaryKeyLight
       });
+      this.arena.setHeroLightingEnabled(isVisualFeatureEnabled(this.visualFeatures, 3));
     });
     this.skidMarks = new SkidMarkPool(app, 200);
     this.vehicleAudio = new VehicleAudio();
@@ -312,7 +314,7 @@ export class FoundryCombatScene {
         return;
       }
       this.envAtlasTex = atlas;
-      setEnvironmentAtlas(this.app, atlas, atm.envIntensity);
+      setEnvironmentAtlas(this.app, atlas, this.arena.getActiveLightingProfile().envIntensity);
       const hdr = this.assetLoader.getTexture(arenaHdriId);
       if (hdr) {
         const sky = pc.EnvLighting.generateSkyboxCubemap(hdr, 256);
@@ -488,16 +490,17 @@ export class FoundryCombatScene {
 
   applySettings(settings: ControlSettings): void {
     this.lastGraphicsPreset = settings.graphicsPreset;
-    const atm = getArenaAtmosphereSettings(this.arenaId);
+    const profile = this.arena.setHeroLightingEnabled(isVisualFeatureEnabled(this.visualFeatures, 3));
     const cfg = applyRenderPipelinePreset(this.app, {
       preset: settings.graphicsPreset,
-      exposure: atm.exposure,
+      exposure: profile.exposure,
       camera: this.chaseCamera.entity.camera,
       cameraFrame: this.cameraFrame,
       visualFeatures: this.visualFeatures,
       primaryLight: this.arena.primaryKeyLight
     });
-    setEnvironmentAtlas(this.app, cfg.useEnvAtlas ? this.envAtlasTex : null, atm.envIntensity);
+    this.arena.setHeroLightingEnabled(isVisualFeatureEnabled(this.visualFeatures, 3));
+    setEnvironmentAtlas(this.app, cfg.useEnvAtlas ? this.envAtlasTex : null, profile.envIntensity);
     this.app.scene.skybox = cfg.useEnvAtlas ? this.skyboxTex : null;
     this.adaptiveQuality.setCeiling(this.app.graphicsDevice.maxPixelRatio);
     this.playerRig.visual.setGraphicsPreset(settings.graphicsPreset);

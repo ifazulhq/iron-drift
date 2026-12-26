@@ -10,6 +10,11 @@ import {
 import type { AssetLoader } from "../assets/AssetLoader";
 import { InstancedArenaArchitecture, type InstancingStats } from "./InstancedArchitecture";
 import { attachWorldPbrShader } from "../rendering/WorldPbrShaders";
+import {
+  HERO_ARENA_LIGHTING,
+  applyLightingProfile,
+  type SceneLightingProfile
+} from "../rendering/HeroLighting";
 
 const RAD_TO_DEG = 180 / Math.PI;
 
@@ -450,6 +455,8 @@ function makeArenaSignTexture(
 export class FoundryPitBuilder {
   readonly root: pc.Entity;
   readonly primaryKeyLight: pc.LightComponent;
+  private rimKeyLight: pc.LightComponent | null = null;
+  private heroLightingEnabled = false;
   private readonly materials: pc.StandardMaterial[] = [];
   private readonly meshes: pc.Mesh[] = [];
   private readonly ownedTextures: pc.Texture[] = [];
@@ -793,6 +800,36 @@ export class FoundryPitBuilder {
     for (const setter of this.worldPbrSetters) setter(enabled);
   }
 
+  getActiveLightingProfile(): SceneLightingProfile {
+    if (this.heroLightingEnabled) {
+      return HERO_ARENA_LIGHTING[this.arenaId];
+    }
+    const b = this.biome;
+    return {
+      ambientRgb: b.ambientRgb,
+      fogRgb: b.fogRgb,
+      fogDensity: b.fogDensity,
+      sunRgb: b.sunRgb,
+      sunIntensity: b.sunIntensity,
+      sunAngles: b.sunAngles,
+      rimRgb: b.rimRgb,
+      rimIntensity: b.rimIntensity,
+      rimAngles: [26, -146],
+      envIntensity: b.envIntensity,
+      exposure: b.exposure,
+      cascadeDistribution: 0.62,
+      shadowBias: 0.012,
+      normalOffsetBias: 0.045
+    };
+  }
+
+  setHeroLightingEnabled(enabled: boolean): SceneLightingProfile {
+    this.heroLightingEnabled = enabled;
+    const profile = this.getActiveLightingProfile();
+    applyLightingProfile(this.app.scene, this.primaryKeyLight, this.rimKeyLight, profile);
+    return profile;
+  }
+
   get stats(): FoundryArenaStats {
     return {
       entityCount: this.entityCount,
@@ -1041,6 +1078,7 @@ export class FoundryPitBuilder {
     });
     coolRim.setEulerAngles(26, -146, 0);
     this.root.addChild(coolRim);
+    this.rimKeyLight = coolRim.light ?? null;
     this.entityCount += 2;
 
     const keyComp = keyLight.light;

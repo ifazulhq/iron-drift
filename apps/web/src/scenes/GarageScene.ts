@@ -21,6 +21,11 @@ import {
 } from "../rendering/VisualFeatures";
 import { GarageInstancedArchitecture } from "../arena/InstancedArchitecture";
 import { attachWorldPbrShader } from "../rendering/WorldPbrShaders";
+import {
+  BASELINE_GARAGE_LIGHTING,
+  HERO_GARAGE_LIGHTING,
+  applyLightingProfile
+} from "../rendering/HeroLighting";
 
 export type GarageCameraPreset = "hero" | "front" | "side" | "rear" | "interior" | "top";
 
@@ -114,6 +119,7 @@ export class GarageScene {
   private lastGraphicsPreset: ControlSettings["graphicsPreset"] = "high";
   private readonly unbindVisualHotkeys: () => void;
   private readonly keyLight: pc.LightComponent;
+  private readonly rimLight: pc.LightComponent | null;
   private readonly instancedArch: GarageInstancedArchitecture;
   private readonly worldPbrSetters: Array<(enabled: boolean) => void> = [];
   private readonly turntable: pc.Entity;
@@ -444,6 +450,7 @@ export class GarageScene {
     });
     rim.setEulerAngles(22, -162, 0);
     app.root.addChild(rim);
+    this.rimLight = rim.light ?? null;
 
     const overhead = new pc.Entity("garage-overhead");
     overhead.addComponent("light", {
@@ -508,6 +515,20 @@ export class GarageScene {
     );
     this.vehicleVisual?.setWorldPbrEnabled(worldPbrOn);
     this.vehicleVisual?.setWorldBaseY(0.24);
+    const applyGarageVisuals = (): void => {
+      const heroOn = isVisualFeatureEnabled(this.visualFeatures, 3);
+      const profile = heroOn ? HERO_GARAGE_LIGHTING : BASELINE_GARAGE_LIGHTING;
+      applyRenderPipelinePreset(this.app, {
+        preset: this.lastGraphicsPreset,
+        exposure: profile.exposure,
+        camera: this.camera.camera,
+        cameraFrame: this.cameraFrame,
+        visualFeatures: this.visualFeatures,
+        primaryLight: this.keyLight,
+        maxShadowDistance: 26
+      });
+      applyLightingProfile(this.app.scene, this.keyLight, this.rimLight, profile);
+    };
     this.cameraFrame = createHdrCameraFrame(this.app, this.camera.camera);
     this.unbindVisualHotkeys = bindVisualLevelHotkeys((next) => {
       this.visualFeatures = next;
@@ -515,25 +536,9 @@ export class GarageScene {
       const pbrOn = isVisualFeatureEnabled(this.visualFeatures, 2);
       for (const setter of this.worldPbrSetters) setter(pbrOn);
       this.vehicleVisual?.setWorldPbrEnabled(pbrOn);
-      applyRenderPipelinePreset(this.app, {
-        preset: this.lastGraphicsPreset,
-        exposure: 1.32,
-        camera: this.camera.camera,
-        cameraFrame: this.cameraFrame,
-        visualFeatures: this.visualFeatures,
-        primaryLight: this.keyLight,
-        maxShadowDistance: 26
-      });
+      applyGarageVisuals();
     });
-    applyRenderPipelinePreset(this.app, {
-      preset: "high",
-      exposure: 1.32,
-      camera: this.camera.camera,
-      cameraFrame: this.cameraFrame,
-      visualFeatures: this.visualFeatures,
-      primaryLight: this.keyLight,
-      maxShadowDistance: 26
-    });
+    applyGarageVisuals();
 
     void this.loadWorkshopTextures(floorMat, brickMat, corrugatedMat, turntableMat);
     void loadAndGenerateEnvAtlas(this.assetLoader, "hdri-garage-studio").then((atlas) => {
@@ -542,7 +547,10 @@ export class GarageScene {
         return;
       }
       this.envAtlasTex = atlas;
-      setEnvironmentAtlas(this.app, atlas, 1.25);
+      const gProfile = isVisualFeatureEnabled(this.visualFeatures, 3)
+        ? HERO_GARAGE_LIGHTING
+        : BASELINE_GARAGE_LIGHTING;
+      setEnvironmentAtlas(this.app, atlas, gProfile.envIntensity);
 
       // Optional skybox cubemap so sunlit workshop daylight shows through the open bay door
       const hdrAsset = this.assetLoader.getTexture("hdri-garage-studio");
@@ -652,16 +660,20 @@ export class GarageScene {
 
   applySettings(settings: ControlSettings): void {
     this.lastGraphicsPreset = settings.graphicsPreset;
+    const profile = isVisualFeatureEnabled(this.visualFeatures, 3)
+      ? HERO_GARAGE_LIGHTING
+      : BASELINE_GARAGE_LIGHTING;
     const cfg = applyRenderPipelinePreset(this.app, {
       preset: settings.graphicsPreset,
-      exposure: 1.32,
+      exposure: profile.exposure,
       camera: this.camera.camera,
       cameraFrame: this.cameraFrame,
       visualFeatures: this.visualFeatures,
       primaryLight: this.keyLight,
       maxShadowDistance: 26
     });
-    setEnvironmentAtlas(this.app, cfg.useEnvAtlas ? this.envAtlasTex : null, 1.25);
+    applyLightingProfile(this.app.scene, this.keyLight, this.rimLight, profile);
+    setEnvironmentAtlas(this.app, cfg.useEnvAtlas ? this.envAtlasTex : null, profile.envIntensity);
     this.app.scene.skybox = cfg.useEnvAtlas ? this.skyboxTex : null;
     this.vehicleVisual?.setGraphicsPreset(settings.graphicsPreset);
   }

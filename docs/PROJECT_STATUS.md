@@ -70,7 +70,8 @@ Overall project status: Complete playable 3D multiplayer vehicular combat game &
 | Step 6 | Performance Optimization & Polish (selective per-`MeshInstance` vehicle shadow casting, `high` 3-cascade shadow tuning, hysteresis `AdaptiveQualityScaler` DPR controller in Solo/MP, device-clamped anisotropy, crisp raster PWA icons `192`/`512`/maskable/`180` + `sw.js` v4, exact binary GLB audit in `docs/ASSET_OPTIMIZATION_GUIDE.md`; offline `LOD1`/`LOD2` decimation & Draco/KTX2 remain documented pending external CLI tools `blender`/`gltf-transform`/`toktx`) | COMPLETED (runtime verified: 76/76 tests, 5/5 typechecks, 0 lint warnings; offline decimation/compression & `BLK-001` manual QA noted) |
 | HDR V2 — Step 0 (`LEVEL 0`) | PlayCanvas `2.25.0` HDR `CameraFrame` Foundation (`VisualFeatures.ts` with `?on=`, `?on=1,2,3`, `?level=0..10`, `Alt+0..9` live hotkeys, `mulberry32` seeded PRNG, `RG11B10F`/`RGBA16F` single end-of-frame tone mapping across `FoundryCombatScene`, `MultiplayerArenaScene`, and `GarageScene`; `low` preset bypasses offscreen RT) | COMPLETED (verified, pushed `a1bf600`) |
 | HDR V2 — Step 1 (`LEVEL 1`) | GPU-Instanced Biome & Industrial Architecture (`InstancedArchitecture.ts` using `MeshInstance#setInstancing` + `BUFFER_STATIC`: 3 depth layers across `foundry_pit`/`neon_district`/`dust_devil`/`frostbite` + `GarageScene` shelving/conduits/purlins/studs, zero collision intrusion, live `Alt+0`/`Alt+1` toggle, pickup dock LED rim flush fix; `MAX_IMPLEMENTED_VISUAL_LEVEL = 1`) | COMPLETED (verified, pushed `5c143eb`) |
-| HDR V2 — Step 2 (`LEVEL 2`) | World-Space PBR Breakup, Micro-Normals & Vehicle Weathering (`WorldPbrShaders.ts` per-material PlayCanvas `2.25.0` GLSL chunk injection via `uWorldPbrStrength` zero-hitch uniform: 3-octave world-space noise breakup, drift-lane wear, ground-line splash/drip grime, rust-vs-bare-metal roughness separation, distance-faded sand ripples/snow sparkle/asphalt grit micro-normals, lower-body vehicle grime tracking `uVehicleBaseY`, matte dielectric rubber tires; `MAX_IMPLEMENTED_VISUAL_LEVEL = 2`) | COMPLETED (86/86 tests, 5/5 typechecks, 0 lint warnings; ready for Step 3 approval) |
+| HDR V2 — Step 2 (`LEVEL 2`) | World-Space PBR Breakup, Micro-Normals & Vehicle Weathering (`WorldPbrShaders.ts` per-material PlayCanvas `2.25.0` GLSL chunk injection via `uWorldPbrStrength` zero-hitch uniform: 3-octave world-space noise breakup, drift-lane wear, ground-line splash/drip grime, rust-vs-bare-metal roughness separation, distance-faded sand ripples/snow sparkle/asphalt grit micro-normals, lower-body vehicle grime tracking `uVehicleBaseY`, matte dielectric rubber tires; `MAX_IMPLEMENTED_VISUAL_LEVEL = 2`) | COMPLETED (verified, pushed `e8958d7`) |
+| HDR V2 — Step 3 (`LEVEL 3`) | Biome Hero Lighting, Stable Cascaded Shadows & Horizon Fog (`HeroLighting.ts`: low cinematic sun/moon elevation `18°–26°`, minimal flat ambient so PMREM `envAtlas` fills shadows, warm/cool rim split across all 4 arenas + diagonal bay-door raking key in `GarageScene`, horizon-matched `FOG_EXP2`, tighter `cascadeDistribution: 0.72` + PlayCanvas built-in texel snapping; `MAX_IMPLEMENTED_VISUAL_LEVEL = 3`) | COMPLETED (89/89 tests, 5/5 typechecks, 0 lint warnings; ready for Step 4 approval) |
 
 ---
 
@@ -90,11 +91,11 @@ Overall project status: Complete playable 3D multiplayer vehicular combat game &
 |---|---|---|
 | Prisma schema validation (`db:validate`) | PASS | Valid |
 | Live PostgreSQL migrations & seeds | PASS | 3 migrations applied; `7` vehicles, `31` cosmetics |
-| Unit tests (16 suites) | PASS | `80/80` passed (includes `worldPbr.test.ts`, `instancedArchitecture.test.ts`, `visualFeatures.test.ts`, `adaptiveQuality.test.ts`, `assetManifest.test.ts`, `uiSettings.test.ts`, and `foundryArena.test.ts`) |
+| Unit tests (17 suites) | PASS | `83/83` passed (includes `heroLighting.test.ts`, `worldPbr.test.ts`, `instancedArchitecture.test.ts`, `visualFeatures.test.ts`, `adaptiveQuality.test.ts`, `assetManifest.test.ts`, `uiSettings.test.ts`, and `foundryArena.test.ts`) |
 | Multiplayer integration (`arenaRoom.test.ts`) | PASS | `4/4` passed |
 | Performance & Load (`loadAndTick.test.ts`) | PASS | `2/2` passed (18 live clients across 3 rooms + 10,000-tick benchmark) |
 | Server build (`tsc -b`) | PASS | 0 errors |
-| Web Vite build (chunked + self-hosted fonts) | PASS | `app` `293.63 kB` (`82.99 kB` gzip), `colyseus` `127.86 kB`, `playcanvas` `2,284.72 kB`, Latin `woff2` fonts bundled |
+| Web Vite build (chunked + self-hosted fonts) | PASS | `app` `297.33 kB` (`83.90 kB` gzip), `colyseus` `127.86 kB`, `playcanvas` `2,284.72 kB`, Latin `woff2` fonts bundled |
 | Workspace typecheck (`-r typecheck`) | PASS | 5/5 projects, 0 errors |
 | ESLint (`eslint .`) | PASS | 0 errors, 0 warnings |
 
