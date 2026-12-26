@@ -58,6 +58,7 @@ import {
 import {
   bindVisualLevelHotkeys,
   getInitialVisualFeatures,
+  isVisualFeatureEnabled,
   type VisualFeatureState
 } from "../rendering/VisualFeatures";
 import { AdaptiveQualityScaler } from "../rendering/AdaptiveQuality";
@@ -308,11 +309,13 @@ export class MultiplayerArenaScene {
         : "WebGL";
 
     this.arena = new FoundryPitBuilder(app, this.arenaId, this.assetLoader);
+    this.arena.setInstancingEnabled(isVisualFeatureEnabled(this.visualFeatures, 1));
     this.dynamicEvents = new DynamicEventController(this.arenaId);
     this.chaseCamera = new ChaseCamera(app, getArenaConfig(this.arenaId).palette.skyHex);
     this.cameraFrame = createHdrCameraFrame(app, this.chaseCamera.entity.camera);
     this.unbindVisualHotkeys = bindVisualLevelHotkeys((next) => {
       this.visualFeatures = next;
+      this.arena.setInstancingEnabled(isVisualFeatureEnabled(this.visualFeatures, 1));
       const atm = getArenaAtmosphereSettings(this.arenaId);
       applyRenderPipelinePreset(this.app, {
         preset: this.lastGraphicsPreset,

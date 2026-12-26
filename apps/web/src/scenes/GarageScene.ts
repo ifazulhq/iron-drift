@@ -16,8 +16,10 @@ import {
 import {
   bindVisualLevelHotkeys,
   getInitialVisualFeatures,
+  isVisualFeatureEnabled,
   type VisualFeatureState
 } from "../rendering/VisualFeatures";
+import { GarageInstancedArchitecture } from "../arena/InstancedArchitecture";
 
 export type GarageCameraPreset = "hero" | "front" | "side" | "rear" | "interior" | "top";
 
@@ -111,6 +113,7 @@ export class GarageScene {
   private lastGraphicsPreset: ControlSettings["graphicsPreset"] = "high";
   private readonly unbindVisualHotkeys: () => void;
   private readonly keyLight: pc.LightComponent;
+  private readonly instancedArch: GarageInstancedArchitecture;
   private readonly turntable: pc.Entity;
   private readonly materials: pc.StandardMaterial[] = [];
   private readonly meshes: pc.Mesh[] = [];
@@ -488,9 +491,15 @@ export class GarageScene {
     canvas.addEventListener("wheel", this.onWheel, { passive: true });
 
     this.applyLoadout(initialLoadout);
+    this.instancedArch = new GarageInstancedArchitecture(
+      this.app,
+      this.app.root,
+      isVisualFeatureEnabled(this.visualFeatures, 1)
+    );
     this.cameraFrame = createHdrCameraFrame(this.app, this.camera.camera);
     this.unbindVisualHotkeys = bindVisualLevelHotkeys((next) => {
       this.visualFeatures = next;
+      this.instancedArch.setEnabled(isVisualFeatureEnabled(this.visualFeatures, 1));
       applyRenderPipelinePreset(this.app, {
         preset: this.lastGraphicsPreset,
         exposure: 1.32,
@@ -697,6 +706,7 @@ export class GarageScene {
     this.assetLoader.dispose();
     for (const m of this.materials) m.destroy();
     for (const mesh of this.meshes) mesh.destroy();
+    this.instancedArch.destroy();
     this.cameraFrame?.destroy();
     this.app.destroy();
   }

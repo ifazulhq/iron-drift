@@ -8,6 +8,7 @@ import {
   type FurnaceStatus
 } from "@iron-drift/shared";
 import type { AssetLoader } from "../assets/AssetLoader";
+import { InstancedArenaArchitecture, type InstancingStats } from "./InstancedArchitecture";
 
 const RAD_TO_DEG = 180 / Math.PI;
 
@@ -466,6 +467,7 @@ export class FoundryPitBuilder {
   private readonly emberSparks: EmberSpark[] = [];
   private readonly furnaceSmoke: FurnaceSmoke[] = [];
   private readonly overheadProps: pc.Entity[] = [];
+  private readonly instancedArch: InstancedArenaArchitecture;
   private animTime = 0;
   private entityCount = 0;
   private destroyed = false;
@@ -746,6 +748,9 @@ export class FoundryPitBuilder {
     );
     this.coreControlRing.enabled = false;
 
+    // LEVEL 1 — GPU-instanced biome & industrial architecture (3 depth layers)
+    this.instancedArch = new InstancedArenaArchitecture(app, this.root, arenaId, true);
+
     if (this.assetLoader) {
       void this.loadBiomeTextures(
         floorMat,
@@ -759,6 +764,14 @@ export class FoundryPitBuilder {
       );
       void this.loadPhotogrammetryProps();
     }
+  }
+
+  get instancingStats(): InstancingStats {
+    return this.instancedArch.stats;
+  }
+
+  setInstancingEnabled(enabled: boolean): void {
+    this.instancedArch.setEnabled(enabled);
   }
 
   get stats(): FoundryArenaStats {
@@ -1714,12 +1727,12 @@ export class FoundryPitBuilder {
       prop.enabled = dx * dx + dz * dz < 260 * 260;
     }
 
-    const bob = Math.sin(this.animTime * 3.0) * 0.12;
     for (let i = 0; i < this.pickupRings.length; i++) {
       const ring = this.pickupRings[i];
       if (!ring) continue;
       const base = FOUNDRY_PIT_LAYOUT.pickupLocations[i];
-      if (base) ring.setPosition(base.x, base.y + 0.36 + bob, base.z);
+      // Keep the razor-thin LED rim flush inside the bolted steel supply dock plate
+      if (base) ring.setPosition(base.x, base.y + 0.095, base.z);
     }
 
     for (let i = 0; i < this.steamPuffs.length; i++) {
@@ -1747,6 +1760,7 @@ export class FoundryPitBuilder {
 
   destroy(): void {
     this.destroyed = true;
+    this.instancedArch.destroy();
     for (const mat of this.materials) mat.destroy();
     for (const mesh of this.meshes) mesh.destroy();
     for (const tex of this.ownedTextures) tex.destroy();

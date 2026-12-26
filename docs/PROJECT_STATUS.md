@@ -68,7 +68,8 @@ Overall project status: Complete playable 3D multiplayer vehicular combat game &
 | Step 5 | Combat VFX & HUD/Mobile UI Redesign (layered additive explosions + expanding shockwave torus rings + rising smoke, glowing rocket flames, pulsing mine/pickup halos, additive exhaust cones, single-row `hud-top` grid fixing wrap defect, precision crosshair, glass-carbon telemetry cluster with color-shifting Hull bar, pulsing furnace alerts, SVG iconographic mobile touch buttons) | COMPLETED (builds/tests green; ready for live owner review) |
 | Step 5B | 1:1 Arena Prop Collisions, Realistic Furnace Fire & How To Play Guide (42 shared `propObstacles` + 4 biome boulders for `dust_devil`/`frostbite` moved strictly inside octagonal walls, 2-pass `resolveFoundryCollisions` across server/Solo/MP, roaring layered furnace flame tongues + molten basalt/magma pit + spiraling embers + dark smoke plumes, top-banner `HOW TO PLAY` 9-section live-constant guide) | COMPLETED (72/72 tests, 5/5 typechecks, 0 lint warnings; ready for live owner review) |
 | Step 6 | Performance Optimization & Polish (selective per-`MeshInstance` vehicle shadow casting, `high` 3-cascade shadow tuning, hysteresis `AdaptiveQualityScaler` DPR controller in Solo/MP, device-clamped anisotropy, crisp raster PWA icons `192`/`512`/maskable/`180` + `sw.js` v4, exact binary GLB audit in `docs/ASSET_OPTIMIZATION_GUIDE.md`; offline `LOD1`/`LOD2` decimation & Draco/KTX2 remain documented pending external CLI tools `blender`/`gltf-transform`/`toktx`) | COMPLETED (runtime verified: 76/76 tests, 5/5 typechecks, 0 lint warnings; offline decimation/compression & `BLK-001` manual QA noted) |
-| HDR V2 — Step 0 (`LEVEL 0`) | PlayCanvas `2.25.0` HDR `CameraFrame` Foundation (`VisualFeatures.ts` with `?on=`, `?on=1,2,3`, `?level=0..10`, `Alt+0..9` live hotkeys, `mulberry32` seeded PRNG, `RG11B10F`/`RGBA16F` single end-of-frame tone mapping across `FoundryCombatScene`, `MultiplayerArenaScene`, and `GarageScene`; `low` preset bypasses offscreen RT) | COMPLETED (81/81 tests, 5/5 typechecks, 0 lint warnings; ready for Step 1 approval) |
+| HDR V2 — Step 0 (`LEVEL 0`) | PlayCanvas `2.25.0` HDR `CameraFrame` Foundation (`VisualFeatures.ts` with `?on=`, `?on=1,2,3`, `?level=0..10`, `Alt+0..9` live hotkeys, `mulberry32` seeded PRNG, `RG11B10F`/`RGBA16F` single end-of-frame tone mapping across `FoundryCombatScene`, `MultiplayerArenaScene`, and `GarageScene`; `low` preset bypasses offscreen RT) | COMPLETED (verified, pushed `a1bf600`) |
+| HDR V2 — Step 1 (`LEVEL 1`) | GPU-Instanced Biome & Industrial Architecture (`InstancedArchitecture.ts` using `MeshInstance#setInstancing` + `BUFFER_STATIC`: 3 depth layers across `foundry_pit`/`neon_district`/`dust_devil`/`frostbite` + `GarageScene` shelving/conduits/purlins/studs, zero collision intrusion, live `Alt+0`/`Alt+1` toggle, pickup dock LED rim flush fix; `MAX_IMPLEMENTED_VISUAL_LEVEL = 1`) | COMPLETED (83/83 tests, 5/5 typechecks, 0 lint warnings; ready for Step 2 approval) |
 
 ---
 
@@ -88,11 +89,11 @@ Overall project status: Complete playable 3D multiplayer vehicular combat game &
 |---|---|---|
 | Prisma schema validation (`db:validate`) | PASS | Valid |
 | Live PostgreSQL migrations & seeds | PASS | 3 migrations applied; `7` vehicles, `31` cosmetics |
-| Unit tests (14 suites) | PASS | `75/75` passed (includes `visualFeatures.test.ts`, `adaptiveQuality.test.ts`, `assetManifest.test.ts`, `uiSettings.test.ts`, and 1:1 arena prop/boulder collision tests in `foundryArena.test.ts`) |
+| Unit tests (15 suites) | PASS | `77/77` passed (includes `instancedArchitecture.test.ts`, `visualFeatures.test.ts`, `adaptiveQuality.test.ts`, `assetManifest.test.ts`, `uiSettings.test.ts`, and `foundryArena.test.ts`) |
 | Multiplayer integration (`arenaRoom.test.ts`) | PASS | `4/4` passed |
 | Performance & Load (`loadAndTick.test.ts`) | PASS | `2/2` passed (18 live clients across 3 rooms + 10,000-tick benchmark) |
 | Server build (`tsc -b`) | PASS | 0 errors |
-| Web Vite build (chunked + self-hosted fonts) | PASS | `app` `271.81 kB` (`76.82 kB` gzip), `colyseus` `127.86 kB`, `playcanvas` `2,284.55 kB`, Latin `woff2` fonts bundled |
+| Web Vite build (chunked + self-hosted fonts) | PASS | `app` `281.41 kB` (`80.05 kB` gzip), `colyseus` `127.86 kB`, `playcanvas` `2,284.70 kB`, Latin `woff2` fonts bundled |
 | Workspace typecheck (`-r typecheck`) | PASS | 5/5 projects, 0 errors |
 | ESLint (`eslint .`) | PASS | 0 errors, 0 warnings |
 
