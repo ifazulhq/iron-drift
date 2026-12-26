@@ -465,6 +465,9 @@ export class FoundryPitBuilder {
   private readonly furnaceLight: pc.LightComponent;
   private readonly beaconMat: pc.StandardMaterial;
   private readonly boostMat: pc.StandardMaterial;
+  private readonly fireMatRef: pc.StandardMaterial;
+  private readonly sparkMatRef: pc.StandardMaterial;
+  private bloomEmissiveEnabled = true;
   private readonly pickupRings: pc.Entity[] = [];
   private readonly boostChevrons: pc.Entity[] = [];
   private readonly movingBarrierMeshes: pc.Entity[] = [];
@@ -659,6 +662,8 @@ export class FoundryPitBuilder {
     this.furnaceCoreMat.update();
     this.beaconMat = createMat("#4A341F", 0.2, 0.7, pal.accentHex, 0.55);
     this.boostMat = createMat(COLOR_PALETTE.secondary, 0.15, 0.75, COLOR_PALETTE.secondary, 1.5);
+    this.fireMatRef = fireMat;
+    this.sparkMatRef = sparkMat;
 
     this.materials.push(
       floorMat,
@@ -860,6 +865,17 @@ export class FoundryPitBuilder {
 
   setAoEnabled(enabled: boolean): void {
     this.aoDecalGroup.enabled = enabled;
+  }
+
+  setBloomEmissiveEnabled(enabled: boolean): void {
+    this.bloomEmissiveEnabled = enabled;
+    this.instancedArch.setBloomEmissiveEnabled(enabled);
+    this.fireMatRef.emissiveIntensity = enabled ? 2.55 : 0.88;
+    this.fireMatRef.update();
+    this.sparkMatRef.emissiveIntensity = enabled ? 8.5 : 4.2;
+    this.sparkMatRef.update();
+    this.boostMat.emissiveIntensity = enabled ? 2.8 : 1.5;
+    this.boostMat.update();
   }
 
   setWorldPbrEnabled(enabled: boolean): void {
@@ -1751,7 +1767,7 @@ export class FoundryPitBuilder {
         0.9 +
         Math.sin(this.animTime * 27) * 0.14 +
         Math.cos(this.animTime * 43) * 0.08;
-      this.furnaceCoreMat.emissiveIntensity = 3.4 * flicker;
+      this.furnaceCoreMat.emissiveIntensity = (this.bloomEmissiveEnabled ? 5.8 : 3.4) * flicker;
       this.furnacePlumeGroup.enabled = true;
       const baseY = FOUNDRY_PIT_LAYOUT.furnaceCenterY;
 

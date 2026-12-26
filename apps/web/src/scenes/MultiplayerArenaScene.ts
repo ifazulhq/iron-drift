@@ -63,6 +63,10 @@ import {
 } from "../rendering/VisualFeatures";
 import { AdaptiveQualityScaler } from "../rendering/AdaptiveQuality";
 import { PlanarReflectionSystem } from "../rendering/PlanarReflection";
+import {
+  ProximityLightPool,
+  type DynamicLightRequest
+} from "../rendering/ProximityLightPool";
 import { VehicleAudio } from "../audio/VehicleAudio";
 import { CombatAudio } from "../audio/CombatAudio";
 import { CombatVfxPool } from "../combat/CombatVfxPool";
@@ -236,6 +240,8 @@ export class MultiplayerArenaScene {
   private readonly onSpectateKey: (e: KeyboardEvent) => void;
   private readonly cameraFrame: pc.CameraFrame | null;
   private readonly planarReflection: PlanarReflectionSystem | null;
+  private readonly proximityLights: ProximityLightPool;
+  private readonly dynamicLightRequests: DynamicLightRequest[] = [];
   private visualFeatures: VisualFeatureState = getInitialVisualFeatures();
   private lastGraphicsPreset: ControlSettings["graphicsPreset"] = "high";
   private readonly unbindVisualHotkeys: () => void;
@@ -315,9 +321,13 @@ export class MultiplayerArenaScene {
     this.arena.setWorldPbrEnabled(isVisualFeatureEnabled(this.visualFeatures, 2));
     this.arena.setHeroLightingEnabled(isVisualFeatureEnabled(this.visualFeatures, 3));
     this.arena.setAoEnabled(isVisualFeatureEnabled(this.visualFeatures, 4));
+    const initBloom = isVisualFeatureEnabled(this.visualFeatures, 6);
+    this.arena.setBloomEmissiveEnabled(initBloom);
     this.dynamicEvents = new DynamicEventController(this.arenaId);
     this.chaseCamera = new ChaseCamera(app, getArenaConfig(this.arenaId).palette.skyHex);
     this.cameraFrame = createHdrCameraFrame(app, this.chaseCamera.entity.camera);
+    this.proximityLights = new ProximityLightPool(app, app.root, 12);
+    this.proximityLights.setEnabled(initBloom);
     this.planarReflection = this.chaseCamera.entity.camera
       ? new PlanarReflectionSystem(
           app,
@@ -333,6 +343,10 @@ export class MultiplayerArenaScene {
       this.arena.setWorldPbrEnabled(pbrOn);
       const aoOn = isVisualFeatureEnabled(this.visualFeatures, 4);
       this.arena.setAoEnabled(aoOn);
+      const bloomOn = isVisualFeatureEnabled(this.visualFeatures, 6);
+      this.arena.setBloomEmissiveEnabled(bloomOn);
+      this.vfx.setBloomEmissiveEnabled(bloomOn);
+      this.proximityLights.setEnabled(bloomOn);
       const reflAllowed =
         this.lastGraphicsPreset === "high" || this.lastGraphicsPreset === "ultra";
       this.planarReflection?.setEnabled(
@@ -340,9 +354,11 @@ export class MultiplayerArenaScene {
       );
       this.localVisual.setWorldPbrEnabled(pbrOn);
       this.localVisual.setContactShadowEnabled(aoOn);
+      this.localVisual.setEmissiveBloomEnabled(bloomOn);
       for (const rig of this.remoteRigs.values()) {
         rig.visual.setWorldPbrEnabled(pbrOn);
         rig.visual.setContactShadowEnabled(aoOn);
+        rig.visual.setEmissiveBloomEnabled(bloomOn);
       }
       const profile = this.arena.setHeroLightingEnabled(isVisualFeatureEnabled(this.visualFeatures, 3));
       applyRenderPipelinePreset(this.app, {
@@ -359,12 +375,14 @@ export class MultiplayerArenaScene {
     this.vehicleAudio = new VehicleAudio();
     this.combatAudio = new CombatAudio();
     this.vfx = new CombatVfxPool(app);
+    this.vfx.setBloomEmissiveEnabled(initBloom);
 
     this.localConfig = getVehicleConfig(initialVehicle);
     this.localPredicted = createVehicleState("local", this.localConfig, 0, 0, 52, 0);
     this.localVisual = new VehicleVisual(app, "local-player", this.localConfig, false, this.assetLoader);
     this.localVisual.setWorldPbrEnabled(isVisualFeatureEnabled(this.visualFeatures, 2));
     this.localVisual.setContactShadowEnabled(isVisualFeatureEnabled(this.visualFeatures, 4));
+    this.localVisual.setEmissiveBloomEnabled(isVisualFeatureEnabled(this.visualFeatures, 6));
     if (this.activeLoadout) {
       this.localVisual.applyLoadout(this.activeLoadout);
     }
@@ -798,6 +816,7 @@ export class MultiplayerArenaScene {
     const visual = new VehicleVisual(this.app, `remote-${p.sessionId}`, cfg, false, this.assetLoader);
     visual.setWorldPbrEnabled(isVisualFeatureEnabled(this.visualFeatures, 2));
     visual.setContactShadowEnabled(isVisualFeatureEnabled(this.visualFeatures, 4));
+    visual.setEmissiveBloomEnabled(isVisualFeatureEnabled(this.visualFeatures, 6));
     const simState = createVehicleState(p.sessionId, cfg, p.x, p.y, p.z, p.yaw);
     this.remoteRigs.set(p.sessionId, { vehicleId: vId, visual, simState, alive: p.alive });
   }
@@ -936,6 +955,9 @@ export class MultiplayerArenaScene {
       dynamicSnap,
       this.mode === "core_control"
     );
+    this.dynamicLightRequests.length = 0;
+    this.vfx.collectDynamicLights(this.dynamicLightRequests, this.latestMines);
+    this.proximityLights.sync(this.dynamicLightRequests, this.chaseCamera.entity.getPosition());
     this.planarReflection?.update(dt);
 
     this.vehicleAudio.update(this.localPredicted, this.localConfig);
@@ -1050,6 +1072,7 @@ export class MultiplayerArenaScene {
     this.skyboxTex = null;
     this.assetLoader.dispose();
     this.arena.destroy();
+    this.proximityLights.destroy();
     this.planarReflection?.destroy();
     this.cameraFrame?.destroy();
     this.chaseCamera.destroy();

@@ -6,6 +6,7 @@ import {
   type PickupState,
   type ProjectileState
 } from "@iron-drift/shared";
+import type { DynamicLightRequest } from "../rendering/ProximityLightPool";
 
 interface ActiveExplosion {
   group: pc.Entity;
@@ -292,6 +293,7 @@ export class CombatVfxPool {
   private readonly crateStripMats = new Map<string, pc.StandardMaterial>();
 
   private animTime = 0;
+  private bloomEmissiveEnabled = true;
 
   constructor(app: pc.Application) {
     const dev = app.graphicsDevice;
@@ -774,6 +776,60 @@ export class CombatVfxPool {
    * a tactical ordnance supply crate (shockwave ring + magnetic light-transfer
    * pillar + 10 ballistic sparks + dynamic ground/fender point-light flash).
    */
+  setBloomEmissiveEnabled(enabled: boolean): void {
+    this.bloomEmissiveEnabled = enabled;
+    this.boltMat.emissiveIntensity = enabled ? 6.8 : 4.2;
+    this.boltMat.update();
+    this.rocketFlameMat.emissiveIntensity = enabled ? 9.8 : 3.6;
+    this.rocketFlameMat.update();
+    this.mineArmedMat.emissiveIntensity = enabled ? 5.8 : 3.2;
+    this.mineArmedMat.update();
+    for (const mat of this.crateStripMats.values()) {
+      mat.emissiveIntensity = enabled ? 3.4 : 2.2;
+      mat.update();
+    }
+  }
+
+  /**
+   * Appends active explosion / armed-mine light requests for ProximityLightPool.
+   * Zero allocations beyond pushing pooled object descriptors when active.
+   */
+  collectDynamicLights(out: DynamicLightRequest[], mines: readonly MineState[]): void {
+    for (let i = 0; i < this.explosions.length; i++) {
+      const slot = this.explosions[i];
+      if (!slot || !slot.active) continue;
+      const t = slot.age / slot.duration;
+      const pos = slot.group.getPosition();
+      const c = slot.coreMat.emissive;
+      out.push({
+        x: pos.x,
+        y: pos.y + 0.8,
+        z: pos.z,
+        r: c.r,
+        g: c.g,
+        b: c.b,
+        intensity: (this.bloomEmissiveEnabled ? 7.5 : 3.2) * Math.max(0, 1 - t),
+        range: 18 + slot.maxScale * 0.8,
+        priority: 3
+      });
+    }
+    for (let i = 0; i < mines.length; i++) {
+      const m = mines[i];
+      if (!m || !m.active || !m.armed) continue;
+      out.push({
+        x: m.x,
+        y: m.y + 0.45,
+        z: m.z,
+        r: 1.0,
+        g: 0.14,
+        b: 0.12,
+        intensity: 2.2,
+        range: 8.5,
+        priority: 1
+      });
+    }
+  }
+
   spawnPickupClaim(x: number, y: number, z: number, weaponId: string | null | undefined): void {
     const spec = getWeaponSpec(weaponId);
     const col = new pc.Color().fromString(spec.accentHex);

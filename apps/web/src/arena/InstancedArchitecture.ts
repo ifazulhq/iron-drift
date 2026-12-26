@@ -199,6 +199,11 @@ export class InstancedArenaArchitecture {
   readonly root: pc.Entity;
   private readonly meshes: pc.Mesh[] = [];
   private readonly materials: pc.StandardMaterial[] = [];
+  private readonly accentMatRef: pc.StandardMaterial;
+  private readonly accentAltMatRef: pc.StandardMaterial;
+  private readonly baseAccentIntensity: number;
+  private readonly baseAltIntensity: number;
+  private readonly isNeonArena: boolean;
   private readonly vertexBuffers: pc.VertexBuffer[] = [];
   private readonly _stats: InstancingStats;
 
@@ -281,6 +286,12 @@ export class InstancedArenaArchitecture {
     const farSilhouetteMat = makeInstMat(farHex, arenaId === "neon_district" ? 0.35 : 0.05, 0.22);
 
     this.materials.push(steelDarkMat, steelMidMat, accentMat, accentAltMat, farSilhouetteMat);
+    this.accentMatRef = accentMat;
+    this.accentAltMatRef = accentAltMat;
+    this.isNeonArena = arenaId === "neon_district";
+    this.baseAccentIntensity =
+      arenaId === "neon_district" ? 1.55 : arenaId === "frostbite" ? 0.85 : 0.42;
+    this.baseAltIntensity = arenaId === "neon_district" ? 1.25 : 0;
 
     const gDarkBox = new InstancedGroupCollector("struct-dark-box", boxMesh, steelDarkMat, false, true);
     const gMidBox = new InstancedGroupCollector("struct-mid-box", boxMesh, steelMidMat, false, true);
@@ -563,6 +574,19 @@ export class InstancedArenaArchitecture {
 
   setEnabled(enabled: boolean): void {
     this.root.enabled = enabled;
+  }
+
+  setBloomEmissiveEnabled(enabled: boolean): void {
+    this.accentMatRef.emissiveIntensity = enabled
+      ? this.isNeonArena
+        ? 4.4
+        : 2.3
+      : this.baseAccentIntensity;
+    this.accentMatRef.update();
+    if (this.isNeonArena) {
+      this.accentAltMatRef.emissiveIntensity = enabled ? 3.8 : this.baseAltIntensity;
+      this.accentAltMatRef.update();
+    }
   }
 
   destroy(): void {

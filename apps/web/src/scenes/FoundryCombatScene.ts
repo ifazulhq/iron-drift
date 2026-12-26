@@ -67,6 +67,10 @@ import {
 } from "../rendering/VisualFeatures";
 import { AdaptiveQualityScaler } from "../rendering/AdaptiveQuality";
 import { PlanarReflectionSystem } from "../rendering/PlanarReflection";
+import {
+  ProximityLightPool,
+  type DynamicLightRequest
+} from "../rendering/ProximityLightPool";
 import { VehicleAudio } from "../audio/VehicleAudio";
 import { CombatAudio } from "../audio/CombatAudio";
 import { CombatVfxPool } from "../combat/CombatVfxPool";
@@ -159,6 +163,8 @@ export class FoundryCombatScene {
   private readonly chaseCamera: ChaseCamera;
   private readonly cameraFrame: pc.CameraFrame | null;
   private readonly planarReflection: PlanarReflectionSystem | null;
+  private readonly proximityLights: ProximityLightPool;
+  private readonly dynamicLightRequests: DynamicLightRequest[] = [];
   private visualFeatures: VisualFeatureState = getInitialVisualFeatures();
   private lastGraphicsPreset: ControlSettings["graphicsPreset"] = "high";
   private readonly unbindVisualHotkeys: () => void;
@@ -249,9 +255,13 @@ export class FoundryCombatScene {
     this.arena.setWorldPbrEnabled(isVisualFeatureEnabled(this.visualFeatures, 2));
     this.arena.setHeroLightingEnabled(isVisualFeatureEnabled(this.visualFeatures, 3));
     this.arena.setAoEnabled(isVisualFeatureEnabled(this.visualFeatures, 4));
+    const initBloom = isVisualFeatureEnabled(this.visualFeatures, 6);
+    this.arena.setBloomEmissiveEnabled(initBloom);
     this.dynamicEvents = new DynamicEventController(this.arenaId);
     this.chaseCamera = new ChaseCamera(app, COLOR_PALETTE.background);
     this.cameraFrame = createHdrCameraFrame(app, this.chaseCamera.entity.camera);
+    this.proximityLights = new ProximityLightPool(app, app.root, 12);
+    this.proximityLights.setEnabled(initBloom);
     this.planarReflection = this.chaseCamera.entity.camera
       ? new PlanarReflectionSystem(
           app,
@@ -267,6 +277,10 @@ export class FoundryCombatScene {
       this.arena.setWorldPbrEnabled(pbrOn);
       const aoOn = isVisualFeatureEnabled(this.visualFeatures, 4);
       this.arena.setAoEnabled(aoOn);
+      const bloomOn = isVisualFeatureEnabled(this.visualFeatures, 6);
+      this.arena.setBloomEmissiveEnabled(bloomOn);
+      this.vfx.setBloomEmissiveEnabled(bloomOn);
+      this.proximityLights.setEnabled(bloomOn);
       const reflAllowed =
         this.lastGraphicsPreset === "high" || this.lastGraphicsPreset === "ultra";
       this.planarReflection?.setEnabled(
@@ -274,9 +288,11 @@ export class FoundryCombatScene {
       );
       this.playerRig.visual.setWorldPbrEnabled(pbrOn);
       this.playerRig.visual.setContactShadowEnabled(aoOn);
+      this.playerRig.visual.setEmissiveBloomEnabled(bloomOn);
       for (const r of this.targetRigs) {
         r.visual.setWorldPbrEnabled(pbrOn);
         r.visual.setContactShadowEnabled(aoOn);
+        r.visual.setEmissiveBloomEnabled(bloomOn);
       }
       const profile = this.arena.setHeroLightingEnabled(isVisualFeatureEnabled(this.visualFeatures, 3));
       applyRenderPipelinePreset(this.app, {
@@ -293,6 +309,7 @@ export class FoundryCombatScene {
     this.vehicleAudio = new VehicleAudio();
     this.combatAudio = new CombatAudio();
     this.vfx = new CombatVfxPool(app);
+    this.vfx.setBloomEmissiveEnabled(initBloom);
 
     this.input = new InputManager({
       onSelectVehicle: (index) => {
@@ -366,6 +383,7 @@ export class FoundryCombatScene {
     const visual = new VehicleVisual(this.app, id, config, !isPlayer, this.assetLoader);
     visual.setWorldPbrEnabled(isVisualFeatureEnabled(this.visualFeatures, 2));
     visual.setContactShadowEnabled(isVisualFeatureEnabled(this.visualFeatures, 4));
+    visual.setEmissiveBloomEnabled(isVisualFeatureEnabled(this.visualFeatures, 6));
     visual.sync(physics, false, 0);
     return {
       id,
@@ -858,6 +876,9 @@ export class FoundryCombatScene {
       dt,
       this.dynamicEvents.getSnapshot()
     );
+    this.dynamicLightRequests.length = 0;
+    this.vfx.collectDynamicLights(this.dynamicLightRequests, this.weapons.mines);
+    this.proximityLights.sync(this.dynamicLightRequests, this.chaseCamera.entity.getPosition());
     this.planarReflection?.update(dt);
     this.vehicleAudio.update(this.playerRig.physics, this.playerRig.config);
 
@@ -947,6 +968,7 @@ export class FoundryCombatScene {
     this.skyboxTex = null;
     this.assetLoader.dispose();
     this.arena.destroy();
+    this.proximityLights.destroy();
     this.planarReflection?.destroy();
     this.cameraFrame?.destroy();
     this.chaseCamera.destroy();

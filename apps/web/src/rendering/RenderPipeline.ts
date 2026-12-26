@@ -210,7 +210,19 @@ export function syncCameraFrame(
     frame.ssao.type = pc.SSAOTYPE_NONE;
   }
 
-  frame.bloom.intensity = 0;
+  const bloomOn = Boolean(visualFeatures && isVisualFeatureEnabled(visualFeatures, 6));
+  if (bloomOn) {
+    const isGarage = Boolean(maxShadowDistance && maxShadowDistance <= 32);
+    // High threshold keeps daylight sand, concrete, walls & sky un-bloomed:
+    // ONLY HDR emissives (> 1.45) glow cleanly (headlights, tail lights, exhaust, fire, neon).
+    frame.bloom.intensity = config.id === "ultra" ? 0.068 : config.id === "high" ? 0.056 : 0.036;
+    frame.bloom.threshold = isGarage ? 1.55 : 1.45;
+    frame.bloom.blurLevel = config.id === "ultra" ? 10 : 8;
+    frame.bloom.highQuality = config.id === "ultra";
+  } else {
+    frame.bloom.intensity = 0;
+  }
+
   frame.grading.enabled = false;
   frame.vignette.enabled = false;
   frame.fringing.enabled = false;

@@ -39,7 +39,7 @@ export const VISUAL_FEATURE_CATALOG: readonly VisualFeatureMeta[] = [
  * Plain URLs enable `1..MAX_IMPLEMENTED_VISUAL_LEVEL` so unfinished flags
  * never alter rendering before their step ships.
  */
-export const MAX_IMPLEMENTED_VISUAL_LEVEL = 5;
+export const MAX_IMPLEMENTED_VISUAL_LEVEL = 6;
 
 export interface VisualFeatureState {
   /** Progressive level label (0..10, or null when using custom `?on=1,3` mask). */

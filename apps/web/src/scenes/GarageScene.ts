@@ -536,6 +536,14 @@ export class GarageScene {
       this.planarReflection?.setEnabled(
         reflAllowed && isVisualFeatureEnabled(this.visualFeatures, 5)
       );
+      const bloomOn = isVisualFeatureEnabled(this.visualFeatures, 6);
+      orangeBar.emissiveIntensity = bloomOn ? 3.6 : 1.8;
+      orangeBar.update();
+      warmLightMat.emissiveIntensity = bloomOn ? 8.5 : 3.0;
+      warmLightMat.update();
+      coolLightMat.emissiveIntensity = bloomOn ? 6.0 : 2.2;
+      coolLightMat.update();
+      this.vehicleVisual?.setEmissiveBloomEnabled(bloomOn);
     };
     this.cameraFrame = createHdrCameraFrame(this.app, this.camera.camera);
     this.planarReflection = this.camera.camera
@@ -667,6 +675,7 @@ export class GarageScene {
     this.vehicleVisual?.applyLoadout(loadout);
     this.vehicleVisual?.setWorldPbrEnabled(isVisualFeatureEnabled(this.visualFeatures, 2));
     this.vehicleVisual?.setContactShadowEnabled(isVisualFeatureEnabled(this.visualFeatures, 4));
+    this.vehicleVisual?.setEmissiveBloomEnabled(isVisualFeatureEnabled(this.visualFeatures, 6));
     this.vehicleVisual?.setWorldBaseY(0.24);
     this.vehicleVisual?.setExhaustPreview(this.exhaustPreview);
   }

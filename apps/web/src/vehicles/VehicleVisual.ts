@@ -159,11 +159,15 @@ export class VehicleVisual {
   private readonly glbPaintMats: pc.StandardMaterial[] = [];
   private readonly glbAccentMats: pc.StandardMaterial[] = [];
   private readonly glbBrakeMats: pc.StandardMaterial[] = [];
+  private readonly glbHeadlightMats: pc.StandardMaterial[] = [];
   private readonly glbRimMats: pc.StandardMaterial[] = [];
   private readonly glbClonedMats: pc.StandardMaterial[] = [];
   private readonly graphicsDevice: pc.GraphicsDevice;
   private readonly worldPbrSetters: Array<(enabled: boolean) => void> = [];
   private worldPbrEnabled = true;
+  private bloomEmissiveEnabled = true;
+  private readonly exhaustLightEntity: pc.Entity;
+  private readonly headlightMatRef: pc.StandardMaterial;
   private readonly contactShadowEntity: pc.Entity;
   private readonly contactShadowTex: pc.Texture;
   private latestLoadout: VehicleLoadout | null = null;
@@ -238,6 +242,7 @@ export class VehicleVisual {
     this.trimMat = darkTrimMat;
     this.flameMat = flameMat;
     this.brakeLightMat = brakeMat;
+    this.headlightMatRef = headlightMat;
     this.materials.push(
       bodyMat,
       darkTrimMat,
@@ -306,6 +311,19 @@ export class VehicleVisual {
     );
     this.flameLeft.enabled = false;
     this.flameRight.enabled = false;
+
+    // LEVEL 6 — Real dynamic rear exhaust boost light painting asphalt & bumper behind car
+    this.exhaustLightEntity = new pc.Entity(`${name}-exhaust-light`);
+    this.exhaustLightEntity.addComponent("light", {
+      type: "point",
+      color: new pc.Color(1.0, 0.52, 0.16),
+      intensity: 3.8,
+      range: 8.5,
+      castShadows: false
+    });
+    this.exhaustLightEntity.setLocalPosition(0, 0.52, (exL.z + exR.z) * 0.5 + 1.05);
+    this.exhaustLightEntity.enabled = false;
+    this.chassisPivot.addChild(this.exhaustLightEntity);
 
     // Subtle chassis underglow point light for player vehicle readability
     this.underglowLight = new pc.Entity(`${name}-underglow`);
@@ -529,13 +547,14 @@ export class VehicleVisual {
               this.glbAccentMats.push(cloned);
             } else if (isBrake) {
               cloned.emissive.set(1.0, 0.08, 0.05);
-              cloned.emissiveIntensity = 0.45;
+              cloned.emissiveIntensity = this.bloomEmissiveEnabled ? 1.9 : 0.45;
               cloned.update();
               this.glbBrakeMats.push(cloned);
             } else if (isHeadlight) {
               cloned.emissive.set(1.0, 0.92, 0.76);
-              cloned.emissiveIntensity = 1.15;
+              cloned.emissiveIntensity = this.bloomEmissiveEnabled ? 6.8 : 1.15;
               cloned.update();
+              this.glbHeadlightMats.push(cloned);
             } else if (isRim) {
               this.glbRimMats.push(cloned);
             }
@@ -780,6 +799,19 @@ export class VehicleVisual {
     this.contactShadowEntity.enabled = enabled;
   }
 
+  setEmissiveBloomEnabled(enabled: boolean): void {
+    this.bloomEmissiveEnabled = enabled;
+    const headVal = enabled ? 6.8 : 1.15;
+    this.headlightMatRef.emissiveIntensity = enabled ? 6.2 : 2.0;
+    this.headlightMatRef.update();
+    for (const m of this.glbHeadlightMats) {
+      m.emissiveIntensity = headVal;
+      m.update();
+    }
+    this.flameMat.emissiveIntensity = enabled ? 10.5 : 3.4;
+    this.flameMat.update();
+  }
+
   sync(state: VehicleSimState, isBraking: boolean, dt: number): void {
     this.root.setPosition(state.x, state.y, state.z);
     this.root.setEulerAngles(0, state.yaw * RAD_TO_DEG, 0);
@@ -822,13 +854,19 @@ export class VehicleVisual {
     }
 
     // Brake light intensity feedback (both placeholder and GLB lenses)
-    const brakeIntensity = isBraking ? 2.6 : 0.45;
+    const brakeIntensity = this.bloomEmissiveEnabled
+      ? isBraking
+        ? 6.4
+        : 1.9
+      : isBraking
+        ? 2.6
+        : 0.45;
     this.brakeLightMat.emissiveIntensity = brakeIntensity;
     for (const mat of this.glbBrakeMats) {
       mat.emissiveIntensity = brakeIntensity;
     }
 
-    // Boost exhaust flames
+    // Boost exhaust flames + dynamic ground light behind tailpipes
     if (state.isBoosting) {
       this.boostFlamePulse += dt * 42;
       const flicker = 0.85 + Math.sin(this.boostFlamePulse) * 0.25;
@@ -836,9 +874,14 @@ export class VehicleVisual {
       this.flameRight.enabled = true;
       this.flameLeft.setLocalScale(0.24, 1.25 * flicker, 0.24);
       this.flameRight.setLocalScale(0.24, 1.25 * flicker, 0.24);
+      this.exhaustLightEntity.enabled = this.bloomEmissiveEnabled;
+      if (this.exhaustLightEntity.light) {
+        this.exhaustLightEntity.light.intensity = 4.2 * flicker;
+      }
     } else {
       this.flameLeft.enabled = false;
       this.flameRight.enabled = false;
+      this.exhaustLightEntity.enabled = false;
     }
   }
 
