@@ -323,6 +323,7 @@ export class MultiplayerArenaScene {
     this.arena.setAoEnabled(isVisualFeatureEnabled(this.visualFeatures, 4));
     const initBloom = isVisualFeatureEnabled(this.visualFeatures, 6);
     this.arena.setBloomEmissiveEnabled(initBloom);
+    this.arena.setVolumetricEnabled(isVisualFeatureEnabled(this.visualFeatures, 7));
     this.dynamicEvents = new DynamicEventController(this.arenaId);
     this.chaseCamera = new ChaseCamera(app, getArenaConfig(this.arenaId).palette.skyHex);
     this.cameraFrame = createHdrCameraFrame(app, this.chaseCamera.entity.camera);
@@ -347,6 +348,8 @@ export class MultiplayerArenaScene {
       this.arena.setBloomEmissiveEnabled(bloomOn);
       this.vfx.setBloomEmissiveEnabled(bloomOn);
       this.proximityLights.setEnabled(bloomOn);
+      const volOn = isVisualFeatureEnabled(this.visualFeatures, 7);
+      this.arena.setVolumetricEnabled(volOn);
       const reflAllowed =
         this.lastGraphicsPreset === "high" || this.lastGraphicsPreset === "ultra";
       this.planarReflection?.setEnabled(
@@ -355,10 +358,12 @@ export class MultiplayerArenaScene {
       this.localVisual.setWorldPbrEnabled(pbrOn);
       this.localVisual.setContactShadowEnabled(aoOn);
       this.localVisual.setEmissiveBloomEnabled(bloomOn);
+      this.localVisual.setVolumetricBeamsEnabled(volOn);
       for (const rig of this.remoteRigs.values()) {
         rig.visual.setWorldPbrEnabled(pbrOn);
         rig.visual.setContactShadowEnabled(aoOn);
         rig.visual.setEmissiveBloomEnabled(bloomOn);
+        rig.visual.setVolumetricBeamsEnabled(volOn);
       }
       const profile = this.arena.setHeroLightingEnabled(isVisualFeatureEnabled(this.visualFeatures, 3));
       applyRenderPipelinePreset(this.app, {
@@ -367,6 +372,7 @@ export class MultiplayerArenaScene {
         camera: this.chaseCamera.entity.camera,
         cameraFrame: this.cameraFrame,
         visualFeatures: this.visualFeatures,
+        volumetricKind: this.arenaId,
         primaryLight: this.arena.primaryKeyLight
       });
       this.arena.setHeroLightingEnabled(isVisualFeatureEnabled(this.visualFeatures, 3));
@@ -383,6 +389,7 @@ export class MultiplayerArenaScene {
     this.localVisual.setWorldPbrEnabled(isVisualFeatureEnabled(this.visualFeatures, 2));
     this.localVisual.setContactShadowEnabled(isVisualFeatureEnabled(this.visualFeatures, 4));
     this.localVisual.setEmissiveBloomEnabled(isVisualFeatureEnabled(this.visualFeatures, 6));
+    this.localVisual.setVolumetricBeamsEnabled(isVisualFeatureEnabled(this.visualFeatures, 7));
     if (this.activeLoadout) {
       this.localVisual.applyLoadout(this.activeLoadout);
     }
@@ -571,6 +578,7 @@ export class MultiplayerArenaScene {
       camera: this.chaseCamera.entity.camera,
       cameraFrame: this.cameraFrame,
       visualFeatures: this.visualFeatures,
+      volumetricKind: this.arenaId,
       primaryLight: this.arena.primaryKeyLight
     });
     this.arena.setHeroLightingEnabled(isVisualFeatureEnabled(this.visualFeatures, 3));
@@ -817,6 +825,7 @@ export class MultiplayerArenaScene {
     visual.setWorldPbrEnabled(isVisualFeatureEnabled(this.visualFeatures, 2));
     visual.setContactShadowEnabled(isVisualFeatureEnabled(this.visualFeatures, 4));
     visual.setEmissiveBloomEnabled(isVisualFeatureEnabled(this.visualFeatures, 6));
+    visual.setVolumetricBeamsEnabled(isVisualFeatureEnabled(this.visualFeatures, 7));
     const simState = createVehicleState(p.sessionId, cfg, p.x, p.y, p.z, p.yaw);
     this.remoteRigs.set(p.sessionId, { vehicleId: vId, visual, simState, alive: p.alive });
   }

@@ -257,6 +257,7 @@ export class FoundryCombatScene {
     this.arena.setAoEnabled(isVisualFeatureEnabled(this.visualFeatures, 4));
     const initBloom = isVisualFeatureEnabled(this.visualFeatures, 6);
     this.arena.setBloomEmissiveEnabled(initBloom);
+    this.arena.setVolumetricEnabled(isVisualFeatureEnabled(this.visualFeatures, 7));
     this.dynamicEvents = new DynamicEventController(this.arenaId);
     this.chaseCamera = new ChaseCamera(app, COLOR_PALETTE.background);
     this.cameraFrame = createHdrCameraFrame(app, this.chaseCamera.entity.camera);
@@ -281,6 +282,8 @@ export class FoundryCombatScene {
       this.arena.setBloomEmissiveEnabled(bloomOn);
       this.vfx.setBloomEmissiveEnabled(bloomOn);
       this.proximityLights.setEnabled(bloomOn);
+      const volOn = isVisualFeatureEnabled(this.visualFeatures, 7);
+      this.arena.setVolumetricEnabled(volOn);
       const reflAllowed =
         this.lastGraphicsPreset === "high" || this.lastGraphicsPreset === "ultra";
       this.planarReflection?.setEnabled(
@@ -289,10 +292,12 @@ export class FoundryCombatScene {
       this.playerRig.visual.setWorldPbrEnabled(pbrOn);
       this.playerRig.visual.setContactShadowEnabled(aoOn);
       this.playerRig.visual.setEmissiveBloomEnabled(bloomOn);
+      this.playerRig.visual.setVolumetricBeamsEnabled(volOn);
       for (const r of this.targetRigs) {
         r.visual.setWorldPbrEnabled(pbrOn);
         r.visual.setContactShadowEnabled(aoOn);
         r.visual.setEmissiveBloomEnabled(bloomOn);
+        r.visual.setVolumetricBeamsEnabled(volOn);
       }
       const profile = this.arena.setHeroLightingEnabled(isVisualFeatureEnabled(this.visualFeatures, 3));
       applyRenderPipelinePreset(this.app, {
@@ -301,6 +306,7 @@ export class FoundryCombatScene {
         camera: this.chaseCamera.entity.camera,
         cameraFrame: this.cameraFrame,
         visualFeatures: this.visualFeatures,
+        volumetricKind: this.arenaId,
         primaryLight: this.arena.primaryKeyLight
       });
       this.arena.setHeroLightingEnabled(isVisualFeatureEnabled(this.visualFeatures, 3));
@@ -384,6 +390,7 @@ export class FoundryCombatScene {
     visual.setWorldPbrEnabled(isVisualFeatureEnabled(this.visualFeatures, 2));
     visual.setContactShadowEnabled(isVisualFeatureEnabled(this.visualFeatures, 4));
     visual.setEmissiveBloomEnabled(isVisualFeatureEnabled(this.visualFeatures, 6));
+    visual.setVolumetricBeamsEnabled(isVisualFeatureEnabled(this.visualFeatures, 7));
     visual.sync(physics, false, 0);
     return {
       id,
@@ -538,6 +545,7 @@ export class FoundryCombatScene {
       camera: this.chaseCamera.entity.camera,
       cameraFrame: this.cameraFrame,
       visualFeatures: this.visualFeatures,
+      volumetricKind: this.arenaId,
       primaryLight: this.arena.primaryKeyLight
     });
     this.arena.setHeroLightingEnabled(isVisualFeatureEnabled(this.visualFeatures, 3));

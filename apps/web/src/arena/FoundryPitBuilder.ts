@@ -15,6 +15,7 @@ import {
   applyLightingProfile,
   type SceneLightingProfile
 } from "../rendering/HeroLighting";
+import { makeSoftBeamConeTexture } from "../rendering/VolumetricAtmosphere";
 
 const RAD_TO_DEG = 180 / Math.PI;
 
@@ -481,6 +482,7 @@ export class FoundryPitBuilder {
   private readonly instancedArch: InstancedArenaArchitecture;
   private readonly aoDecalGroup: pc.Entity;
   private readonly aoDecalMat: pc.StandardMaterial;
+  private readonly floodBeamGroup: pc.Entity;
   private readonly worldPbrSetters: Array<(enabled: boolean) => void> = [];
   private animTime = 0;
   private entityCount = 0;
@@ -840,6 +842,53 @@ export class FoundryPitBuilder {
       attachWorldPbrShader(dev, barrierMat, { kind: "metal", arenaId }, true)
     );
 
+    // LEVEL 7 — Soft volumetric down-cones on all 4 central-platform tripod floodlights
+    const beamTex = makeSoftBeamConeTexture(app.graphicsDevice);
+    this.ownedTextures.push(beamTex);
+    const floodBeamMat = new pc.StandardMaterial();
+    floodBeamMat.diffuse = new pc.Color(0, 0, 0);
+    floodBeamMat.emissive =
+      arenaId === "neon_district"
+        ? new pc.Color(0.55, 0.85, 1.0)
+        : arenaId === "frostbite"
+          ? new pc.Color(0.8, 0.94, 1.0)
+          : new pc.Color(1.0, 0.88, 0.68);
+    floodBeamMat.emissiveMap = beamTex;
+    floodBeamMat.emissiveIntensity = 0.65;
+    floodBeamMat.opacityMap = beamTex;
+    floodBeamMat.opacityMapChannel = "a";
+    floodBeamMat.opacity = 0.14;
+    floodBeamMat.blendType = pc.BLEND_ADDITIVEALPHA;
+    floodBeamMat.depthWrite = false;
+    floodBeamMat.cull = pc.CULLFACE_NONE;
+    floodBeamMat.useLighting = false;
+    floodBeamMat.update();
+    this.materials.push(floodBeamMat);
+
+    this.floodBeamGroup = new pc.Entity("arena-flood-beams");
+    this.floodBeamGroup.enabled = false;
+    this.root.addChild(this.floodBeamGroup);
+    for (const fl of FOUNDRY_PIT_LAYOUT.floodlights) {
+      const beam = new pc.Entity(`${fl.id}-beam`);
+      beam.addComponent("render", {
+        type: "cone",
+        material: floodBeamMat,
+        castShadows: false,
+        receiveShadows: false
+      });
+      const inwardX = fl.x > 0 ? -2.8 : 2.8;
+      const inwardZ = fl.z > 0 ? -2.8 : 2.8;
+      beam.setPosition(
+        fl.x + inwardX,
+        FOUNDRY_PIT_LAYOUT.platformHeight + 1.65,
+        fl.z + inwardZ
+      );
+      beam.lookAt(0, FOUNDRY_PIT_LAYOUT.platformHeight, 0);
+      beam.rotateLocal(90, 0, 0);
+      beam.setLocalScale(4.6, 8.2, 4.6);
+      this.floodBeamGroup.addChild(beam);
+    }
+
     if (this.assetLoader) {
       void this.loadBiomeTextures(
         floorMat,
@@ -876,6 +925,10 @@ export class FoundryPitBuilder {
     this.sparkMatRef.update();
     this.boostMat.emissiveIntensity = enabled ? 2.8 : 1.5;
     this.boostMat.update();
+  }
+
+  setVolumetricEnabled(enabled: boolean): void {
+    this.floodBeamGroup.enabled = enabled;
   }
 
   setWorldPbrEnabled(enabled: boolean): void {

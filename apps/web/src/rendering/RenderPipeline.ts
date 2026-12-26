@@ -11,6 +11,10 @@ import {
   isVisualFeatureEnabled,
   type VisualFeatureState
 } from "./VisualFeatures";
+import {
+  getVolumetricFogProfile,
+  type VolumetricSceneKind
+} from "./VolumetricAtmosphere";
 
 export interface RenderPipelineOptions {
   readonly preset: GraphicsPreset;
@@ -19,6 +23,7 @@ export interface RenderPipelineOptions {
   readonly camera?: pc.CameraComponent | null;
   readonly cameraFrame?: pc.CameraFrame | null;
   readonly visualFeatures?: VisualFeatureState | null;
+  readonly volumetricKind?: VolumetricSceneKind;
   readonly primaryLight?: pc.LightComponent | null;
   /** Optional scene-specific shadow distance ceiling (e.g., tighter frustum inside Garage). */
   readonly maxShadowDistance?: number;
@@ -172,7 +177,9 @@ export function syncCameraFrame(
   exposure: number,
   toneMapping: number,
   visualFeatures?: VisualFeatureState | null,
-  maxShadowDistance?: number
+  maxShadowDistance?: number,
+  primaryLight?: pc.LightComponent | null,
+  volumetricKind?: VolumetricSceneKind
 ): void {
   if (!frame) return;
   const app = frame.cameraComponent.system.app;
@@ -226,7 +233,34 @@ export function syncCameraFrame(
   frame.grading.enabled = false;
   frame.vignette.enabled = false;
   frame.fringing.enabled = false;
-  frame.volumetricFog.enabled = false;
+
+  const volOn =
+    Boolean(visualFeatures && isVisualFeatureEnabled(visualFeatures, 7)) &&
+    (config.id === "high" || config.id === "ultra") &&
+    Boolean(primaryLight && primaryLight.castShadows);
+  if (volOn && primaryLight) {
+    const vp = getVolumetricFogProfile(
+      volumetricKind ?? (maxShadowDistance && maxShadowDistance <= 32 ? "garage" : "foundry_pit")
+    );
+    frame.volumetricFog.enabled = true;
+    frame.volumetricFog.light = primaryLight;
+    frame.volumetricFog.tint.set(vp.tintRgb[0], vp.tintRgb[1], vp.tintRgb[2]);
+    frame.volumetricFog.ambientColor.set(vp.ambientRgb[0], vp.ambientRgb[1], vp.ambientRgb[2]);
+    frame.volumetricFog.density = vp.density;
+    frame.volumetricFog.heightBase = vp.heightBase;
+    frame.volumetricFog.heightFalloff = vp.heightFalloff;
+    frame.volumetricFog.extinction = vp.extinction;
+    frame.volumetricFog.anisotropy = vp.anisotropy;
+    frame.volumetricFog.intensity = vp.intensity;
+    frame.volumetricFog.ambientIntensity = vp.ambientIntensity;
+    frame.volumetricFog.maxDistance = vp.maxDistance;
+    frame.volumetricFog.steps = config.id === "ultra" ? 28 : 18;
+    frame.volumetricFog.scale = 0.5;
+  } else {
+    frame.volumetricFog.enabled = false;
+    frame.volumetricFog.light = null;
+  }
+
   frame.debug = null;
 
   if (visualFeatures && typeof window !== "undefined") {
@@ -265,6 +299,11 @@ export function applyRenderPipelinePreset(
     app.scene.exposure = options.exposure;
   }
 
+  // Configure shadow light FIRST so VolumetricFogEffect sees `castShadows === true` on frame 1.
+  if (options.primaryLight) {
+    configurePrimaryShadowLight(options.primaryLight, config, options.maxShadowDistance);
+  }
+
   if (options.cameraFrame) {
     syncCameraFrame(
       options.cameraFrame,
@@ -272,12 +311,10 @@ export function applyRenderPipelinePreset(
       options.exposure,
       toneMapping,
       options.visualFeatures,
-      options.maxShadowDistance
+      options.maxShadowDistance,
+      options.primaryLight,
+      options.volumetricKind
     );
-  }
-
-  if (options.primaryLight) {
-    configurePrimaryShadowLight(options.primaryLight, config, options.maxShadowDistance);
   }
 
   return config;

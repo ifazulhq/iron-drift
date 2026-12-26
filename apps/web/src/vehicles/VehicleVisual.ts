@@ -18,6 +18,7 @@ import {
 } from "@iron-drift/shared";
 import type { AssetLoader } from "../assets/AssetLoader";
 import { attachWorldPbrShader } from "../rendering/WorldPbrShaders";
+import { makeSoftBeamConeTexture } from "../rendering/VolumetricAtmosphere";
 
 const RAD_TO_DEG = 180 / Math.PI;
 
@@ -168,6 +169,8 @@ export class VehicleVisual {
   private bloomEmissiveEnabled = true;
   private readonly exhaustLightEntity: pc.Entity;
   private readonly headlightMatRef: pc.StandardMaterial;
+  private readonly headlightConesGroup: pc.Entity;
+  private readonly beamConeTex: pc.Texture;
   private readonly contactShadowEntity: pc.Entity;
   private readonly contactShadowTex: pc.Texture;
   private latestLoadout: VehicleLoadout | null = null;
@@ -275,6 +278,42 @@ export class VehicleVisual {
     addPart(this.proceduralGroup, "headlight-r", "box", headlightMat, lightX, lightY, frontZ, 0.36, 0.12, 0.08);
     addPart(this.proceduralGroup, "brakelight-l", "box", brakeMat, -lightX, lightY + 0.05, rearZ, 0.42, 0.12, 0.08);
     addPart(this.proceduralGroup, "brakelight-r", "box", brakeMat, lightX, lightY + 0.05, rearZ, 0.42, 0.12, 0.08);
+
+    // LEVEL 7 — Twin soft additive volumetric headlight beam cones ahead of the car
+    this.beamConeTex = makeSoftBeamConeTexture(this.graphicsDevice);
+    const beamMat = new pc.StandardMaterial();
+    beamMat.diffuse = new pc.Color(0, 0, 0);
+    beamMat.emissive = new pc.Color(1.0, 0.92, 0.76);
+    beamMat.emissiveMap = this.beamConeTex;
+    beamMat.emissiveIntensity = 0.52;
+    beamMat.opacityMap = this.beamConeTex;
+    beamMat.opacityMapChannel = "a";
+    beamMat.opacity = 0.16;
+    beamMat.blendType = pc.BLEND_ADDITIVEALPHA;
+    beamMat.depthWrite = false;
+    beamMat.cull = pc.CULLFACE_NONE;
+    beamMat.useLighting = false;
+    beamMat.update();
+    this.materials.push(beamMat);
+
+    this.headlightConesGroup = new pc.Entity(`${name}-headlight-beams`);
+    this.headlightConesGroup.enabled = false;
+    this.chassisPivot.addChild(this.headlightConesGroup);
+    const beamLen = 9.2;
+    for (const side of [-1, 1]) {
+      const cone = new pc.Entity(`${name}-beam-${side > 0 ? "r" : "l"}`);
+      cone.addComponent("render", {
+        type: "cone",
+        material: beamMat,
+        castShadows: false,
+        receiveShadows: false
+      });
+      // Apex at headlight, widening forward along -Z and pitching slightly downward onto road
+      cone.setLocalPosition(side * lightX * 0.95, lightY - 0.18, frontZ - beamLen * 0.48);
+      cone.setLocalEulerAngles(84, 0, 0);
+      cone.setLocalScale(2.1, beamLen, 1.3);
+      this.headlightConesGroup.addChild(cone);
+    }
 
     // Exhaust flames (hidden unless boosting)
     const exL = config.attachments.exhaustLeft;
@@ -812,6 +851,10 @@ export class VehicleVisual {
     this.flameMat.update();
   }
 
+  setVolumetricBeamsEnabled(enabled: boolean): void {
+    this.headlightConesGroup.enabled = enabled;
+  }
+
   sync(state: VehicleSimState, isBraking: boolean, dt: number): void {
     this.root.setPosition(state.x, state.y, state.z);
     this.root.setEulerAngles(0, state.yaw * RAD_TO_DEG, 0);
@@ -894,6 +937,7 @@ export class VehicleVisual {
       mat.destroy();
     }
     this.contactShadowTex.destroy();
+    this.beamConeTex.destroy();
     this.root.destroy();
   }
 }
