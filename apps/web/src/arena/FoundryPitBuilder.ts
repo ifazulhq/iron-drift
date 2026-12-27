@@ -17,6 +17,8 @@ import {
 } from "../rendering/HeroLighting";
 import { makeSoftBeamConeTexture } from "../rendering/VolumetricAtmosphere";
 import { ArenaSubsurfaceBanners } from "../rendering/SpecialtyShaders";
+import { ProceduralSkyDome } from "../rendering/SkyDome";
+import { RealisticSkylineBuilder } from "./RealisticSkylines";
 
 const RAD_TO_DEG = 180 / Math.PI;
 
@@ -284,11 +286,11 @@ const BIOMES: Readonly<Record<ArenaId, BiomeSpec>> = {
     sunAngles: [46, -32],
     rimRgb: [0.92, 0.38, 1.0],
     rimIntensity: 0.9,
-    // Wet glossy rain-slick tarmac reflecting Shanghai Bund night skyline
-    floor: { cat: "arena", name: "asphalt_pit_lane", rx: 14, ry: 14, bump: 0.6, tintHex: "#8C92A0", metalness: 0.22, gloss: 0.72 },
-    track: { cat: "arena", name: "concrete_wall_005", rx: 2, ry: 14, bump: 0.45, tintHex: "#7A8396", metalness: 0.18, gloss: 0.68 },
-    wall: { cat: "arena", name: "concrete_wall_005", rx: 8, ry: 1.6, bump: 0.85, tintHex: "#9DA4B2", metalness: 0.12, gloss: 0.8 },
-    bunker: { cat: "arena", name: "concrete_wall_005", rx: 3, ry: 1.3, bump: 0.9, tintHex: "#A8AFBC", metalness: 0.15, gloss: 0.78 },
+    // Wet dark rain-slick charcoal tarmac reflecting cyan/magenta skyline cleanly
+    floor: { cat: "arena", name: "asphalt_pit_lane", rx: 14, ry: 14, bump: 0.65, tintHex: "#383F4C", metalness: 0.18, gloss: 0.62 },
+    track: { cat: "arena", name: "concrete_wall_005", rx: 2, ry: 14, bump: 0.45, tintHex: "#444C5C", metalness: 0.14, gloss: 0.62 },
+    wall: { cat: "arena", name: "concrete_wall_005", rx: 8, ry: 1.6, bump: 0.85, tintHex: "#626B7C", metalness: 0.12, gloss: 0.78 },
+    bunker: { cat: "arena", name: "concrete_wall_005", rx: 3, ry: 1.3, bump: 0.9, tintHex: "#6D7688", metalness: 0.15, gloss: 0.76 },
     deck: { cat: "garage", name: "metal_plate_02", rx: 6, ry: 6, bump: 0.55, tintHex: "#9AA8BA", metalness: 0.8, gloss: 0.65 },
     ramp: { cat: "garage", name: "metal_plate_02", rx: 2.5, ry: 3, bump: 0.5, tintHex: "#8E9CAE", metalness: 0.75, gloss: 0.68 },
     grate: { cat: "arena", name: "metal_grate_rusty", rx: 4, ry: 4, bump: 0.9, tintHex: "#A8C0D8", metalness: 0.78, gloss: 0.65 },
@@ -482,6 +484,8 @@ export class FoundryPitBuilder {
   private readonly overheadProps: pc.Entity[] = [];
   private readonly instancedArch: InstancedArenaArchitecture;
   private readonly sssBanners: ArenaSubsurfaceBanners;
+  private readonly skyDome: ProceduralSkyDome;
+  private readonly realisticSkyline: RealisticSkylineBuilder;
   private readonly heatShimmerRings: pc.Entity[] = [];
   private readonly heatShimmerMat: pc.StandardMaterial;
   private specialtyEnabled = true;
@@ -773,6 +777,12 @@ export class FoundryPitBuilder {
 
     // LEVEL 1 — GPU-instanced biome & industrial architecture (3 depth layers)
     this.instancedArch = new InstancedArenaArchitecture(app, this.root, arenaId, true);
+
+    // Real-world procedural HDR cloud sky dome (fixes black Frostbite sky + Foundry/Desert/Neon clouds)
+    this.skyDome = new ProceduralSkyDome(app, this.root, arenaId);
+
+    // Real-world 360° displaced alpine mountains, stratified desert mesas, glass skyscrapers & steel-mill halls
+    this.realisticSkyline = new RealisticSkylineBuilder(app, this.root, arenaId);
 
     // LEVEL 8 — Backlit subsurface-translucent warning banners + furnace heat-shimmer rings
     this.sssBanners = new ArenaSubsurfaceBanners(app, this.root, arenaId, true);
@@ -1569,51 +1579,51 @@ export class FoundryPitBuilder {
     plumeGroup.enabled = false;
     this.root.addChild(plumeGroup);
 
-    // 16 jagged, licking real flame-tongue billboards arranged across the molten pit
-    for (let i = 0; i < 16; i++) {
-      const ang = (i / 16) * Math.PI * 2;
-      const rad = i < 4 ? 0.8 : i < 10 ? 2.2 : 3.6;
+    // 10 crisp licking real flame-tongue billboards (trimmed from 16 to cut active-furnace overdraw)
+    for (let i = 0; i < 10; i++) {
+      const ang = (i / 10) * Math.PI * 2;
+      const rad = i < 3 ? 0.9 : i < 7 ? 2.1 : 3.2;
       const b = new pc.Entity(`furnace-flame-${i}`);
       b.addComponent("render", { type: "plane", material: fireMat, castShadows: false, receiveShadows: false });
       plumeGroup.addChild(b);
       this.fireBillboards.push({
         entity: b,
-        phase: (i * 0.19) % 1,
-        speed: 1.05 + (i % 4) * 0.22,
+        phase: (i * 0.23) % 1,
+        speed: 1.15 + (i % 3) * 0.24,
         offsetX: Math.cos(ang) * rad,
         offsetZ: Math.sin(ang) * rad,
-        baseWidth: 3.4 + (i % 3) * 1.1,
-        baseHeight: 5.8 + (i % 4) * 1.45,
-        swayPhase: i * 1.37
+        baseWidth: 3.0 + (i % 3) * 0.95,
+        baseHeight: 5.4 + (i % 3) * 1.4,
+        swayPhase: i * 1.47
       });
     }
 
-    // 24 tiny fast-rising glowing ember sparks spiraling above the blaze
-    for (let i = 0; i < 24; i++) {
+    // 14 tiny sharp fast-rising glowing ember sparks (prevents huge round bokeh blobs)
+    for (let i = 0; i < 14; i++) {
       const s = new pc.Entity(`furnace-spark-${i}`);
       s.addComponent("render", { type: "plane", material: sparkMat, castShadows: false, receiveShadows: false });
       plumeGroup.addChild(s);
       this.emberSparks.push({
         entity: s,
-        phase: (i * 0.13) % 1,
-        speed: 0.72 + (i % 5) * 0.16,
-        radius: 0.9 + (i % 6) * 0.72,
-        angle: (i / 24) * Math.PI * 2,
-        spinSpeed: (i % 2 === 0 ? 1 : -1) * (0.8 + (i % 3) * 0.4)
+        phase: (i * 0.17) % 1,
+        speed: 0.85 + (i % 4) * 0.18,
+        radius: 0.8 + (i % 5) * 0.68,
+        angle: (i / 14) * Math.PI * 2,
+        spinSpeed: (i % 2 === 0 ? 1 : -1) * (0.9 + (i % 3) * 0.4)
       });
     }
 
-    // 8 dark billowing heat-smoke plumes curling upward past the flame tips
-    for (let i = 0; i < 8; i++) {
+    // 5 dark billowing heat-smoke plumes curling upward past the flame tips
+    for (let i = 0; i < 5; i++) {
       const sm = new pc.Entity(`furnace-smoke-${i}`);
       sm.addComponent("render", { type: "plane", material: smokeMat, castShadows: false, receiveShadows: false });
       plumeGroup.addChild(sm);
       this.furnaceSmoke.push({
         entity: sm,
-        phase: i / 8,
-        speed: 0.34 + (i % 3) * 0.08,
-        offsetX: Math.cos(i * 0.9) * 1.8,
-        offsetZ: Math.sin(i * 0.9) * 1.8
+        phase: i / 5,
+        speed: 0.36 + (i % 3) * 0.08,
+        offsetX: Math.cos(i * 1.1) * 1.6,
+        offsetZ: Math.sin(i * 1.1) * 1.6
       });
     }
 
@@ -1731,68 +1741,11 @@ export class FoundryPitBuilder {
       }
     }
 
-    // Biome-specific real-world distant skyline beyond perimeter walls
-    if (this.biome.skylineKind === "city") {
-      const towers: ReadonlyArray<[number, number, number, number, number]> = [
-        [-88, -88, 16, 62, 16],
-        [-42, -98, 22, 84, 18],
-        [18, -96, 18, 72, 16],
-        [78, -90, 20, 92, 18],
-        [98, -22, 16, 68, 22],
-        [94, 48, 20, 58, 18],
-        [-96, 26, 18, 74, 20],
-        [-78, 92, 22, 66, 18],
-        [36, 98, 24, 80, 18]
-      ];
-      towers.forEach(([x, z, w, h, d], i) => {
-        const t = this.addMesh(`city-tower-${i}`, "box", skylineMat, x, h * 0.5, z, w, h, d, 0, 0, 0, this.root, false, false);
-        const strip = this.addMesh(`city-strip-${i}`, "box", hazardMat, x, h - 2.2, z, w + 0.3, 0.7, d + 0.3, 0, 0, 0, this.root, false, false);
-        this.overheadProps.push(t, strip);
-      });
-    } else if (this.biome.skylineKind === "mesa") {
-      const mesas: ReadonlyArray<[number, number, number, number, number]> = [
-        [-92, -88, 44, 28, 32],
-        [0, -108, 62, 34, 28],
-        [92, -84, 42, 24, 38],
-        [106, 18, 32, 30, 56],
-        [-106, 22, 34, 26, 52],
-        [78, 98, 48, 22, 30],
-        [-80, 98, 46, 26, 30]
-      ];
-      mesas.forEach(([x, z, w, h, d], i) => {
-        const m = this.addMesh(`mesa-${i}`, "box", skylineMat, x, h * 0.5 - 2, z, w, h, d, 0, i * 19, 0, this.root, false, false);
-        this.overheadProps.push(m);
-      });
-    } else if (this.biome.skylineKind === "peaks") {
-      const peaks: ReadonlyArray<[number, number, number, number]> = [
-        [-96, -86, 46, 44],
-        [-18, -112, 54, 52],
-        [84, -92, 50, 48],
-        [110, 12, 48, 42],
-        [-110, 18, 48, 46],
-        [76, 100, 44, 38],
-        [-72, 104, 46, 42]
-      ];
-      peaks.forEach(([x, z, r, h], i) => {
-        const p = this.addMesh(`peak-${i}`, "cone", skylineMat, x, h * 0.5 - 2, z, r, h, r, 0, i * 27, 0, this.root, false, false);
-        this.overheadProps.push(p);
-      });
-    } else {
-      const stackCoords: ReadonlyArray<[number, number, number, number]> = [
-        [-86, -86, 6.2, 38],
-        [86, -86, 5.4, 34],
-        [-86, 86, 5.8, 32],
-        [86, 86, 6.6, 42],
-        [0, -98, 9.5, 26],
-        [-98, 0, 8.0, 22]
-      ];
-      for (let i = 0; i < stackCoords.length; i++) {
-        const sc = stackCoords[i];
-        if (!sc) continue;
-        const stack = this.addMesh(`vent-stack-${i}`, "cylinder", ribMat, sc[0], sc[3] * 0.5, sc[1], sc[2], sc[3], sc[2], 0, 0, 0, this.root, false, false);
-        this.overheadProps.push(stack);
-      }
-    }
+    // Legacy flat box/cone skylines removed — RealisticSkylineBuilder renders sculpted
+    // alpine mountains, stratified red-rock mesas, glass curtain-wall skyscrapers,
+    // and corrugated heavy industrial steel mills + banded smokestacks.
+    void skylineMat;
+    void hazardMat;
 
     const ventOrigins: ReadonlyArray<[number, number, number]> = [
       [-18, 0.6, -18],
@@ -1836,6 +1789,7 @@ export class FoundryPitBuilder {
   ): void {
     this.animTime += dt;
     this.coreControlRing.enabled = showCoreRing;
+    this.skyDome.update(dt, cameraPos);
 
     if (dynamicSnap) {
       for (let i = 0; i < this.movingBarrierMeshes.length; i++) {
@@ -1927,8 +1881,8 @@ export class FoundryPitBuilder {
         );
         sp.entity.lookAt(cameraPos);
         sp.entity.rotateLocal(90, 0, 0);
-        const sc = (0.28 + (1 - sp.phase) * 0.24) * (0.85 + Math.sin(this.animTime * 18 + i) * 0.25);
-        sp.entity.setLocalScale(sc, 1, sc * 2.1);
+        const sc = (0.09 + (1 - sp.phase) * 0.1) * (0.85 + Math.sin(this.animTime * 18 + i) * 0.22);
+        sp.entity.setLocalScale(sc, 1, sc * 2.6);
       }
 
       // Billowing dark heat smoke curling high above the flames
@@ -2025,6 +1979,8 @@ export class FoundryPitBuilder {
     this.destroyed = true;
     this.instancedArch.destroy();
     this.sssBanners.destroy();
+    this.realisticSkyline.destroy();
+    this.skyDome.destroy();
     for (const mat of this.materials) mat.destroy();
     for (const mesh of this.meshes) mesh.destroy();
     for (const tex of this.ownedTextures) tex.destroy();

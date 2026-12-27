@@ -263,15 +263,116 @@ function makeSupplyCrateTex(device: pc.GraphicsDevice, spec: WeaponVisualSpec): 
   return tex;
 }
 
+interface MuzzleFlashSlot {
+  group: pc.Entity;
+  starA: pc.Entity;
+  starB: pc.Entity;
+  smoke: pc.Entity;
+  light: pc.LightComponent;
+  starMat: pc.StandardMaterial;
+  smokeMat: pc.StandardMaterial;
+  age: number;
+  duration: number;
+  isRocket: boolean;
+  active: boolean;
+}
+
+interface ImpactSpark {
+  entity: pc.Entity;
+  vx: number;
+  vy: number;
+  vz: number;
+}
+
+interface ImpactBurstSlot {
+  group: pc.Entity;
+  flash: pc.Entity;
+  dust: pc.Entity;
+  sparks: ImpactSpark[];
+  flashMat: pc.StandardMaterial;
+  sparkMat: pc.StandardMaterial;
+  dustMat: pc.StandardMaterial;
+  age: number;
+  duration: number;
+  active: boolean;
+}
+
+interface RocketTrailPuff {
+  entity: pc.Entity;
+  age: number;
+  life: number;
+  active: boolean;
+}
+
+interface TrackedProjectilePos {
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vz: number;
+  kind: ProjectileState["kind"];
+}
+
+/**
+ * Generates a sharp jagged multi-spike incandescent muzzle-flash starburst texture.
+ */
+function makeMuzzleStarTex(device: pc.GraphicsDevice): pc.Texture {
+  const s = 128;
+  const can = document.createElement("canvas");
+  can.width = s;
+  can.height = s;
+  const ctx = can.getContext("2d");
+  if (ctx) {
+    ctx.clearRect(0, 0, s, s);
+    ctx.translate(64, 64);
+    const spikes = 7;
+    const g = ctx.createRadialGradient(0, 0, 2, 0, 0, 60);
+    g.addColorStop(0.0, "rgba(255,255,245,1)");
+    g.addColorStop(0.28, "rgba(255,215,110,0.95)");
+    g.addColorStop(0.62, "rgba(255,105,18,0.55)");
+    g.addColorStop(1.0, "rgba(255,40,0,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    for (let i = 0; i < spikes * 2; i++) {
+      const ang = (i / (spikes * 2)) * Math.PI * 2;
+      const r = i % 2 === 0 ? 58 - (i % 4) * 6 : 16 + (i % 3) * 4;
+      const px = Math.cos(ang) * r;
+      const py = Math.sin(ang) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+  }
+  const tex = new pc.Texture(device, {
+    width: s,
+    height: s,
+    format: pc.PIXELFORMAT_RGBA8,
+    mipmaps: true
+  });
+  tex.setSource(can);
+  tex.addressU = pc.ADDRESS_CLAMP_TO_EDGE;
+  tex.addressV = pc.ADDRESS_CLAMP_TO_EDGE;
+  return tex;
+}
+
 /**
  * Zero-allocation runtime object pool for combat projectiles, mines,
  * grounded military/foundry tactical supply-drop crates (distinct 3D payloads
  * with stenciled armor plating + vertical hologram beacon beams),
+ * realistic gunfire VFX (stretched dual-layer tracers, muzzle blasts + smoke,
+ * rocket exhaust trails, ballistic impact spark showers),
  * cinematic pickup claim bursts, and layered explosions.
  */
 export class CombatVfxPool {
   private readonly bolts: pc.Entity[] = [];
   private readonly rockets: pc.Entity[] = [];
+  private readonly muzzleFlashes: MuzzleFlashSlot[] = [];
+  private readonly impacts: ImpactBurstSlot[] = [];
+  private readonly rocketTrails: RocketTrailPuff[] = [];
+  private readonly prevProjectiles = new Map<string, TrackedProjectilePos>();
+  private rocketTrailCursor = 0;
+  private trailEmitAccum = 0;
   private readonly mines: pc.Entity[] = [];
   private readonly mineHalos: pc.Entity[] = [];
   private readonly pickupRigs: PickupCrateRig[] = [];
@@ -282,8 +383,10 @@ export class CombatVfxPool {
   private readonly ownedTextures: pc.Texture[] = [];
 
   private readonly boltMat: pc.StandardMaterial;
+  private readonly boltCoreMat: pc.StandardMaterial;
   private readonly rocketBodyMat: pc.StandardMaterial;
   private readonly rocketFlameMat: pc.StandardMaterial;
+  private readonly trailSmokeMat: pc.StandardMaterial;
   private readonly mineArmedMat: pc.StandardMaterial;
   private readonly mineIdleMat: pc.StandardMaterial;
   private readonly crateSteelDarkMat: pc.StandardMaterial;
@@ -301,11 +404,23 @@ export class CombatVfxPool {
     const fireTex = makeRadialSoftTex(dev, "rgba(255,245,200,0.95)", "rgba(255,115,28,0.52)");
     const smokeTex = makeRadialSoftTex(dev, "rgba(85,88,92,0.62)", "rgba(42,44,48,0.28)");
     const beamTex = makeBeamGradientTex(dev);
-    this.ownedTextures.push(fireTex, smokeTex, beamTex);
+    const muzzleTex = makeMuzzleStarTex(dev);
+    this.ownedTextures.push(fireTex, smokeTex, beamTex, muzzleTex);
 
-    this.boltMat = makeGlowMat("#FFF6D6", "#FFB43B", 4.2, true);
+    this.boltMat = makeGlowMat("#FFB940", "#FF7B1A", 5.2, true);
+    this.boltCoreMat = makeGlowMat("#FFFFFF", "#FFF8D8", 9.5, true);
     this.rocketBodyMat = makeGlowMat("#40464E", "#E87532", 0.55);
     this.rocketFlameMat = makeGlowMat("#FFE6B3", "#FF7B1A", 3.6, true);
+    this.trailSmokeMat = new pc.StandardMaterial();
+    this.trailSmokeMat.diffuse = new pc.Color(0.58, 0.58, 0.6);
+    this.trailSmokeMat.emissive = new pc.Color(0.18, 0.16, 0.15);
+    this.trailSmokeMat.opacityMap = smokeTex;
+    this.trailSmokeMat.opacityMapChannel = "a";
+    this.trailSmokeMat.opacity = 0.42;
+    this.trailSmokeMat.blendType = pc.BLEND_NORMAL;
+    this.trailSmokeMat.depthWrite = false;
+    this.trailSmokeMat.cull = pc.CULLFACE_NONE;
+    this.trailSmokeMat.update();
     this.mineArmedMat = makeGlowMat("#E44949", "#FF2424", 3.2);
     this.mineIdleMat = makeGlowMat("#4D545C", "#E87532", 0.7);
     this.crateSteelDarkMat = makeMetalMat("#1F2429", 0.78, 0.42);
@@ -314,8 +429,10 @@ export class CombatVfxPool {
 
     this.sharedMaterials.push(
       this.boltMat,
+      this.boltCoreMat,
       this.rocketBodyMat,
       this.rocketFlameMat,
+      this.trailSmokeMat,
       this.mineArmedMat,
       this.mineIdleMat,
       this.crateSteelDarkMat,
@@ -348,14 +465,171 @@ export class CombatVfxPool {
     const coilRingMesh = pc.createTorus(dev, { ringRadius: 0.16, tubeRadius: 0.025, segments: 20, sides: 8 });
     this.ownedMeshes.push(shockwaveMesh, claimRingMesh, mineHaloMesh, coilRingMesh);
 
-    // Preallocate sleek additive autocannon tracer bolts (48)
+    // Preallocate stretched dual-layer incandescent autocannon tracer rounds (48)
     for (let i = 0; i < 48; i++) {
-      const e = new pc.Entity(`vfx-bolt-${i}`);
-      e.addComponent("render", { type: "capsule", material: this.boltMat, castShadows: false, receiveShadows: false });
-      e.setLocalScale(0.11, 0.11, 1.85);
-      e.enabled = false;
-      app.root.addChild(e);
-      this.bolts.push(e);
+      const group = new pc.Entity(`vfx-bolt-${i}`);
+      const outer = new pc.Entity(`vfx-bolt-outer-${i}`);
+      outer.addComponent("render", { type: "capsule", material: this.boltMat, castShadows: false, receiveShadows: false });
+      outer.setLocalScale(0.14, 2.35, 0.14);
+      group.addChild(outer);
+
+      const core = new pc.Entity(`vfx-bolt-core-${i}`);
+      core.addComponent("render", { type: "capsule", material: this.boltCoreMat, castShadows: false, receiveShadows: false });
+      core.setLocalScale(0.055, 1.55, 0.055);
+      core.setLocalPosition(0, 0.25, 0);
+      group.addChild(core);
+
+      group.enabled = false;
+      app.root.addChild(group);
+      this.bolts.push(group);
+    }
+
+    // Preallocate muzzle flash starburst + point-light flash + gunsmoke puffs (16)
+    for (let i = 0; i < 16; i++) {
+      const group = new pc.Entity(`vfx-muzzle-${i}`);
+      group.enabled = false;
+
+      const starMat = new pc.StandardMaterial();
+      starMat.diffuse = new pc.Color(0, 0, 0);
+      starMat.emissive = new pc.Color(1, 0.78, 0.36);
+      starMat.emissiveMap = muzzleTex;
+      starMat.emissiveIntensity = 9.5;
+      starMat.opacityMap = muzzleTex;
+      starMat.opacityMapChannel = "a";
+      starMat.opacity = 1.0;
+      starMat.blendType = pc.BLEND_ADDITIVEALPHA;
+      starMat.depthWrite = false;
+      starMat.cull = pc.CULLFACE_NONE;
+      starMat.update();
+
+      const smokeMat = new pc.StandardMaterial();
+      smokeMat.diffuse = new pc.Color(0.56, 0.54, 0.52);
+      smokeMat.emissive = new pc.Color(0.16, 0.12, 0.09);
+      smokeMat.opacityMap = smokeTex;
+      smokeMat.opacityMapChannel = "a";
+      smokeMat.opacity = 0.5;
+      smokeMat.blendType = pc.BLEND_NORMAL;
+      smokeMat.depthWrite = false;
+      smokeMat.cull = pc.CULLFACE_NONE;
+      smokeMat.update();
+
+      const starA = new pc.Entity(`vfx-muzzle-a-${i}`);
+      starA.addComponent("render", { type: "plane", material: starMat, castShadows: false, receiveShadows: false });
+      starA.setLocalEulerAngles(90, 0, 0);
+      group.addChild(starA);
+
+      const starB = new pc.Entity(`vfx-muzzle-b-${i}`);
+      starB.addComponent("render", { type: "plane", material: starMat, castShadows: false, receiveShadows: false });
+      starB.setLocalEulerAngles(0, 0, 90);
+      group.addChild(starB);
+
+      const smoke = new pc.Entity(`vfx-muzzle-smoke-${i}`);
+      smoke.addComponent("render", { type: "sphere", material: smokeMat, castShadows: false, receiveShadows: false });
+      group.addChild(smoke);
+
+      const lightEntity = new pc.Entity(`vfx-muzzle-light-${i}`);
+      lightEntity.addComponent("light", {
+        type: "point",
+        color: new pc.Color(1, 0.72, 0.28),
+        intensity: 0,
+        range: 13,
+        castShadows: false
+      });
+      group.addChild(lightEntity);
+
+      app.root.addChild(group);
+      this.muzzleFlashes.push({
+        group,
+        starA,
+        starB,
+        smoke,
+        light: lightEntity.light!,
+        starMat,
+        smokeMat,
+        age: 0,
+        duration: 0.22,
+        isRocket: false,
+        active: false
+      });
+    }
+
+    // Preallocate ballistic ricochet impact spark showers + dust puffs (14)
+    for (let i = 0; i < 14; i++) {
+      const group = new pc.Entity(`vfx-impact-${i}`);
+      group.enabled = false;
+
+      const flashMat = new pc.StandardMaterial();
+      flashMat.diffuse = new pc.Color(0, 0, 0);
+      flashMat.emissive = new pc.Color(1, 0.8, 0.35);
+      flashMat.emissiveMap = muzzleTex;
+      flashMat.emissiveIntensity = 8.0;
+      flashMat.opacityMap = muzzleTex;
+      flashMat.opacityMapChannel = "a";
+      flashMat.opacity = 1.0;
+      flashMat.blendType = pc.BLEND_ADDITIVEALPHA;
+      flashMat.depthWrite = false;
+      flashMat.cull = pc.CULLFACE_NONE;
+      flashMat.update();
+
+      const sparkMat = new pc.StandardMaterial();
+      sparkMat.diffuse = new pc.Color(0, 0, 0);
+      sparkMat.emissive = new pc.Color(1, 0.65, 0.2);
+      sparkMat.emissiveIntensity = 7.5;
+      sparkMat.opacity = 1.0;
+      sparkMat.blendType = pc.BLEND_ADDITIVEALPHA;
+      sparkMat.depthWrite = false;
+      sparkMat.update();
+
+      const dustMat = new pc.StandardMaterial();
+      dustMat.diffuse = new pc.Color(0.42, 0.4, 0.38);
+      dustMat.opacityMap = smokeTex;
+      dustMat.opacityMapChannel = "a";
+      dustMat.opacity = 0.55;
+      dustMat.blendType = pc.BLEND_NORMAL;
+      dustMat.depthWrite = false;
+      dustMat.cull = pc.CULLFACE_NONE;
+      dustMat.update();
+
+      const flash = new pc.Entity(`vfx-imp-flash-${i}`);
+      flash.addComponent("render", { type: "plane", material: flashMat, castShadows: false, receiveShadows: false });
+      flash.setLocalEulerAngles(90, 0, 0);
+      group.addChild(flash);
+
+      const dust = new pc.Entity(`vfx-imp-dust-${i}`);
+      dust.addComponent("render", { type: "sphere", material: dustMat, castShadows: false, receiveShadows: false });
+      group.addChild(dust);
+
+      const sparks: ImpactSpark[] = [];
+      for (let s = 0; s < 8; s++) {
+        const sp = new pc.Entity(`vfx-imp-spark-${i}-${s}`);
+        sp.addComponent("render", { type: "box", material: sparkMat, castShadows: false, receiveShadows: false });
+        sp.setLocalScale(0.045, 0.045, 0.38);
+        group.addChild(sp);
+        sparks.push({ entity: sp, vx: 0, vy: 0, vz: 0 });
+      }
+
+      app.root.addChild(group);
+      this.impacts.push({
+        group,
+        flash,
+        dust,
+        sparks,
+        flashMat,
+        sparkMat,
+        dustMat,
+        age: 0,
+        duration: 0.34,
+        active: false
+      });
+    }
+
+    // Preallocate rocket exhaust smoke trail puffs (32)
+    for (let i = 0; i < 32; i++) {
+      const p = new pc.Entity(`vfx-rkt-trail-${i}`);
+      p.addComponent("render", { type: "sphere", material: this.trailSmokeMat, castShadows: false, receiveShadows: false });
+      p.enabled = false;
+      app.root.addChild(p);
+      this.rocketTrails.push({ entity: p, age: 0, life: 0.45, active: false });
     }
 
     // Preallocate homing rockets with glowing thruster tail (12)
@@ -780,6 +1054,8 @@ export class CombatVfxPool {
     this.bloomEmissiveEnabled = enabled;
     this.boltMat.emissiveIntensity = enabled ? 6.8 : 4.2;
     this.boltMat.update();
+    this.boltCoreMat.emissiveIntensity = enabled ? 11.5 : 6.0;
+    this.boltCoreMat.update();
     this.rocketFlameMat.emissiveIntensity = enabled ? 9.8 : 3.6;
     this.rocketFlameMat.update();
     this.mineArmedMat.emissiveIntensity = enabled ? 5.8 : 3.2;
@@ -787,6 +1063,83 @@ export class CombatVfxPool {
     for (const mat of this.crateStripMats.values()) {
       mat.emissiveIntensity = enabled ? 3.4 : 2.2;
       mat.update();
+    }
+  }
+
+  /**
+   * Triggers a realistic fiery muzzle flash, dynamic light burst on the hood/road,
+   * and drifting barrel gunsmoke puff on every autocannon or homing rocket shot.
+   */
+  spawnMuzzleFlash(
+    x: number,
+    y: number,
+    z: number,
+    yawRad: number,
+    kind: "autocannon" | "homing_rocket" = "autocannon"
+  ): void {
+    for (let i = 0; i < this.muzzleFlashes.length; i++) {
+      const slot = this.muzzleFlashes[i];
+      if (!slot || slot.active) continue;
+      const isRocket = kind === "homing_rocket";
+      slot.active = true;
+      slot.age = 0;
+      slot.duration = isRocket ? 0.36 : 0.22;
+      slot.isRocket = isRocket;
+      slot.group.setPosition(x, y, z);
+      slot.group.setEulerAngles(0, (yawRad * 180) / Math.PI, 0);
+      slot.group.enabled = true;
+      const roll = Math.random() * 180;
+      slot.starA.setLocalEulerAngles(90, roll, 0);
+      slot.starB.setLocalEulerAngles(0, 90, roll);
+      slot.starMat.emissiveIntensity = (this.bloomEmissiveEnabled ? 11.0 : 5.5) * (isRocket ? 1.35 : 1.0);
+      slot.starMat.opacity = 1.0;
+      slot.starMat.update();
+      slot.smokeMat.opacity = isRocket ? 0.62 : 0.42;
+      slot.smokeMat.update();
+      slot.light.intensity = isRocket ? 10.5 : 5.8;
+      slot.light.range = isRocket ? 18 : 12;
+      return;
+    }
+  }
+
+  /**
+   * Triggers directional hot ricochet sparks, flash flare, and dust/armor chip puff
+   * when any autocannon round or rocket impacts a car, wall, bunker, or terrain.
+   */
+  spawnImpact(x: number, y: number, z: number, hitVehicle = false): void {
+    for (let i = 0; i < this.impacts.length; i++) {
+      const slot = this.impacts[i];
+      if (!slot || slot.active) continue;
+      slot.active = true;
+      slot.age = 0;
+      slot.duration = hitVehicle ? 0.38 : 0.3;
+      slot.group.setPosition(x, Math.max(0.18, y), z);
+      slot.group.enabled = true;
+      slot.flashMat.emissiveIntensity = this.bloomEmissiveEnabled ? 9.5 : 4.8;
+      slot.flashMat.opacity = 1.0;
+      slot.flashMat.update();
+      slot.sparkMat.emissiveIntensity = this.bloomEmissiveEnabled ? 8.5 : 4.5;
+      slot.sparkMat.opacity = 1.0;
+      slot.sparkMat.update();
+      slot.dustMat.diffuse.set(
+        hitVehicle ? 0.25 : 0.52,
+        hitVehicle ? 0.24 : 0.48,
+        hitVehicle ? 0.26 : 0.44
+      );
+      slot.dustMat.opacity = hitVehicle ? 0.42 : 0.55;
+      slot.dustMat.update();
+
+      for (let s = 0; s < slot.sparks.length; s++) {
+        const sp = slot.sparks[s]!;
+        const ang = (s / slot.sparks.length) * Math.PI * 2 + (Math.random() - 0.5) * 0.55;
+        const spd = (hitVehicle ? 8.5 : 6.0) + Math.random() * 6.5;
+        sp.vx = Math.cos(ang) * spd;
+        sp.vy = 2.6 + Math.random() * 5.2;
+        sp.vz = Math.sin(ang) * spd;
+        sp.entity.setLocalPosition(0, 0, 0);
+        sp.entity.setLocalEulerAngles(0, (ang * 180) / Math.PI, 0);
+      }
+      return;
     }
   }
 
@@ -923,11 +1276,38 @@ export class CombatVfxPool {
 
     let boltIdx = 0;
     let rocketIdx = 0;
+    const seenIds = new Set<string>();
+    this.trailEmitAccum += dt;
+    const emitRocketTrail = this.trailEmitAccum >= 0.032;
+    if (emitRocketTrail) this.trailEmitAccum = 0;
+
     for (let i = 0; i < projectiles.length; i++) {
       const p = projectiles[i];
       if (!p || !p.active) continue;
+      seenIds.add(p.id);
 
-      const yawDeg = (Math.atan2(p.vx, p.vz) * 180) / Math.PI;
+      const yawRad = Math.atan2(p.vx, p.vz);
+      const yawDeg = (yawRad * 180) / Math.PI;
+
+      // Auto-trigger realistic muzzle flash for newly spawned rounds (player, bots & remote players!)
+      if (!this.prevProjectiles.has(p.id)) {
+        this.spawnMuzzleFlash(
+          p.x,
+          p.y,
+          p.z,
+          yawRad,
+          p.kind === "homing_rocket" ? "homing_rocket" : "autocannon"
+        );
+      }
+      this.prevProjectiles.set(p.id, {
+        x: p.x,
+        y: p.y,
+        z: p.z,
+        vx: p.vx,
+        vz: p.vz,
+        kind: p.kind
+      });
+
       if (p.kind === "autocannon" && boltIdx < this.bolts.length) {
         const e = this.bolts[boltIdx++];
         if (!e) continue;
@@ -940,8 +1320,31 @@ export class CombatVfxPool {
         e.setPosition(p.x, p.y, p.z);
         e.setEulerAngles(90, yawDeg, 0);
         e.enabled = true;
+        if (emitRocketTrail) {
+          const puff = this.rocketTrails[this.rocketTrailCursor];
+          this.rocketTrailCursor = (this.rocketTrailCursor + 1) % this.rocketTrails.length;
+          if (puff) {
+            puff.active = true;
+            puff.age = 0;
+            puff.life = 0.48;
+            puff.entity.setPosition(p.x, p.y, p.z);
+            puff.entity.setLocalScale(0.55, 0.55, 0.55);
+            puff.entity.enabled = true;
+          }
+        }
       }
     }
+
+    // Any projectile that vanished since last frame triggers hot ricochet impact sparks!
+    for (const [id, prev] of this.prevProjectiles.entries()) {
+      if (!seenIds.has(id)) {
+        if (prev.kind === "autocannon") {
+          this.spawnImpact(prev.x, prev.y, prev.z, false);
+        }
+        this.prevProjectiles.delete(id);
+      }
+    }
+
     for (let i = boltIdx; i < this.bolts.length; i++) {
       const e = this.bolts[i];
       if (e) e.enabled = false;
@@ -949,6 +1352,85 @@ export class CombatVfxPool {
     for (let i = rocketIdx; i < this.rockets.length; i++) {
       const e = this.rockets[i];
       if (e) e.enabled = false;
+    }
+
+    // Animate muzzle flash starbursts + barrel gunsmoke
+    for (let i = 0; i < this.muzzleFlashes.length; i++) {
+      const slot = this.muzzleFlashes[i];
+      if (!slot || !slot.active) continue;
+      slot.age += dt;
+      if (slot.age >= slot.duration) {
+        slot.active = false;
+        slot.light.intensity = 0;
+        slot.group.enabled = false;
+        continue;
+      }
+      const flashT = Math.min(1, slot.age / (slot.isRocket ? 0.11 : 0.065));
+      const smokeT = slot.age / slot.duration;
+      const baseStar = slot.isRocket ? 1.85 : 1.15;
+      const starSc = flashT < 1 ? baseStar * (0.65 + (1 - flashT) * 0.75) : 0.001;
+      slot.starA.setLocalScale(starSc, 1, starSc * 1.35);
+      slot.starB.setLocalScale(starSc, 1, starSc * 1.35);
+      slot.starMat.opacity = flashT < 1 ? 1 - flashT : 0;
+      slot.starMat.update();
+      slot.light.intensity =
+        flashT < 1 ? (slot.isRocket ? 10.5 : 5.8) * (1 - flashT) * (1 - flashT) : 0;
+
+      const smSc = (slot.isRocket ? 0.95 : 0.45) + smokeT * (slot.isRocket ? 1.45 : 0.75);
+      slot.smoke.setLocalPosition(0, smokeT * 0.55, -smokeT * 0.35);
+      slot.smoke.setLocalScale(smSc, smSc, smSc);
+      slot.smokeMat.opacity = Math.max(0, (slot.isRocket ? 0.52 : 0.34) * (1 - smokeT));
+      slot.smokeMat.update();
+    }
+
+    // Animate ballistic ricochet impact spark showers + dust puffs
+    for (let i = 0; i < this.impacts.length; i++) {
+      const slot = this.impacts[i];
+      if (!slot || !slot.active) continue;
+      slot.age += dt;
+      if (slot.age >= slot.duration) {
+        slot.active = false;
+        slot.group.enabled = false;
+        continue;
+      }
+      const t = slot.age / slot.duration;
+      const fT = Math.min(1, slot.age / 0.085);
+      const fSc = fT < 1 ? 0.95 * (1 - fT * 0.35) : 0.001;
+      slot.flash.setLocalScale(fSc, 1, fSc);
+      slot.flashMat.opacity = fT < 1 ? 1 - fT : 0;
+      slot.flashMat.update();
+
+      const dSc = 0.35 + t * 1.15;
+      slot.dust.setLocalPosition(0, t * 0.45, 0);
+      slot.dust.setLocalScale(dSc, dSc, dSc);
+      slot.dustMat.opacity = Math.max(0, 0.48 * (1 - t));
+      slot.dustMat.update();
+
+      slot.sparkMat.opacity = Math.max(0, 1 - t * 1.15);
+      slot.sparkMat.update();
+      for (let s = 0; s < slot.sparks.length; s++) {
+        const sp = slot.sparks[s]!;
+        sp.vy -= 18.0 * dt;
+        const pos = sp.entity.getLocalPosition();
+        sp.entity.setLocalPosition(pos.x + sp.vx * dt, Math.max(-0.2, pos.y + sp.vy * dt), pos.z + sp.vz * dt);
+        const sc = Math.max(0.02, 1 - t * 0.78);
+        sp.entity.setLocalScale(0.045 * sc, 0.045 * sc, 0.42 * sc);
+      }
+    }
+
+    // Animate rocket exhaust smoke trail puffs
+    for (let i = 0; i < this.rocketTrails.length; i++) {
+      const p = this.rocketTrails[i];
+      if (!p || !p.active) continue;
+      p.age += dt;
+      if (p.age >= p.life) {
+        p.active = false;
+        p.entity.enabled = false;
+        continue;
+      }
+      const t = p.age / p.life;
+      const sc = 0.5 + t * 1.85;
+      p.entity.setLocalScale(sc, sc, sc);
     }
 
     let mineIdx = 0;
@@ -1086,6 +1568,19 @@ export class CombatVfxPool {
   destroy(): void {
     for (const e of this.bolts) e.destroy();
     for (const e of this.rockets) e.destroy();
+    for (const slot of this.muzzleFlashes) {
+      slot.group.destroy();
+      slot.starMat.destroy();
+      slot.smokeMat.destroy();
+    }
+    for (const slot of this.impacts) {
+      slot.group.destroy();
+      slot.flashMat.destroy();
+      slot.sparkMat.destroy();
+      slot.dustMat.destroy();
+    }
+    for (const p of this.rocketTrails) p.entity.destroy();
+    this.prevProjectiles.clear();
     for (const e of this.mines) e.destroy();
     for (const rig of this.pickupRigs) rig.root.destroy();
     for (const slot of this.pickupClaims) {

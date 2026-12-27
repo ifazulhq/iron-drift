@@ -18,14 +18,14 @@ export interface BiomeWeatherConfig {
 const WEATHER_CONFIGS: Readonly<Record<ArenaId, BiomeWeatherConfig>> = {
   foundry_pit: {
     kind: "embers",
-    particleCount: 950,
-    colorRgb: [1.0, 0.56, 0.22],
+    particleCount: 520,
+    colorRgb: [1.0, 0.56, 0.18],
     sprayHex: "#7A7672",
-    sizeX: 0.08,
-    sizeY: 0.14,
-    velocity: [1.1, 2.2, 0.6],
-    swayAmp: 0.9,
-    opacity: 0.72,
+    sizeX: 0.032,
+    sizeY: 0.065,
+    velocity: [0.9, 1.9, 0.5],
+    swayAmp: 0.8,
+    opacity: 0.56,
     additive: true
   },
   neon_district: {
@@ -121,7 +121,7 @@ void main(void) {
   }
 
   float dist = length(rel);
-  float nearFade = smoothstep(1.2, 4.2, dist);
+  float nearFade = smoothstep(3.8, 8.2, dist);
   float farFade = smoothstep(24.0, 12.0, dist);
   float groundFade = smoothstep(-0.2, 0.8, centerW.y);
   vAlpha = nearFade * farFade * groundFade * (0.72 + 0.28 * sin(uTime * 4.5 + phase * 18.0));

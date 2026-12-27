@@ -3,7 +3,6 @@ import type { ControlSettings } from "@iron-drift/ui";
 import {
   ABILITY_CONFIGS,
   BoostPadTracker,
-  COLOR_PALETTE,
   CollisionCooldownTracker,
   DynamicEventController,
   FOUNDRY_CAMERA_OBSTACLES,
@@ -22,6 +21,7 @@ import {
   createEmptyInput,
   createSimulationScratch,
   createVehicleState,
+  getArenaConfig,
   getVehicleConfig,
   resetCombatState,
   resetVehicleState,
@@ -267,7 +267,7 @@ export class FoundryCombatScene {
     this.arena.setSpecialtyShadersEnabled(initSpec);
     const initWeather = isVisualFeatureEnabled(this.visualFeatures, 9);
     this.dynamicEvents = new DynamicEventController(this.arenaId);
-    this.chaseCamera = new ChaseCamera(app, COLOR_PALETTE.background);
+    this.chaseCamera = new ChaseCamera(app, getArenaConfig(this.arenaId).palette.skyHex);
     this.chaseCamera.setSpeedFeelEnabled(initWeather);
     this.cameraFrame = createHdrCameraFrame(app, this.chaseCamera.entity.camera);
     this.proximityLights = new ProximityLightPool(app, app.root, 12);
@@ -750,7 +750,10 @@ export class FoundryCombatScene {
         const playerActor = actors[0];
         if (playerActor) {
           const bolt = this.weapons.fireAutocannon(playerActor);
-          if (bolt) this.combatAudio.playAutocannon();
+          if (bolt) {
+            this.combatAudio.playAutocannon();
+            this.chaseCamera.addShake(0.032);
+          }
         }
       }
 

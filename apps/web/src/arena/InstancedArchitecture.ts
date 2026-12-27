@@ -258,14 +258,6 @@ export class InstancedArenaArchitecture {
           : arenaId === "dust_devil"
             ? "#9B5A3A"
             : "#B85C2A";
-    const farHex =
-      arenaId === "dust_devil"
-        ? "#84573D"
-        : arenaId === "frostbite"
-          ? "#B4C9DA"
-          : arenaId === "neon_district"
-            ? "#141A28"
-            : "#23282F";
 
     const steelDarkMat = makeInstMat(steelDarkHex, arenaId === "dust_devil" ? 0.15 : 0.72, 0.42);
     const steelMidMat = makeInstMat(steelMidHex, arenaId === "dust_devil" ? 0.08 : 0.55, 0.36);
@@ -283,9 +275,8 @@ export class InstancedArenaArchitecture {
       arenaId === "neon_district" ? accentAltHex : undefined,
       arenaId === "neon_district" ? 1.25 : 0
     );
-    const farSilhouetteMat = makeInstMat(farHex, arenaId === "neon_district" ? 0.35 : 0.05, 0.22);
 
-    this.materials.push(steelDarkMat, steelMidMat, accentMat, accentAltMat, farSilhouetteMat);
+    this.materials.push(steelDarkMat, steelMidMat, accentMat, accentAltMat);
     this.accentMatRef = accentMat;
     this.accentAltMatRef = accentAltMat;
     this.isNeonArena = arenaId === "neon_district";
@@ -299,8 +290,6 @@ export class InstancedArenaArchitecture {
     const gAccentBox = new InstancedGroupCollector("accent-box", boxMesh, accentMat, false, false);
     const gAltBox = new InstancedGroupCollector("accent-alt-box", boxMesh, accentAltMat, false, false);
     const gAltCone = new InstancedGroupCollector("accent-alt-cone", coneMesh, accentAltMat, false, true);
-    const gFarBox = new InstancedGroupCollector("far-silhouette-box", boxMesh, farSilhouetteMat, false, false);
-    const gFarCone = new InstancedGroupCollector("far-silhouette-cone", coneMesh, farSilhouetteMat, false, false);
 
     // ----- LAYER 1: Hero Perimeter Wall Framing, Catwalks, Conduits & Apron -----
     const walls = FOUNDRY_PIT_LAYOUT.walls;
@@ -426,128 +415,63 @@ export class InstancedArenaArchitecture {
       }
     }
 
-    // ----- LAYER 2: Biome-Specific Mid-Ring Structures (r = 76m..112m) -----
+    // ----- LAYER 2: Biome-Specific Mid-Ring Ground Detail (r = 76m..112m) -----
+    // Note: Hero distant skylines (alpine mountains, stratified mesas, glass skyscrapers,
+    // corrugated foundry halls) are now rendered by RealisticSkylineBuilder.
     if (arenaId === "neon_district") {
-      // Mid-ring megablocks + ~50% lit/unlit window grids for crisp night realism
-      const blockCount = 14;
+      // Mid-ring perimeter street bollard bases & dark low utility substations (zero sticker boxes!)
+      const blockCount = 12;
       for (let i = 0; i < blockCount; i++) {
-        const ang = (i / blockCount) * Math.PI * 2 + 0.12;
-        const rad = 88 + rng() * 24;
+        const ang = (i / blockCount) * Math.PI * 2 + 0.14;
+        const rad = 84 + rng() * 14;
         const bx = Math.cos(ang) * rad;
         const bz = Math.sin(ang) * rad;
-        const bw = 11 + rng() * 9;
-        const bd = 11 + rng() * 9;
-        const bh = 28 + rng() * 44;
         const yawDeg = (-ang * RAD_TO_DEG) + 90;
-        gDarkBox.add(bx, bh * 0.5, bz, bw, bh, bd, 0, yawDeg, 0);
-
-        // AC condenser boxes along lower roof parapet
-        gMidBox.add(bx, bh + 0.9, bz, bw * 0.35, 1.8, bd * 0.35, 0, yawDeg, 0);
-
-        // Scattered lit vs dark window bands facing the arena (~50% left dark!)
-        const inX = -Math.cos(ang);
-        const inZ = -Math.sin(ang);
-        const tx = -inZ;
-        const tz = inX;
-        const rows = 8;
-        for (let row = 0; row < rows; row++) {
-          for (let col = 0; col < 3; col++) {
-            if (rng() > 0.46) continue; // Leave ~54% of windows dark!
-            const wy = 10 + row * ((bh - 14) / rows);
-            const ws = (col - 1) * (bw * 0.28);
-            const wx = bx + inX * (bd * 0.51) + tx * ws;
-            const wz = bz + inZ * (bd * 0.51) + tz * ws;
-            const target = rng() > 0.4 ? gAccentBox : gAltBox;
-            target.add(wx, wy, wz, bw * 0.2, 1.35, 0.22, 0, yawDeg, 0);
-          }
-        }
+        gDarkBox.add(bx, 2.2, bz, 5.4, 4.4, 4.2, 0, yawDeg, 0);
+        gMidBox.add(bx, 4.9, bz, 2.4, 1.0, 2.4, 0, yawDeg, 0);
       }
     } else if (arenaId === "dust_devil") {
-      // Mid-ring quarry rock rubble, weathered timber/pipe trestles & scrub silhouettes
+      // Mid-ring quarry rock rubble & weathered pipe racks
       for (let i = 0; i < 96; i++) {
         const ang = rng() * Math.PI * 2;
-        const rad = 75 + rng() * 26;
-        const sc = 1.6 + rng() * 3.4;
+        const rad = 75 + rng() * 24;
+        const sc = 1.4 + rng() * 2.8;
         gMidBox.add(
           Math.cos(ang) * rad,
           sc * 0.35,
           Math.sin(ang) * rad,
           sc * (0.9 + rng() * 0.7),
-          sc * (0.6 + rng() * 0.65),
+          sc * (0.55 + rng() * 0.55),
           sc * (0.8 + rng() * 0.7),
           (rng() - 0.5) * 18,
           rng() * 360,
           (rng() - 0.5) * 18
         );
       }
-      // Rusting quarry conveyor towers & silos
-      for (let i = 0; i < 16; i++) {
-        const ang = (i / 16) * Math.PI * 2 + 0.18;
-        const rad = 88 + rng() * 18;
-        const h = 14 + rng() * 18;
-        gDarkCyl.add(Math.cos(ang) * rad, h * 0.5, Math.sin(ang) * rad, 3.2 + rng() * 2.5, h, 3.2 + rng() * 2.5);
-        gAltBox.add(Math.cos(ang) * rad, h + 1.2, Math.sin(ang) * rad, 6.2, 1.4, 2.2, 0, ang * RAD_TO_DEG, 0);
-      }
     } else if (arenaId === "frostbite") {
-      // Mid-ring snow-covered pine tree silhouettes & cryo fuel tanks
-      for (let i = 0; i < 88; i++) {
-        const ang = rng() * Math.PI * 2;
-        const rad = 78 + rng() * 32;
-        const tx = Math.cos(ang) * rad;
-        const tz = Math.sin(ang) * rad;
-        const h = 7 + rng() * 10;
-        gDarkCyl.add(tx, 1.8, tz, 0.7, 3.6, 0.7);
-        gFarCone.add(tx, 3.2 + h * 0.45, tz, 3.8 + rng() * 2.0, h, 3.8 + rng() * 2.0, 0, rng() * 360, 0);
-      }
-      for (let i = 0; i < 16; i++) {
-        const ang = (i / 16) * Math.PI * 2;
-        const rad = 92 + rng() * 14;
-        const th = 10 + rng() * 8;
-        gMidBox.add(Math.cos(ang) * rad, th * 0.5, Math.sin(ang) * rad, 7.5, th, 4.8, 0, (-ang * RAD_TO_DEG), 0);
+      // Mid-ring cryo piping manifolds & low snow-banked equipment crates (zero smooth cone mountains!)
+      for (let i = 0; i < 24; i++) {
+        const ang = (i / 24) * Math.PI * 2;
+        const rad = 82 + rng() * 12;
+        const yawDeg = -ang * RAD_TO_DEG;
+        gMidBox.add(Math.cos(ang) * rad, 2.0, Math.sin(ang) * rad, 5.5, 4.0, 3.4, 0, yawDeg, 0);
+        gDarkCyl.add(Math.cos(ang) * rad, 3.4, Math.sin(ang) * rad, 1.8, 6.8, 1.8);
       }
     } else {
-      // Foundry Pit mid-ring stacked shipping containers, hopper bins & storage tanks
+      // Foundry Pit mid-ring stacked shipping containers & yard pipe racks
       for (let i = 0; i < 28; i++) {
         const ang = (i / 28) * Math.PI * 2 + (rng() - 0.5) * 0.08;
-        const rad = 82 + rng() * 22;
-        const tiers = 1 + Math.floor(rng() * 3);
+        const rad = 80 + rng() * 16;
+        const tiers = 1 + Math.floor(rng() * 2);
         const yawDeg = (-ang * RAD_TO_DEG) + 90 + (rng() - 0.5) * 18;
         for (let t = 0; t < tiers; t++) {
           const target = (i + t) % 3 === 0 ? gAltBox : gMidBox;
           target.add(Math.cos(ang) * rad, 1.45 + t * 2.9, Math.sin(ang) * rad, 9.5, 2.8, 3.2, 0, yawDeg, 0);
         }
       }
-      for (let i = 0; i < 14; i++) {
-        const ang = (i / 14) * Math.PI * 2 + 0.14;
-        const rad = 98 + rng() * 16;
-        const h = 16 + rng() * 18;
-        gDarkCyl.add(Math.cos(ang) * rad, h * 0.5, Math.sin(ang) * rad, 6.0 + rng() * 3.5, h, 6.0 + rng() * 3.5);
-      }
     }
 
-    // ----- LAYER 3: Distant Atmospheric Horizon Silhouettes (r = 128m..215m) -----
-    const farCount = arenaId === "frostbite" ? 42 : arenaId === "neon_district" ? 36 : 30;
-    for (let i = 0; i < farCount; i++) {
-      const ang = (i / farCount) * Math.PI * 2 + (rng() - 0.5) * 0.1;
-      const rad = 132 + rng() * 78;
-      const fx = Math.cos(ang) * rad;
-      const fz = Math.sin(ang) * rad;
-      if (arenaId === "frostbite") {
-        const ph = 42 + rng() * 58;
-        const pr = 34 + rng() * 38;
-        gFarCone.add(fx, ph * 0.42, fz, pr, ph, pr, 0, rng() * 360, 0);
-      } else if (arenaId === "dust_devil") {
-        const mh = 22 + rng() * 36;
-        const mw = 28 + rng() * 44;
-        gFarBox.add(fx, mh * 0.42, fz, mw, mh, 18 + rng() * 24, 0, (-ang * RAD_TO_DEG) + 90, 0);
-      } else {
-        const bh = arenaId === "neon_district" ? 48 + rng() * 88 : 24 + rng() * 42;
-        const bw = 16 + rng() * 24;
-        gFarBox.add(fx, bh * 0.46, fz, bw, bh, 16 + rng() * 20, 0, (-ang * RAD_TO_DEG) + 90, 0);
-      }
-    }
-
-    const collectors = [gDarkBox, gMidBox, gDarkCyl, gAccentBox, gAltBox, gAltCone, gFarBox, gFarCone];
+    const collectors = [gDarkBox, gMidBox, gDarkCyl, gAccentBox, gAltBox, gAltCone];
     let totalInstances = 0;
     let drawCalls = 0;
     const groups: Record<string, number> = {};

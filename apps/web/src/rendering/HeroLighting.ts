@@ -45,18 +45,18 @@ export const HERO_ARENA_LIGHTING: Readonly<Record<ArenaId, SceneLightingProfile>
     normalOffsetBias: 0.032
   },
   neon_district: {
-    // Crisp cool-blue moonlight vs magenta cyberpunk skyline bounce (shanghai_bund_1k.hdr)
-    ambientRgb: [0.03, 0.04, 0.07],
-    fogRgb: [0.055, 0.075, 0.145],
-    fogDensity: 0.0034,
-    sunRgb: [0.54, 0.74, 1.0],
-    sunIntensity: 2.65,
+    // Crisp cool-blue moonlight vs subtle magenta skyline bounce; restrained envIntensity prevents orange wash
+    ambientRgb: [0.025, 0.038, 0.072],
+    fogRgb: [0.048, 0.068, 0.145],
+    fogDensity: 0.0026,
+    sunRgb: [0.5, 0.72, 1.0],
+    sunIntensity: 2.35,
     sunAngles: [26, -38],
-    rimRgb: [1.0, 0.32, 0.88],
-    rimIntensity: 1.35,
+    rimRgb: [0.95, 0.3, 0.88],
+    rimIntensity: 1.25,
     rimAngles: [18, 148],
-    envIntensity: 1.48,
-    exposure: 1.24,
+    envIntensity: 0.72,
+    exposure: 1.18,
     cascadeDistribution: 0.72,
     shadowBias: 0.008,
     normalOffsetBias: 0.032

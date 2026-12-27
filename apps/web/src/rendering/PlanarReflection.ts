@@ -19,12 +19,12 @@ export interface PlanarReflectionConfig {
 const REFLECTION_CONFIGS: Readonly<Record<ReflectionSceneKind, PlanarReflectionConfig>> = {
   neon_district: {
     mode: "puddles",
-    baseStrength: 0.72,
+    baseStrength: 0.68,
     puddleCoverage: 0.56,
-    wetDarken: 0.28,
-    distortion: 0.006,
-    fresnelPower: 3.2,
-    blurUv: 0.0022,
+    wetDarken: 0.48,
+    distortion: 0.0055,
+    fresnelPower: 3.1,
+    blurUv: 0.002,
     maxRadius: 92,
     planeSize: 152,
     planeY: 0.012
