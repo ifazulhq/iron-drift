@@ -583,6 +583,14 @@ button.active {
   overflow-y: auto;
 }
 
+.settings-menu-panel {
+  width: min(490px, 94vw);
+}
+
+#settings-modal {
+  z-index: 25;
+}
+
 .settings-grid {
   margin-top: 14px;
   display: flex;
@@ -957,12 +965,16 @@ button.active {
   font-weight: 800;
   font-style: italic;
   letter-spacing: 0.08em;
-  line-height: 0.84;
+  line-height: 0.92;
+  overflow: visible;
   text-shadow: 0 2px 12px rgba(0, 0, 0, 0.8);
 }
 
 .menu-brand-stack .brand-iron {
+  display: inline-block;
   font-size: 20px;
+  padding: 0.04em 0.2em 0.02em 0.05em;
+  margin-left: -0.05em;
   background: linear-gradient(180deg, #ffffff 0%, #cfd5e0 100%);
   -webkit-background-clip: text;
   background-clip: text;
@@ -970,7 +982,10 @@ button.active {
 }
 
 .menu-brand-stack .brand-drift {
+  display: inline-block;
   font-size: 20px;
+  padding: 0.04em 0.2em 0.04em 0.05em;
+  margin: -0.14em 0 0 -0.05em;
   background: linear-gradient(180deg, #ff3448 0%, #d41125 100%);
   -webkit-background-clip: text;
   background-clip: text;
@@ -1171,18 +1186,23 @@ button.active {
 
 .hero-title {
   margin: 4px 0 0;
+  padding-right: 0.14em;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
+  overflow: visible;
   font-family: "Barlow Condensed", "Oswald", "Arial Narrow", sans-serif;
   font-size: clamp(58px, 8.8vw, 94px);
   font-weight: 800;
   font-style: italic;
   letter-spacing: 0.04em;
-  line-height: 0.82;
+  line-height: 0.96;
 }
 
 .hero-title .hero-word-iron {
+  display: inline-block;
+  padding: 0.06em 0.22em 0.06em 0.08em;
+  margin-left: -0.08em;
   background: linear-gradient(180deg, #ffffff 0%, #e7ebf2 52%, #a8b0bf 100%);
   -webkit-background-clip: text;
   background-clip: text;
@@ -1191,6 +1211,9 @@ button.active {
 }
 
 .hero-title .hero-word-drift {
+  display: inline-block;
+  padding: 0.06em 0.22em 0.08em 0.08em;
+  margin: -0.22em 0 -0.06em -0.08em;
   background: linear-gradient(180deg, #ff3448 0%, #e6192e 55%, #9c0a19 100%);
   -webkit-background-clip: text;
   background-clip: text;

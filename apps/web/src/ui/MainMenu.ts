@@ -26,6 +26,7 @@ import {
   type WeaponId
 } from "@iron-drift/shared";
 import type { PlayerProfile, ProgressionData } from "../services/AuthService";
+import type { SettingsService } from "../services/SettingsService";
 import type {
   ActiveRoomDto,
   FriendsDataDto,
@@ -34,6 +35,7 @@ import type {
   ReplayDetailDto,
   ReplaySummaryDto
 } from "../services/SocialService";
+import { bindSettingsGrid, buildSettingsGridHtml } from "./SettingsModal";
 
 export type MenuTab =
   | "home"
@@ -43,7 +45,8 @@ export type MenuTab =
   | "career"
   | "leaderboard"
   | "social"
-  | "howto";
+  | "howto"
+  | "settings";
 
 export type GarageViewPreset = "hero" | "front" | "side" | "rear" | "interior" | "top";
 
@@ -60,7 +63,7 @@ export interface MainMenuCallbacks {
   onUpdateLoadout: (patch: Partial<VehicleLoadout>) => void;
   onSelectGarageCamera?: (preset: GarageViewPreset) => void;
   onToggleExhaustPreview: (active: boolean) => void;
-  onOpenSettings: () => void;
+  onCloseSettings?: () => void;
   onSaveDisplayName: (name: string) => Promise<{ ok: boolean; error?: string }>;
   onLoadLeaderboard: (scope: LeaderboardScope, page: number) => Promise<void>;
   onRefreshSocial: () => Promise<void>;
@@ -123,10 +126,12 @@ export class MainMenu {
   private selectedArena: ArenaId = "foundry_pit";
   private exhaustPreview = false;
   private nameFeedback = "";
+  private unsubscribeMenuSettings: (() => void) | null = null;
 
   constructor(
     container: HTMLElement,
     initialLoadout: VehicleLoadout,
+    private readonly settingsService: SettingsService,
     private readonly callbacks: MainMenuCallbacks
   ) {
     this.loadout = { ...initialLoadout };
@@ -151,13 +156,12 @@ export class MainMenu {
       <nav class="menu-nav-tabs" aria-label="Main navigation">
         <button type="button" data-tab="home" class="active"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3l9 8h-3v9h-5v-6h-2v6H6v-9H3l9-8z"/></svg><span>HOME</span></button>
         <button type="button" data-tab="play"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><polygon points="6,4 20,12 6,20"/></svg><span>PLAY</span></button>
-        <button type="button" data-tab="garage"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17H3v-5l2-5h14l2 5v5h-2"/><circle cx="7.5" cy="17" r="2"/><circle cx="16.5" cy="17" r="2"/><path d="M9.5 17h5"/></svg><span>GARAGE</span></button>
         <button type="button" data-tab="loadout"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><polygon points="12,3 22,8.5 12,14 2,8.5"/><polyline points="2,13 12,18.5 22,13"/><polyline points="2,17.5 12,23 22,17.5"/></svg><span>LOADOUT</span></button>
         <button type="button" data-tab="career"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3"/></svg><span>CAREER</span></button>
         <button type="button" data-tab="leaderboard"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="12" width="4" height="9"/><rect x="10" y="5" width="4" height="16"/><rect x="17" y="9" width="4" height="12"/></svg><span>LEADERBOARD</span></button>
         <button type="button" data-tab="social"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.5"/><path d="M17.5 14a5 5 0 0 1 4.5 5"/></svg><span>SOCIAL</span></button>
         <button type="button" data-tab="howto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.7 2.2c-.8.4-1.2 1-1.2 1.8"/><circle cx="12" cy="17.2" r="0.6" fill="currentColor"/></svg><span>HOW TO PLAY</span></button>
-        <button type="button" id="menu-btn-settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1-2 2-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21h-3v-.2a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1-2-2 .1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3v-3h.2a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1 2-2 .1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3h3v.2a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1 2 2-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21v3h-.2a1.6 1.6 0 0 0-1.4 2z"/></svg><span>SETTINGS</span></button>
+        <button type="button" data-tab="settings" id="menu-btn-settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1-2 2-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21h-3v-.2a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1-2-2 .1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3v-3h.2a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1 2-2 .1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3h3v.2a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1 2 2-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21v3h-.2a1.6 1.6 0 0 0-1.4 2z"/></svg><span>SETTINGS</span></button>
       </nav>
       <div class="menu-profile-badge" id="menu-profile-badge">
         <div class="profile-avatar" aria-hidden="true">
@@ -200,10 +204,6 @@ export class MainMenu {
       });
     }
 
-    nav.querySelector("#menu-btn-settings")?.addEventListener("click", () => {
-      this.callbacks.onOpenSettings();
-    });
-
     this.render();
   }
 
@@ -212,6 +212,8 @@ export class MainMenu {
   }
 
   setTab(tab: MenuTab): void {
+    // Always dismiss any external settings modal so only one view is visible at a time.
+    this.callbacks.onCloseSettings?.();
     this.activeTab = tab;
     for (const btn of this.navButtons) {
       btn.classList.toggle("active", btn.dataset.tab === tab);
@@ -321,8 +323,34 @@ export class MainMenu {
   }
 
   private render(): void {
+    // Clean up any active settings subscription before replacing body markup.
+    this.unsubscribeMenuSettings?.();
+    this.unsubscribeMenuSettings = null;
+
     const cfg = getVehicleConfig(this.loadout.vehicleId);
     const ability = ABILITY_CONFIGS[cfg.signatureAbility];
+
+    if (this.activeTab === "settings") {
+      this.bodyEl.innerHTML = `
+        <section class="menu-panel settings-menu-panel" role="region" aria-label="Settings">
+          <div class="panel-title">SETTINGS</div>
+          <div class="panel-sub">CONTROLS · DISPLAY · AUDIO</div>
+          ${buildSettingsGridHtml("menu-set")}
+          <div class="lobby-actions">
+            <button type="button" id="menu-settings-reset">DEFAULTS</button>
+            <button type="button" id="menu-settings-close" class="primary-btn">DONE</button>
+          </div>
+        </section>
+      `;
+      this.unsubscribeMenuSettings = bindSettingsGrid(this.bodyEl, this.settingsService, "menu-set");
+      this.bodyEl.querySelector("#menu-settings-reset")?.addEventListener("click", () => {
+        this.settingsService.reset();
+      });
+      this.bodyEl.querySelector("#menu-settings-close")?.addEventListener("click", () => {
+        this.setTab("home");
+      });
+      return;
+    }
 
     if (this.activeTab === "home") {
       this.bodyEl.innerHTML = `
@@ -1094,6 +1122,8 @@ export class MainMenu {
   }
 
   destroy(): void {
+    this.unsubscribeMenuSettings?.();
+    this.unsubscribeMenuSettings = null;
     this.root.remove();
   }
 }

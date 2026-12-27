@@ -173,7 +173,7 @@ function bootstrap(): void {
     mainMenu.updateSocialState(friends, party, rooms, replays);
   };
 
-  const mainMenu = new MainMenu(document.body, loadoutService.loadout, {
+  const mainMenu = new MainMenu(document.body, loadoutService.loadout, settingsService, {
     onLaunchMatch: (opts) => {
       switchScreen(
         "multiplayer",
@@ -201,7 +201,7 @@ function bootstrap(): void {
     onToggleExhaustPreview: (active) => {
       garageScene?.setExhaustPreview(active);
     },
-    onOpenSettings: () => settingsModal.show(),
+    onCloseSettings: () => settingsModal.hide(),
     onSaveDisplayName: async (name) => {
       const res = await authService.updateDisplayName(name);
       if (res.ok && res.profile) mainMenu.updateProfile(res.profile);
