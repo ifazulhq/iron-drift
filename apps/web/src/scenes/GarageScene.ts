@@ -10,6 +10,7 @@ import { AssetLoader } from "../assets/AssetLoader";
 import {
   applyRenderPipelinePreset,
   createHdrCameraFrame,
+  destroyHdrCameraFrame,
   loadAndGenerateEnvAtlas,
   setEnvironmentAtlas
 } from "../rendering/RenderPipeline";
@@ -775,7 +776,7 @@ export class GarageScene {
     for (const mesh of this.meshes) mesh.destroy();
     this.instancedArch.destroy();
     this.planarReflection?.destroy();
-    this.cameraFrame?.destroy();
+    destroyHdrCameraFrame(this.cameraFrame);
     this.app.destroy();
   }
 }

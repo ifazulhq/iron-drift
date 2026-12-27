@@ -15,6 +15,13 @@ import {
   getVolumetricFogProfile,
   type VolumetricSceneKind
 } from "./VolumetricAtmosphere";
+import {
+  IronDriftFilmFinishEffect,
+  getBiomeGradingProfile,
+  resolveToneMappingForLevel
+} from "./ColorGrading";
+
+const filmFinishRegistry = new WeakMap<pc.CameraFrame, IronDriftFilmFinishEffect>();
 
 export interface RenderPipelineOptions {
   readonly preset: GraphicsPreset;
@@ -162,6 +169,14 @@ export function createHdrCameraFrame(
     frame.taa.enabled = false;
     frame.volumetricFog.enabled = false;
     frame.debug = null;
+    try {
+      const filmFinish = new IronDriftFilmFinishEffect(app.graphicsDevice);
+      filmFinish.enabled = false;
+      frame.addEffect(filmFinish);
+      filmFinishRegistry.set(frame, filmFinish);
+    } catch (err) {
+      console.warn("[RenderPipeline] Film finish effect unavailable:", err);
+    }
     frame.enabled = false;
     frame.update();
     return frame;
@@ -169,6 +184,16 @@ export function createHdrCameraFrame(
     console.warn("[RenderPipeline] CameraFrame unavailable; falling back to LDR:", err);
     return null;
   }
+}
+
+export function destroyHdrCameraFrame(frame: pc.CameraFrame | null | undefined): void {
+  if (!frame) return;
+  const filmFinish = filmFinishRegistry.get(frame);
+  if (filmFinish) {
+    filmFinishRegistry.delete(frame);
+    filmFinish.destroy();
+  }
+  frame.destroy();
 }
 
 export function syncCameraFrame(
@@ -230,9 +255,64 @@ export function syncCameraFrame(
     frame.bloom.intensity = 0;
   }
 
-  frame.grading.enabled = false;
-  frame.vignette.enabled = false;
-  frame.fringing.enabled = false;
+  const level10On = Boolean(visualFeatures && isVisualFeatureEnabled(visualFeatures, 10));
+  const sceneKind: VolumetricSceneKind =
+    volumetricKind ?? (maxShadowDistance && maxShadowDistance <= 32 ? "garage" : "foundry_pit");
+  const filmFinish = filmFinishRegistry.get(frame);
+
+  if (level10On) {
+    const gp = getBiomeGradingProfile(sceneKind);
+    frame.grading.enabled = true;
+    frame.grading.brightness = gp.brightness;
+    frame.grading.contrast = gp.contrast;
+    frame.grading.saturation = gp.saturation;
+    frame.grading.tint.set(gp.tintRgb[0], gp.tintRgb[1], gp.tintRgb[2]);
+
+    frame.vignette.enabled = true;
+    frame.vignette.inner = gp.vignetteInner;
+    frame.vignette.outer = gp.vignetteOuter;
+    frame.vignette.curvature = gp.vignetteCurvature;
+    frame.vignette.intensity =
+      config.id === "medium" ? gp.vignetteIntensity * 0.75 : gp.vignetteIntensity;
+    frame.vignette.color.set(
+      gp.vignetteColorRgb[0],
+      gp.vignetteColorRgb[1],
+      gp.vignetteColorRgb[2]
+    );
+
+    const opticalMicroFringe = config.id === "high" || config.id === "ultra";
+    frame.fringing.enabled = opticalMicroFringe;
+    frame.fringing.intensity = opticalMicroFringe ? gp.fringingIntensity : 0;
+
+    if (filmFinish) {
+      filmFinish.enabled = true;
+      filmFinish.splitShadow[0] = gp.splitShadowRgb[0];
+      filmFinish.splitShadow[1] = gp.splitShadowRgb[1];
+      filmFinish.splitShadow[2] = gp.splitShadowRgb[2];
+      filmFinish.splitHighlight[0] = gp.splitHighlightRgb[0];
+      filmFinish.splitHighlight[1] = gp.splitHighlightRgb[1];
+      filmFinish.splitHighlight[2] = gp.splitHighlightRgb[2];
+      filmFinish.splitStrength =
+        config.id === "medium" ? gp.splitStrength * 0.65 : gp.splitStrength;
+      filmFinish.grainStrength =
+        config.id === "ultra"
+          ? gp.grainStrength
+          : config.id === "high"
+            ? gp.grainStrength * 0.85
+            : 0;
+    }
+  } else {
+    frame.grading.enabled = false;
+    frame.vignette.enabled = false;
+    frame.vignette.intensity = 0;
+    frame.fringing.enabled = false;
+    frame.fringing.intensity = 0;
+    if (filmFinish) {
+      filmFinish.enabled = false;
+      filmFinish.splitStrength = 0;
+      filmFinish.grainStrength = 0;
+    }
+  }
 
   const volOn =
     Boolean(visualFeatures && isVisualFeatureEnabled(visualFeatures, 7)) &&
@@ -292,11 +372,21 @@ export function applyRenderPipelinePreset(
   app.graphicsDevice.maxPixelRatio = Math.min(config.maxPixelRatio, Math.max(1, rawDpr));
   app.resizeCanvas();
 
-  const toneMapping = options.toneMapping ?? pc.TONEMAP_ACES2;
+  const level10On = Boolean(
+    options.visualFeatures && isVisualFeatureEnabled(options.visualFeatures, 10)
+  );
+  const sceneKind: VolumetricSceneKind =
+    options.volumetricKind ??
+    (options.maxShadowDistance && options.maxShadowDistance <= 32 ? "garage" : "foundry_pit");
+  const resolvedTm = resolveToneMappingForLevel(level10On);
+  const toneMapping = options.toneMapping ?? resolvedTm.value;
+  const effectiveExposure = level10On
+    ? options.exposure * getBiomeGradingProfile(sceneKind).exposureScale
+    : options.exposure;
   if (options.camera) {
-    configureCameraToneMapping(options.camera, options.exposure, toneMapping);
+    configureCameraToneMapping(options.camera, effectiveExposure, toneMapping);
   } else {
-    app.scene.exposure = options.exposure;
+    app.scene.exposure = effectiveExposure;
   }
 
   // Configure shadow light FIRST so VolumetricFogEffect sees `castShadows === true` on frame 1.
@@ -308,12 +398,12 @@ export function applyRenderPipelinePreset(
     syncCameraFrame(
       options.cameraFrame,
       config,
-      options.exposure,
+      effectiveExposure,
       toneMapping,
       options.visualFeatures,
       options.maxShadowDistance,
       options.primaryLight,
-      options.volumetricKind
+      sceneKind
     );
   }
 

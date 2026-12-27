@@ -52,6 +52,7 @@ import { AssetLoader } from "../assets/AssetLoader";
 import {
   applyRenderPipelinePreset,
   createHdrCameraFrame,
+  destroyHdrCameraFrame,
   loadAndGenerateEnvAtlas,
   setEnvironmentAtlas
 } from "../rendering/RenderPipeline";
@@ -1140,7 +1141,7 @@ export class MultiplayerArenaScene {
     this.tireSpray.destroy();
     this.proximityLights.destroy();
     this.planarReflection?.destroy();
-    this.cameraFrame?.destroy();
+    destroyHdrCameraFrame(this.cameraFrame);
     this.chaseCamera.destroy();
     this.app.destroy();
   }
