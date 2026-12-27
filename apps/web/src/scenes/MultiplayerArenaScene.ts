@@ -85,6 +85,7 @@ import {
 } from "../network/SnapshotInterpolator";
 
 export interface MultiplayerTelemetry {
+  readonly arenaId: ArenaId;
   readonly connectionStatus: ConnectionStatus;
   readonly statusDetail?: string;
   readonly pingMs: number;
@@ -1067,6 +1068,7 @@ export class MultiplayerArenaScene {
         roomId: this.net.roomId,
         vehicleId: this.localConfig.id,
         displayName: this.displayName,
+        arenaId: this.arenaId,
         speedMs: this.localPredicted.speed,
         speedKmh: Math.round(this.localPredicted.speed * 3.6),
         elevationM: this.localPredicted.y,

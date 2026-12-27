@@ -108,6 +108,8 @@ export class MainMenu {
   private readonly bodyEl: HTMLElement;
   private readonly navButtons: HTMLButtonElement[] = [];
   private readonly profileBadge: HTMLDivElement;
+  private readonly musicBtn: HTMLButtonElement;
+  private readonly unsubscribeMusicBtn: () => void;
 
   private activeTab: MenuTab = "home";
   private loadout: VehicleLoadout;
@@ -163,6 +165,14 @@ export class MainMenu {
         <button type="button" data-tab="howto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.7 2.2c-.8.4-1.2 1-1.2 1.8"/><circle cx="12" cy="17.2" r="0.6" fill="currentColor"/></svg><span>HOW TO PLAY</span></button>
         <button type="button" data-tab="settings" id="menu-btn-settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1-2 2-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21h-3v-.2a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1-2-2 .1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3v-3h.2a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1 2-2 .1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3h3v.2a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1 2 2-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21v3h-.2a1.6 1.6 0 0 0-1.4 2z"/></svg><span>SETTINGS</span></button>
       </nav>
+      <button type="button" class="menu-music-btn" id="menu-btn-music" aria-pressed="true" title="Toggle Main Menu Jazz Music">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M9 18V5l12-2v13"/>
+          <circle cx="6" cy="18" r="3"/>
+          <circle cx="18" cy="16" r="3"/>
+        </svg>
+        <span id="menu-music-label">MUSIC ON</span>
+      </button>
       <div class="menu-profile-badge" id="menu-profile-badge">
         <div class="profile-avatar" aria-hidden="true">
           <svg viewBox="0 0 36 36" width="30" height="30" fill="none">
@@ -195,6 +205,17 @@ export class MainMenu {
     container.appendChild(this.root);
 
     this.profileBadge = nav.querySelector("#menu-profile-badge") as HTMLDivElement;
+    this.musicBtn = nav.querySelector("#menu-btn-music") as HTMLButtonElement;
+    const musicLabel = this.musicBtn.querySelector("#menu-music-label") as HTMLSpanElement;
+    this.musicBtn.addEventListener("click", () => {
+      this.settingsService.update({ menuMusicEnabled: !this.settingsService.settings.menuMusicEnabled });
+    });
+    this.unsubscribeMusicBtn = this.settingsService.subscribe((s) => {
+      const active = s.menuMusicEnabled && !s.muted;
+      this.musicBtn.classList.toggle("active", active);
+      this.musicBtn.setAttribute("aria-pressed", String(s.menuMusicEnabled));
+      musicLabel.textContent = s.muted ? "MUTED" : s.menuMusicEnabled ? "JAZZ ON" : "MUSIC OFF";
+    });
     this.navButtons.push(...Array.from(nav.querySelectorAll<HTMLButtonElement>("[data-tab]")));
 
     for (const btn of this.navButtons) {
@@ -1122,6 +1143,7 @@ export class MainMenu {
   }
 
   destroy(): void {
+    this.unsubscribeMusicBtn();
     this.unsubscribeMenuSettings?.();
     this.unsubscribeMenuSettings = null;
     this.root.remove();

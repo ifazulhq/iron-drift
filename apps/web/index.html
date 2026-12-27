@@ -28,36 +28,56 @@
       <div class="hud-top">
         <div class="hud-cluster hud-left">
           <div class="brand-panel">
-            <div class="brand-title">IRON DRIFT</div>
-            <div class="brand-sub" id="hud-score">SCORE 0 · K 0 / D 0 / A 0</div>
+            <svg class="hud-brand-emblem" viewBox="0 0 48 32" fill="none" aria-hidden="true">
+              <polygon points="8,4 16,4 9,28 1,28" fill="#F7F9FC"/>
+              <path d="M20 4h14c7 0 10.5 4.8 8.6 12-1.8 7.2-7.8 12-14.8 12H13.8L20 4zm5.2 6.2-2.9 11.6h5.5c3.5 0 6.2-2.1 7.1-5.8.9-3.7-.7-5.8-4.2-5.8h-5.5z" fill="#FF1F38"/>
+            </svg>
+            <div class="hud-brand-copy">
+              <div class="brand-title-row">
+                <span class="brand-title"><span class="hud-word-iron">IRON</span> <span class="hud-word-drift">DRIFT</span></span>
+                <span class="hud-arena-chip" id="hud-arena-name">THE FOUNDRY PIT</span>
+              </div>
+              <div class="brand-sub" id="hud-score">SCORE 0 · K 0 / D 0 / A 0</div>
+            </div>
           </div>
         </div>
 
         <div class="hud-cluster hud-center">
-          <div class="match-timer-pill" id="hud-timer">WAITING</div>
-          <div class="team-score-pill hidden" id="hud-team-score">ALPHA 0 : 0 BRAVO</div>
-          <div class="furnace-pill" id="hud-furnace">FURNACE IDLE · --s</div>
+          <div class="hud-center-dock">
+            <div class="match-timer-pill" id="hud-timer"><span>WAITING</span></div>
+            <div class="team-score-pill hidden" id="hud-team-score">ALPHA 0 : 0 BRAVO</div>
+            <div class="furnace-pill" id="hud-furnace"><span class="hazard-dot" aria-hidden="true"></span><span id="hud-furnace-text">FURNACE IDLE · --s</span></div>
+          </div>
         </div>
 
         <div class="hud-cluster hud-right">
           <div class="net-pill" id="hud-net">CONNECTING...</div>
           <span class="fps-pill" id="hud-fps">-- FPS</span>
           <div class="utility-actions">
-            <button type="button" id="btn-home" title="Main Menu">MENU</button>
-            <button type="button" id="btn-mode" title="Switch Solo / Live">SOLO</button>
-            <button type="button" id="btn-settings" aria-label="Open settings" title="Settings">⚙</button>
-            <button type="button" id="btn-fullscreen" aria-label="Toggle fullscreen" title="Fullscreen">⛶</button>
-            <button type="button" id="btn-pause" aria-label="Pause menu" title="Pause">❚❚</button>
-            <button type="button" id="btn-mute" title="Toggle Audio">SFX ON</button>
-            <button type="button" id="btn-reconnect">RETRY</button>
+            <button type="button" id="btn-home" title="Main Menu"><span>MENU</span></button>
+            <button type="button" id="btn-mode" title="Switch Solo / Live"><span>SOLO</span></button>
+            <button type="button" id="btn-settings" class="hud-icon-btn" aria-label="Open settings" title="Settings">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1-2 2-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21h-3v-.2a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1-2-2 .1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3v-3h.2a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1 2-2 .1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3h3v.2a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1 2 2-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21v3h-.2a1.6 1.6 0 0 0-1.4 2z"/></svg>
+            </button>
+            <button type="button" id="btn-fullscreen" class="hud-icon-btn" aria-label="Toggle fullscreen" title="Fullscreen">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+            </button>
+            <button type="button" id="btn-pause" class="hud-icon-btn" aria-label="Pause menu" title="Pause">
+              <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
+            </button>
+            <button type="button" id="btn-mute" title="Toggle Audio">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a9.5 9.5 0 0 1 0 14"/></svg>
+              <span id="btn-mute-label">SFX ON</span>
+            </button>
+            <button type="button" id="btn-reconnect"><span>RETRY</span></button>
           </div>
         </div>
       </div>
 
       <div class="vehicle-switcher hud-quick-switch" role="group" aria-label="Vehicle selection">
-        <button type="button" data-vehicle="viper">1 VIPER</button>
-        <button type="button" data-vehicle="bruiser" class="active">2 BRUISER</button>
-        <button type="button" data-vehicle="titan">3 TITAN</button>
+        <button type="button" data-vehicle="viper"><span><em class="key-num">1</em> VIPER</span></button>
+        <button type="button" data-vehicle="bruiser" class="active"><span><em class="key-num">2</em> BRUISER</span></button>
+        <button type="button" data-vehicle="titan"><span><em class="key-num">3</em> TITAN</span></button>
       </div>
 
       <div class="kill-feed-stack" id="hud-killfeed"></div>
@@ -134,17 +154,20 @@
 
       <div class="hud-bottom">
         <div class="controls-card">
+          <div class="hud-card-header"><span>TACTICAL FEED</span><span class="hud-card-slash">//</span></div>
           <div class="targets-list" id="hud-targets"></div>
-          <div style="margin-top:6px"><kbd>WASD</kbd> Drive · <kbd>SPACE</kbd> Drift · <kbd>SHIFT</kbd> Boost</div>
-          <div><kbd>LMB/J</kbd> Autocannon · <kbd>RMB/E</kbd> Special · <kbd>Q</kbd> Ability</div>
-          <div><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> Class · <kbd>M</kbd> Mute</div>
+          <div class="hud-keybinds">
+            <div><kbd>WASD</kbd> Drive · <kbd>SPACE</kbd> Drift · <kbd>SHIFT</kbd> Boost</div>
+            <div><kbd>LMB/J</kbd> Cannon · <kbd>RMB/E</kbd> Special · <kbd>Q</kbd> Ability</div>
+            <div><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> Class · <kbd>M</kbd> Mute · <kbd>ESC</kbd> Pause</div>
+          </div>
           <div class="arena-meta" id="hud-arena-meta"></div>
         </div>
 
         <div class="telemetry-card">
           <div class="weapon-row">
-            <div class="slot-pill" id="hud-special">RMB/E · EMPTY</div>
-            <div class="slot-pill ability" id="hud-ability">Q · SHOCK RAM</div>
+            <div class="slot-pill" id="hud-special"><span>RMB/E · EMPTY</span></div>
+            <div class="slot-pill ability" id="hud-ability"><span>Q · SHOCK RAM</span></div>
           </div>
           <div class="state-badges">
             <span class="badge" id="badge-status">READY</span>
@@ -154,8 +177,13 @@
           </div>
           <div class="speed-readout">
             <span class="speed-num" id="hud-speed">0</span>
-            <span class="speed-unit">KM/H</span>
-            <span class="speed-ms" id="hud-speed-ms">0.0 m/s</span>
+            <div class="speed-units-stack">
+              <span class="speed-unit">KM/H</span>
+              <span class="speed-ms" id="hud-speed-ms">0.0 m/s</span>
+            </div>
+          </div>
+          <div class="speed-segments" id="hud-speed-segs" aria-hidden="true">
+            <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
           </div>
           <div class="gauge-row">
             <span class="gauge-label">BOOST</span>
@@ -167,7 +195,7 @@
             <div class="gauge-track"><div class="gauge-fill hp" id="hud-hp-bar"></div></div>
             <span class="gauge-val" id="hud-hp-val">140</span>
           </div>
-          <div class="vehicle-meta" id="hud-vehicle-meta">BRUISER</div>
+          <div class="vehicle-meta" id="hud-vehicle-meta"><span>BRUISER</span></div>
         </div>
       </div>
     </div>

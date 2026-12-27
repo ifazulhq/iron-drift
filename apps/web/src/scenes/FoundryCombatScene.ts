@@ -88,6 +88,7 @@ export interface TargetStatusSnapshot {
 }
 
 export interface CombatTelemetry {
+  readonly arenaId: ArenaId;
   readonly vehicleId: VehicleId;
   readonly displayName: string;
   readonly role: string;
@@ -967,6 +968,7 @@ export class FoundryCombatScene {
         displayName: this.playerRig.config.displayName,
         role: this.playerRig.config.role,
         speedMs: this.playerRig.physics.speed,
+        arenaId: this.arenaId,
         speedKmh: Math.round(this.playerRig.physics.speed * 3.6),
         elevationM: this.playerRig.physics.y,
         boost: this.playerRig.physics.boost,

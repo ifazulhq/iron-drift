@@ -2403,3 +2403,880 @@ kbd {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* ---------- Main Menu Jazz Music Toggle ---------- */
+
+.menu-music-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  overflow: visible;
+  padding: 6px 12px;
+  transform: skewX(-12deg);
+  border-radius: 2px;
+  background: linear-gradient(135deg, rgba(16, 19, 27, 0.88) 0%, rgba(9, 11, 16, 0.92) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: rgba(205, 212, 224, 0.72);
+  font-family: "Barlow Condensed", "Oswald", sans-serif;
+  font-size: 11.5px;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: 0.1em;
+  white-space: nowrap;
+}
+
+.menu-music-btn::after {
+  display: none;
+}
+
+.menu-music-btn > * {
+  transform: skewX(12deg);
+}
+
+.menu-music-btn svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.menu-music-btn:hover {
+  color: #ffffff;
+  border-color: rgba(255, 170, 29, 0.65);
+  box-shadow: 0 0 14px rgba(255, 159, 28, 0.28);
+}
+
+.menu-music-btn.active {
+  background: linear-gradient(135deg, rgba(255, 159, 28, 0.22) 0%, rgba(230, 25, 46, 0.22) 100%);
+  border-color: rgba(255, 170, 29, 0.72);
+  color: #ffdfa0;
+  box-shadow: 0 0 16px rgba(255, 159, 28, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+.menu-music-btn:active {
+  transform: skewX(-12deg) scale(0.96);
+}
+
+/* ---------- Futuristic All-Arena Battle HUD (Matches Main Menu Aesthetic) ---------- */
+
+#ui-overlay {
+  --arena-accent: #ff243b;
+  --arena-accent-glow: rgba(230, 25, 46, 0.48);
+  padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    max(14px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+
+#ui-overlay[data-arena="neon_district"] {
+  --arena-accent: #38d9f5;
+  --arena-accent-glow: rgba(56, 217, 245, 0.45);
+}
+
+#ui-overlay[data-arena="dust_devil"] {
+  --arena-accent: #ffaa1d;
+  --arena-accent-glow: rgba(255, 170, 29, 0.48);
+}
+
+#ui-overlay[data-arena="frostbite"] {
+  --arena-accent: #7cd4ff;
+  --arena-accent-glow: rgba(124, 212, 255, 0.46);
+}
+
+/* Subtle top & bottom ambient scrim so HUD stays crisp against any biome sky/ground */
+#ui-overlay::before {
+  content: "";
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 92px;
+  background: linear-gradient(180deg, rgba(4, 6, 10, 0.56) 0%, transparent 100%);
+  pointer-events: none;
+  z-index: -1;
+}
+
+#ui-overlay .hud-top {
+  gap: 10px;
+}
+
+/* Top-Left Sculpted Brand + Arena + Score Panel */
+#ui-overlay .brand-panel {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 18px 6px 11px;
+  background:
+    linear-gradient(125deg, rgba(7, 9, 13, 0.94) 0%, rgba(16, 20, 28, 0.88) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-left: 3px solid var(--id-primary-bright);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.58), -2px 0 18px rgba(230, 25, 46, 0.25);
+  backdrop-filter: blur(14px);
+}
+
+.hud-brand-emblem {
+  width: 34px;
+  height: 23px;
+  flex-shrink: 0;
+  filter: drop-shadow(0 0 8px rgba(230, 25, 46, 0.48));
+}
+
+.hud-brand-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.brand-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#ui-overlay .brand-title {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  font-size: 20px;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: 0.08em;
+  line-height: 0.96;
+}
+
+.hud-word-iron {
+  display: inline-block;
+  padding: 0 0.08em 0 0.02em;
+  background: linear-gradient(180deg, #ffffff 0%, #c6cddb 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.hud-word-drift {
+  display: inline-block;
+  padding: 0 0.16em 0 0.02em;
+  background: linear-gradient(180deg, #ff3448 0%, #d61226 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 10px rgba(230, 25, 46, 0.42));
+}
+
+.hud-arena-chip {
+  font-family: "Barlow Condensed", "Oswald", sans-serif;
+  font-size: 10px;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: 0.12em;
+  padding: 1px 6px;
+  color: var(--arena-accent);
+  border: 1px solid color-mix(in srgb, var(--arena-accent) 45%, transparent);
+  background: color-mix(in srgb, var(--arena-accent) 12%, rgba(7, 9, 13, 0.82));
+  white-space: nowrap;
+}
+
+#ui-overlay .brand-sub {
+  margin-top: 0;
+  font-family: "Barlow Condensed", "Oswald", sans-serif;
+  font-size: 11px;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: 0.14em;
+  color: rgba(232, 238, 248, 0.86);
+}
+
+/* Skewed Quick-Switch Class Pills */
+.hud-quick-switch {
+  top: 66px;
+  left: max(18px, env(safe-area-inset-left));
+  gap: 8px;
+}
+
+.hud-quick-switch button {
+  overflow: visible;
+  padding: 4px 12px;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  transform: skewX(-12deg);
+  background: linear-gradient(180deg, rgba(14, 18, 26, 0.9) 0%, rgba(7, 9, 13, 0.94) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: rgba(226, 232, 244, 0.84);
+  opacity: 0.92;
+  backdrop-filter: blur(10px);
+}
+
+.hud-quick-switch button::after {
+  display: none;
+}
+
+.hud-quick-switch button > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transform: skewX(12deg);
+}
+
+.hud-quick-switch .key-num {
+  font-style: italic;
+  color: var(--id-secondary-bright);
+  font-weight: 800;
+}
+
+.hud-quick-switch button.active {
+  background: linear-gradient(135deg, #f41c32 0%, #bf0e20 100%);
+  border-color: rgba(255, 138, 150, 0.92);
+  color: #ffffff;
+  box-shadow:
+    0 0 0 2px rgba(7, 9, 13, 0.7),
+    0 0 0 3px rgba(255, 36, 59, 0.7),
+    0 0 18px rgba(230, 25, 46, 0.56);
+  opacity: 1;
+}
+
+.hud-quick-switch button.active .key-num {
+  color: #ffffff;
+}
+
+.hud-quick-switch button:hover {
+  transform: skewX(-12deg) translateY(-1px);
+  border-color: rgba(255, 255, 255, 0.65);
+}
+
+/* Unified Top-Center Skewed Status Dock */
+.hud-center-dock {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 2px;
+  padding: 3px;
+  transform: skewX(-12deg);
+  background: linear-gradient(180deg, rgba(6, 8, 12, 0.92) 0%, rgba(12, 15, 22, 0.88) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-bottom: 2px solid var(--arena-accent);
+  box-shadow:
+    0 8px 26px rgba(0, 0, 0, 0.58),
+    0 3px 16px var(--arena-accent-glow);
+  backdrop-filter: blur(14px);
+}
+
+.hud-center-dock > * {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: none;
+  background: transparent;
+  backdrop-filter: none;
+  box-shadow: none;
+  padding: 5px 14px;
+  font-style: italic;
+}
+
+.hud-center-dock > * > * {
+  transform: skewX(12deg);
+}
+
+#ui-overlay .match-timer-pill {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.02) 100%);
+  border-right: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 16px;
+  letter-spacing: 0.14em;
+  color: #ffffff;
+}
+
+#ui-overlay .match-timer-pill.overtime {
+  background: linear-gradient(135deg, #ff2a40 0%, #bf0e20 100%);
+  color: #ffffff;
+}
+
+#ui-overlay .team-score-pill {
+  border-right: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 13px;
+  color: var(--id-secondary-bright);
+}
+
+#ui-overlay .furnace-pill {
+  font-size: 12.5px;
+  letter-spacing: 0.13em;
+  color: rgba(235, 240, 248, 0.9);
+}
+
+.hazard-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--arena-accent);
+  box-shadow: 0 0 8px var(--arena-accent);
+  flex-shrink: 0;
+}
+
+#ui-overlay .furnace-pill.warning {
+  background: rgba(255, 159, 28, 0.24);
+  color: #ffdfa0;
+}
+
+#ui-overlay .furnace-pill.warning .hazard-dot {
+  background: #ffaa1d;
+  box-shadow: 0 0 10px #ffaa1d;
+}
+
+#ui-overlay .furnace-pill.active {
+  background: linear-gradient(135deg, #f41c32 0%, #b50c1d 100%);
+  color: #ffffff;
+}
+
+#ui-overlay .furnace-pill.active .hazard-dot {
+  background: #ffffff;
+  box-shadow: 0 0 10px #ffffff;
+}
+
+/* Top-Right Telemetry & Utility Bar */
+#ui-overlay .net-pill,
+#ui-overlay .fps-pill,
+#ui-overlay .utility-actions button {
+  overflow: visible;
+  transform: skewX(-12deg);
+  border-radius: 2px;
+  backdrop-filter: blur(12px);
+}
+
+#ui-overlay .net-pill {
+  padding: 5px 12px;
+  font-size: 12px;
+  font-style: italic;
+  background: linear-gradient(180deg, rgba(14, 18, 26, 0.9) 0%, rgba(7, 9, 13, 0.92) 100%);
+  border: 1px solid rgba(255, 170, 29, 0.56);
+  color: var(--id-secondary-bright);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+}
+
+#ui-overlay .net-pill.ok {
+  border-color: rgba(44, 235, 122, 0.65);
+  color: var(--id-success);
+}
+
+#ui-overlay .net-pill.err {
+  border-color: rgba(255, 46, 68, 0.72);
+  color: var(--id-danger);
+}
+
+#ui-overlay .fps-pill {
+  padding: 5px 10px;
+  font-family: "Barlow Condensed", "Oswald", sans-serif;
+  font-size: 11.5px;
+  font-weight: 700;
+  font-style: italic;
+  letter-spacing: 0.08em;
+  background: rgba(7, 9, 13, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: rgba(220, 226, 238, 0.88);
+}
+
+#ui-overlay .utility-actions {
+  gap: 6px;
+}
+
+#ui-overlay .utility-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 5px 11px;
+  font-size: 11.5px;
+  letter-spacing: 0.1em;
+  background: linear-gradient(180deg, rgba(16, 20, 28, 0.92) 0%, rgba(8, 10, 15, 0.94) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #f4f6fa;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+}
+
+#ui-overlay .utility-actions button::after {
+  display: none;
+}
+
+#ui-overlay .utility-actions button > * {
+  transform: skewX(12deg);
+}
+
+#ui-overlay .utility-actions button svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+#ui-overlay .utility-actions button.hud-icon-btn {
+  padding: 5px 8px;
+}
+
+#ui-overlay .utility-actions button:hover {
+  border-color: var(--id-primary-bright);
+  background: linear-gradient(180deg, rgba(44, 14, 20, 0.94) 0%, rgba(20, 8, 12, 0.96) 100%);
+  box-shadow: 0 0 14px rgba(230, 25, 46, 0.42);
+  transform: skewX(-12deg) translateY(-1px);
+}
+
+#ui-overlay .utility-actions button:active {
+  transform: skewX(-12deg) scale(0.96);
+}
+
+#ui-overlay #btn-mode {
+  border-color: rgba(255, 170, 29, 0.55);
+  color: #ffdfa0;
+}
+
+#ui-overlay #btn-mute.muted-state {
+  border-color: rgba(255, 255, 255, 0.16);
+  color: rgba(165, 173, 189, 0.65);
+}
+
+/* Bottom-Left Angled Tactical Feed Panel */
+#ui-overlay .controls-card {
+  position: relative;
+  min-width: 274px;
+  max-width: 318px;
+  padding: 11px 15px 10px;
+  background:
+    repeating-linear-gradient(
+      -45deg,
+      rgba(255, 255, 255, 0.018) 0px,
+      rgba(255, 255, 255, 0.018) 2px,
+      transparent 2px,
+      transparent 7px
+    ),
+    linear-gradient(145deg, rgba(10, 13, 19, 0.9) 0%, rgba(6, 8, 12, 0.94) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-left: 3px solid var(--id-primary-bright);
+  clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.62), -2px 0 18px rgba(230, 25, 46, 0.18);
+  backdrop-filter: blur(14px);
+}
+
+.hud-card-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 7px;
+  font-family: "Barlow Condensed", "Oswald", sans-serif;
+  font-size: 11.5px;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: 0.16em;
+  color: rgba(242, 246, 252, 0.9);
+}
+
+.hud-card-slash {
+  color: var(--id-primary-bright);
+  font-weight: 900;
+  letter-spacing: -0.06em;
+}
+
+#ui-overlay .targets-list {
+  gap: 6px;
+}
+
+#ui-overlay .target-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-family: "Barlow Condensed", "Oswald", sans-serif;
+  font-size: 12.5px;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: 0.08em;
+}
+
+.target-row-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+#ui-overlay .target-row.local .target-row-head {
+  color: var(--id-secondary-bright);
+}
+
+.target-mini-track {
+  height: 4px;
+  width: 100%;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+  transform: skewX(-16deg);
+}
+
+.target-mini-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--id-primary) 0%, #ff5c6c 100%);
+  transition: width 100ms linear;
+}
+
+.target-mini-fill.alpha {
+  background: linear-gradient(90deg, #1ea7c4 0%, #38d9f5 100%);
+}
+
+.target-mini-fill.bravo {
+  background: linear-gradient(90deg, #d41125 0%, #ff475a 100%);
+}
+
+.target-mini-fill.hp {
+  background: linear-gradient(90deg, #1ab85e 0%, #2ceb7a 100%);
+}
+
+.target-mini-fill.hp.warn {
+  background: linear-gradient(90deg, #d9820f 0%, #ffaa1d 100%);
+}
+
+.target-mini-fill.hp.crit {
+  background: linear-gradient(90deg, #c40e20 0%, #ff3b4f 100%);
+}
+
+.hud-keybinds {
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 10.5px;
+  line-height: 1.85;
+  color: rgba(188, 196, 212, 0.86);
+}
+
+#ui-overlay kbd {
+  background: linear-gradient(180deg, rgba(36, 42, 54, 0.92) 0%, rgba(16, 19, 26, 0.96) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-bottom: 2px solid rgba(255, 36, 59, 0.55);
+  border-radius: 2px;
+  padding: 1px 5px;
+  font-family: "Barlow Condensed", "Oswald", sans-serif;
+  font-size: 10.5px;
+  font-style: italic;
+  letter-spacing: 0.06em;
+  color: #ffffff;
+}
+
+#ui-overlay .arena-meta {
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.1);
+  font-family: "Barlow Condensed", "Oswald", sans-serif;
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  color: rgba(170, 180, 196, 0.72);
+}
+
+/* Bottom-Right Futuristic Cockpit Instrument Cluster */
+#ui-overlay .telemetry-card {
+  position: relative;
+  min-width: 300px;
+  padding: 12px 16px 11px;
+  background:
+    repeating-linear-gradient(
+      -45deg,
+      rgba(255, 255, 255, 0.018) 0px,
+      rgba(255, 255, 255, 0.018) 2px,
+      transparent 2px,
+      transparent 7px
+    ),
+    linear-gradient(145deg, rgba(10, 13, 19, 0.9) 0%, rgba(6, 8, 12, 0.95) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-right: 3px solid var(--id-primary-bright);
+  clip-path: polygon(18px 0, 100% 0, 100% 100%, 0 100%, 0 18px);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.7), 2px 0 22px rgba(230, 25, 46, 0.22);
+  backdrop-filter: blur(16px);
+}
+
+#ui-overlay .weapon-row {
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+#ui-overlay .slot-pill {
+  padding: 4px 10px;
+  transform: skewX(-12deg);
+  font-family: "Barlow Condensed", "Oswald", sans-serif;
+  font-size: 11px;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: 0.1em;
+  background: linear-gradient(135deg, rgba(230, 25, 46, 0.34) 0%, rgba(160, 12, 28, 0.28) 100%);
+  border: 1px solid rgba(255, 62, 82, 0.85);
+  color: #ffffff;
+  box-shadow: 0 0 14px rgba(230, 25, 46, 0.3);
+}
+
+#ui-overlay .slot-pill > span {
+  display: inline-block;
+  transform: skewX(12deg);
+}
+
+#ui-overlay .slot-pill.empty {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: var(--id-text-secondary);
+  box-shadow: none;
+}
+
+#ui-overlay .slot-pill.ability {
+  background: linear-gradient(135deg, rgba(255, 159, 28, 0.3) 0%, rgba(196, 108, 6, 0.24) 100%);
+  border-color: rgba(255, 178, 56, 0.85);
+  color: #ffe3ad;
+  box-shadow: 0 0 12px rgba(255, 159, 28, 0.26);
+}
+
+#ui-overlay .slot-pill.cooldown {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.16);
+  color: var(--id-text-secondary);
+  box-shadow: none;
+}
+
+#ui-overlay .state-badges {
+  gap: 5px;
+  margin-bottom: 4px;
+}
+
+#ui-overlay .badge {
+  padding: 2px 7px;
+  transform: skewX(-12deg);
+  font-family: "Barlow Condensed", "Oswald", sans-serif;
+  font-size: 10.5px;
+  font-style: italic;
+  letter-spacing: 0.12em;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: rgba(176, 184, 200, 0.62);
+}
+
+#ui-overlay .badge.active {
+  background: linear-gradient(135deg, #ff2a40 0%, #c90f22 100%);
+  border-color: rgba(255, 130, 142, 0.9);
+  color: #ffffff;
+  box-shadow: 0 0 12px rgba(230, 25, 46, 0.55);
+}
+
+#ui-overlay .badge.boost.active {
+  background: linear-gradient(135deg, #ffba42 0%, #e08209 100%);
+  border-color: rgba(255, 218, 135, 0.95);
+  color: #07090d;
+  box-shadow: 0 0 12px rgba(255, 170, 29, 0.55);
+}
+
+#ui-overlay .speed-readout {
+  align-items: center;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+#ui-overlay .speed-num {
+  display: inline-block;
+  font-size: 56px;
+  font-style: italic;
+  font-weight: 800;
+  line-height: 0.92;
+  padding: 0 0.12em 0.02em 0.04em;
+  background: linear-gradient(180deg, #ffffff 0%, #e3e8f0 56%, #99a3b5 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 4px 14px rgba(0, 0, 0, 0.85));
+}
+
+.speed-units-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.08;
+}
+
+#ui-overlay .speed-unit {
+  font-family: "Barlow Condensed", "Oswald", sans-serif;
+  font-size: 16px;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: 0.1em;
+  color: var(--id-primary-bright);
+  text-shadow: 0 0 12px rgba(230, 25, 46, 0.55);
+}
+
+#ui-overlay .speed-ms {
+  margin-left: 0;
+  font-family: "Barlow Condensed", "Oswald", sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  font-style: italic;
+  letter-spacing: 0.08em;
+  color: rgba(200, 208, 224, 0.78);
+}
+
+/* Live 12-segment digital tachometer / speed bar */
+.speed-segments {
+  margin: 5px 0 9px;
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 3px;
+  height: 7px;
+}
+
+.speed-segments i {
+  display: block;
+  transform: skewX(-18deg);
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 1px;
+  transition: background 60ms linear, box-shadow 60ms linear;
+}
+
+.speed-segments i.on {
+  background: #e9eef7;
+  box-shadow: 0 0 6px rgba(255, 255, 255, 0.45);
+}
+
+.speed-segments i.on.mid {
+  background: #ffaa1d;
+  box-shadow: 0 0 8px rgba(255, 170, 29, 0.65);
+}
+
+.speed-segments i.on.red {
+  background: #ff243b;
+  box-shadow: 0 0 10px rgba(255, 36, 59, 0.8);
+}
+
+#ui-overlay .gauge-row {
+  margin-top: 6px;
+  grid-template-columns: 44px 1fr 30px;
+}
+
+#ui-overlay .gauge-label {
+  font-family: "Barlow Condensed", "Oswald", sans-serif;
+  font-size: 11px;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: 0.12em;
+  color: rgba(215, 222, 236, 0.88);
+}
+
+#ui-overlay .gauge-track {
+  height: 8px;
+  transform: skewX(-16deg);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+#ui-overlay .gauge-fill.boost {
+  background: linear-gradient(90deg, #df7f0a 0%, #ffbb42 100%);
+  box-shadow: 0 0 12px rgba(255, 170, 29, 0.56);
+}
+
+#ui-overlay .gauge-fill.hp {
+  background: linear-gradient(90deg, #16ad56 0%, #2ceb7a 100%);
+  box-shadow: 0 0 10px rgba(44, 235, 122, 0.45);
+}
+
+#ui-overlay .gauge-fill.hp.warn {
+  background: linear-gradient(90deg, #df7f0a 0%, #ffaa1d 100%);
+  box-shadow: 0 0 10px rgba(255, 170, 29, 0.55);
+}
+
+#ui-overlay .gauge-fill.hp.crit {
+  background: linear-gradient(90deg, #b80d1f 0%, #ff3347 100%);
+  box-shadow: 0 0 14px rgba(255, 46, 68, 0.8);
+}
+
+#ui-overlay .gauge-val {
+  font-family: "Barlow Condensed", "Oswald", sans-serif;
+  font-size: 13px;
+  font-weight: 800;
+  font-style: italic;
+}
+
+#ui-overlay .vehicle-meta {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  font-family: "Barlow Condensed", "Oswald", sans-serif;
+  font-size: 12.5px;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: 0.13em;
+  color: rgba(215, 222, 234, 0.86);
+}
+
+#ui-overlay .vehicle-meta strong {
+  color: var(--id-secondary-bright);
+  text-shadow: 0 0 10px rgba(255, 159, 28, 0.4);
+}
+
+#ui-overlay .vehicle-meta .rig-slash {
+  color: var(--id-primary-bright);
+  margin: 0 3px;
+}
+
+/* Skewed Kill Feed & Combat Alert Ribbons */
+.kill-feed-item {
+  transform: skewX(-12deg);
+  background: linear-gradient(90deg, rgba(10, 13, 19, 0.88) 0%, rgba(28, 10, 14, 0.92) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-right: 3px solid var(--id-primary-bright);
+  font-family: "Barlow Condensed", "Oswald", sans-serif;
+  font-size: 12.5px;
+  font-style: italic;
+  letter-spacing: 0.08em;
+}
+
+.impact-banner {
+  transform: translateY(-6px) skewX(-12deg);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.52);
+  font-style: italic;
+}
+
+.impact-banner.visible {
+  transform: translateY(0) skewX(-12deg);
+}
+
+.countdown-banner {
+  padding: 0 0.16em;
+  font-style: italic;
+  background: linear-gradient(180deg, #ffffff 0%, #ff3448 52%, #b50c1d 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 8px 28px rgba(0, 0, 0, 0.88));
+}
+
+@media (max-width: 1120px) {
+  .hud-arena-chip {
+    display: none;
+  }
+  #ui-overlay .utility-actions button span {
+    font-size: 10.5px;
+  }
+  #ui-overlay .controls-card {
+    min-width: 230px;
+  }
+  #ui-overlay .telemetry-card {
+    min-width: 248px;
+  }
+}
+
+@media (max-width: 720px), (max-height: 520px) and (orientation: landscape) {
+  #ui-overlay .controls-card {
+    display: none;
+  }
+  #ui-overlay .brand-panel {
+    padding: 5px 12px 5px 8px;
+  }
+  .hud-brand-emblem {
+    width: 26px;
+    height: 18px;
+  }
+  #ui-overlay .brand-title {
+    font-size: 16px;
+  }
+  #ui-overlay .telemetry-card {
+    min-width: 210px;
+    padding: 8px 12px;
+  }
+  #ui-overlay .speed-num {
+    font-size: 38px;
+  }
+  .speed-segments {
+    display: none;
+  }
+}

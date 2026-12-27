@@ -6,10 +6,12 @@ import "@fontsource/inter/latin-700.css";
 import "./styles.css";
 import {
   estimateMatchXpPreview,
+  getArenaConfig,
   type ArenaId,
   type GameMode,
   type VehicleId
 } from "@iron-drift/shared";
+import { MenuMusic } from "./audio/MenuMusic";
 import { GarageScene } from "./scenes/GarageScene";
 import {
   MultiplayerArenaScene,
@@ -86,6 +88,9 @@ function bootstrap(): void {
   const hazardEl = document.getElementById("hud-hazard");
   const killFeedEl = document.getElementById("hud-killfeed");
   const furnaceEl = document.getElementById("hud-furnace");
+  const furnaceTextEl = document.getElementById("hud-furnace-text");
+  const arenaNameEl = document.getElementById("hud-arena-name");
+  const speedSegs = Array.from(document.querySelectorAll<HTMLElement>("#hud-speed-segs i"));
   const targetsEl = document.getElementById("hud-targets");
   const arenaMetaEl = document.getElementById("hud-arena-meta");
   const vignetteEl = document.getElementById("damage-vignette");
@@ -94,6 +99,7 @@ function bootstrap(): void {
   const homeBtn = document.getElementById("btn-home");
   const modeBtn = document.getElementById("btn-mode");
   const muteBtn = document.getElementById("btn-mute");
+  const muteLabelEl = document.getElementById("btn-mute-label");
   const settingsBtn = document.getElementById("btn-settings");
   const fullscreenBtn = document.getElementById("btn-fullscreen");
   const pauseBtn = document.getElementById("btn-pause");
@@ -132,6 +138,11 @@ function bootstrap(): void {
   const loadoutService = new LoadoutService();
   const authService = new AuthService();
   const socialService = new SocialService();
+  const menuMusic = new MenuMusic({
+    enabled: settingsService.settings.menuMusicEnabled,
+    volume: settingsService.settings.masterVolume,
+    muted: settingsService.settings.muted
+  });
 
   let screen: AppScreen = "menu";
   let garageScene: GarageScene | null = null;
@@ -248,6 +259,11 @@ function bootstrap(): void {
 
   const unsubscribeSettings = settingsService.subscribe((s) => {
     if (screen !== "menu") touchControls.applySettings(s);
+    menuMusic.updateSettings({
+      enabled: s.menuMusicEnabled,
+      volume: s.masterVolume,
+      muted: s.muted
+    });
     garageScene?.applySettings(s);
     mpScene?.applySettings(s);
     soloScene?.applySettings(s);
@@ -274,24 +290,45 @@ function bootstrap(): void {
     setPaused(isHidden);
   };
 
-  const updateFurnace = (phase: string, countdown: number): void => {
+  const updateSpeedSegments = (speedKmh: number): void => {
+    const ratio = Math.max(0, Math.min(1, speedKmh / 180));
+    const lit = Math.round(ratio * speedSegs.length);
+    for (let i = 0; i < speedSegs.length; i++) {
+      const seg = speedSegs[i];
+      if (!seg) continue;
+      seg.classList.toggle("on", i < lit);
+      seg.classList.toggle("mid", i < lit && i >= 5 && i < 9);
+      seg.classList.toggle("red", i < lit && i >= 9);
+    }
+  };
+
+  const applyArenaHudTheme = (arenaId: ArenaId): void => {
+    hudOverlay?.setAttribute("data-arena", arenaId);
+    if (arenaNameEl) arenaNameEl.textContent = getArenaConfig(arenaId).name;
+  };
+
+  const updateFurnace = (arenaId: ArenaId, phase: string, countdown: number): void => {
     if (!furnaceEl) return;
     furnaceEl.classList.toggle("warning", phase === "WARNING");
     furnaceEl.classList.toggle("active", phase === "ACTIVE");
     const sec = Math.ceil(Math.max(0, countdown));
-    furnaceEl.textContent =
+    const hazard = getArenaConfig(arenaId).hazardName;
+    const text =
       phase === "ACTIVE"
-        ? `FURNACE ACTIVE · ${sec}s`
+        ? `${hazard} ACTIVE · ${sec}s`
         : phase === "WARNING"
-          ? `FURNACE WARNING · ${sec}s`
-          : `FURNACE IDLE · ${sec}s`;
+          ? `${hazard} WARN · ${sec}s`
+          : `${hazard} · ${sec}s`;
+    if (furnaceTextEl) furnaceTextEl.textContent = text;
+    else furnaceEl.textContent = text;
   };
 
   const renderMultiplayerHud = (t: MultiplayerTelemetry): void => {
+    applyArenaHudTheme(t.arenaId);
     if (scoreEl) scoreEl.textContent = `SCORE ${t.score} · K ${t.kills} / D ${t.deaths} / A ${t.assists}`;
     if (timerEl) {
       timerEl.classList.toggle("overtime", t.phase === "OVERTIME");
-      timerEl.textContent =
+      const text =
         t.phase === "ACTIVE"
           ? formatClock(t.matchTimeRemaining)
           : t.phase === "OVERTIME"
@@ -299,6 +336,7 @@ function bootstrap(): void {
             : t.phase === "COUNTDOWN"
               ? `START ${Math.ceil(t.matchTimeRemaining)}`
               : t.phase;
+      timerEl.innerHTML = `<span>${text}</span>`;
     }
     if (teamScoreEl) {
       teamScoreEl.classList.toggle("hidden", t.mode !== "tdm" && t.mode !== "core_control");
@@ -404,6 +442,7 @@ function bootstrap(): void {
     }
     if (speedEl) speedEl.textContent = String(t.speedKmh);
     if (speedMsEl) speedMsEl.textContent = `${t.speedMs.toFixed(1)} m/s`;
+    updateSpeedSegments(t.speedKmh);
     if (elevEl) elevEl.textContent = `Y ${t.elevationM.toFixed(1)}m`;
     if (boostBarEl) boostBarEl.style.width = `${Math.max(0, Math.min(100, t.boost))}%`;
     if (boostValEl) boostValEl.textContent = String(Math.round(t.boost));
@@ -414,7 +453,9 @@ function bootstrap(): void {
       hpBarEl.classList.toggle("crit", hpPct <= 30);
     }
     if (hpValEl) hpValEl.textContent = String(Math.round(t.hp));
-    if (vehicleMetaEl) vehicleMetaEl.textContent = `${t.displayName} · ${t.vehicleId.toUpperCase()}`;
+    if (vehicleMetaEl) {
+      vehicleMetaEl.innerHTML = `<strong>${t.vehicleId.toUpperCase()}</strong> <span class="rig-slash">//</span> ${t.displayName.toUpperCase()}`;
+    }
     if (badgeDriftEl) badgeDriftEl.classList.toggle("active", t.isDrifting);
     if (badgeBoostEl) badgeBoostEl.classList.toggle("active", t.isBoosting);
     if (statusBadgeEl) {
@@ -433,20 +474,22 @@ function bootstrap(): void {
       }
     }
     if (specialEl) {
-      specialEl.textContent = `RMB/E · ${t.specialWeaponName}`;
+      specialEl.innerHTML = `<span>RMB/E · ${t.specialWeaponName}</span>`;
       specialEl.classList.toggle("empty", !t.hasSpecialWeapon);
     }
     if (abilityEl) {
       const cd = Math.ceil(t.abilityCooldown);
-      abilityEl.textContent = cd > 0 ? `Q · ${t.abilityName} (${cd}s)` : `Q · ${t.abilityName}`;
+      abilityEl.innerHTML = `<span>${cd > 0 ? `Q · ${t.abilityName} (${cd}s)` : `Q · ${t.abilityName}`}</span>`;
       abilityEl.classList.toggle("cooldown", cd > 0);
     }
     if (targetsEl) {
+      const topScore = Math.max(100, ...t.scoreboard.map((p) => p.score));
       targetsEl.innerHTML = t.scoreboard
-        .map(
-          (p) =>
-            `<div class="target-row${p.connected ? "" : " dead"}"><span>${p.isLocal ? "► " : ""}${p.displayName}</span><span>${p.score} pts (${p.kills}/${p.deaths})</span></div>`
-        )
+        .map((p) => {
+          const pct = Math.max(6, Math.min(100, (p.score / topScore) * 100));
+          const teamClass = p.team === "alpha" ? " alpha" : p.team === "bravo" ? " bravo" : "";
+          return `<div class="target-row${p.connected ? "" : " dead"}${p.isLocal ? " local" : ""}"><div class="target-row-head"><span>${p.isLocal ? "▸ " : ""}${p.displayName}</span><span>${p.score} pts (${p.kills}/${p.deaths})</span></div><div class="target-mini-track"><div class="target-mini-fill${teamClass}" style="width:${pct}%"></div></div></div>`;
+        })
         .join("");
     }
     if (arenaMetaEl) {
@@ -456,13 +499,14 @@ function bootstrap(): void {
         : t.statusDetail ?? "Waiting for Colyseus server (port 2567)";
     }
     if (fpsEl) fpsEl.textContent = `${t.fps} FPS · ${t.rendererType}`;
-    if (muteBtn) muteBtn.textContent = t.muted ? "SFX OFF" : "SFX ON";
+    if (muteLabelEl) muteLabelEl.textContent = t.muted ? "SFX OFF" : "SFX ON";
+    if (muteBtn) muteBtn.classList.toggle("muted-state", t.muted);
     if (impactEl) impactEl.classList.remove("visible");
     if (boostPadEl) boostPadEl.classList.remove("visible");
     if (hazardEl) hazardEl.classList.remove("visible");
     if (vignetteEl) vignetteEl.classList.toggle("visible", t.damageFlash);
     if (hitMarkerEl) hitMarkerEl.classList.toggle("visible", t.hitMarkerFlash);
-    updateFurnace(t.furnacePhase, t.furnaceCountdown);
+    updateFurnace(t.arenaId, t.furnacePhase, t.furnaceCountdown);
 
     for (const btn of classButtons) {
       btn.classList.toggle("active", btn.dataset.vehicle === t.vehicleId);
@@ -470,22 +514,24 @@ function bootstrap(): void {
   };
 
   const renderSoloHud = (t: CombatTelemetry): void => {
+    applyArenaHudTheme(t.arenaId);
     if (lobbyOverlay) lobbyOverlay.classList.add("hidden");
     if (countdownBanner) countdownBanner.classList.add("hidden");
     if (resultsOverlay) resultsOverlay.classList.add("hidden");
     if (teamScoreEl) teamScoreEl.classList.add("hidden");
     if (timerEl) {
       timerEl.classList.remove("overtime");
-      timerEl.textContent = "SOLO";
+      timerEl.innerHTML = `<span>SOLO</span>`;
     }
     if (scoreEl) scoreEl.textContent = `SOLO · SCORE ${t.score} · KILLS ${t.kills}`;
     if (netEl) {
-      netEl.className = "net-pill";
+      netEl.className = "net-pill solo";
       netEl.textContent = "LOCAL PRACTICE";
     }
     if (reconnectBtn) reconnectBtn.style.display = "none";
     if (speedEl) speedEl.textContent = String(t.speedKmh);
     if (speedMsEl) speedMsEl.textContent = `${t.speedMs.toFixed(1)} m/s`;
+    updateSpeedSegments(t.speedKmh);
     if (elevEl) elevEl.textContent = `Y ${t.elevationM.toFixed(1)}m`;
     if (boostBarEl) boostBarEl.style.width = `${Math.max(0, Math.min(100, t.boost))}%`;
     if (boostValEl) boostValEl.textContent = String(Math.round(t.boost));
@@ -496,32 +542,36 @@ function bootstrap(): void {
       hpBarEl.classList.toggle("crit", hpPct <= 30);
     }
     if (hpValEl) hpValEl.textContent = String(Math.round(t.hp));
-    if (vehicleMetaEl) vehicleMetaEl.textContent = `${t.displayName} · ${t.role}`;
+    if (vehicleMetaEl) {
+      vehicleMetaEl.innerHTML = `<strong>${t.displayName}</strong> <span class="rig-slash">//</span> ${t.role.toUpperCase()}`;
+    }
     if (badgeDriftEl) badgeDriftEl.classList.toggle("active", t.isDrifting);
     if (badgeBoostEl) badgeBoostEl.classList.toggle("active", t.isBoosting);
     if (specialEl) {
-      specialEl.textContent = `RMB/E · ${t.specialWeaponName}`;
+      specialEl.innerHTML = `<span>RMB/E · ${t.specialWeaponName}</span>`;
       specialEl.classList.toggle("empty", !t.specialWeapon);
     }
     if (abilityEl) {
       const cd = Math.ceil(t.abilityCooldown);
-      abilityEl.textContent = cd > 0 ? `Q · ${t.abilityName} (${cd}s)` : `Q · ${t.abilityName}`;
+      abilityEl.innerHTML = `<span>${cd > 0 ? `Q · ${t.abilityName} (${cd}s)` : `Q · ${t.abilityName}`}</span>`;
       abilityEl.classList.toggle("cooldown", cd > 0);
     }
     if (targetsEl) {
       targetsEl.innerHTML = t.targets
-        .map(
-          (tg) =>
-            `<div class="target-row${tg.alive ? "" : " dead"}"><span>${tg.label}</span><span>${tg.alive ? `${Math.round(tg.hp)}/${tg.maxHp}` : "KO"}</span></div>`
-        )
+        .map((tg) => {
+          const pct = tg.maxHp > 0 && tg.alive ? Math.max(0, Math.min(100, (tg.hp / tg.maxHp) * 100)) : 0;
+          const hpState = pct <= 30 ? " crit" : pct <= 60 ? " warn" : "";
+          return `<div class="target-row${tg.alive ? "" : " dead"}"><div class="target-row-head"><span>${tg.label}</span><span>${tg.alive ? `${Math.round(tg.hp)}/${tg.maxHp}` : "KO"}</span></div><div class="target-mini-track"><div class="target-mini-fill hp${hpState}" style="width:${pct}%"></div></div></div>`;
+        })
         .join("");
     }
     if (arenaMetaEl) {
       const s = t.arenaStats;
-      arenaMetaEl.textContent = `Entities: ${s.entityCount} · Materials: ${s.materialCount}`;
+      arenaMetaEl.textContent = `${getArenaConfig(t.arenaId).name} · Entities: ${s.entityCount} · Materials: ${s.materialCount}`;
     }
     if (fpsEl) fpsEl.textContent = `${t.fps} FPS · ${t.rendererType}`;
-    if (muteBtn) muteBtn.textContent = t.muted ? "SFX OFF" : "SFX ON";
+    if (muteLabelEl) muteLabelEl.textContent = t.muted ? "SFX OFF" : "SFX ON";
+    if (muteBtn) muteBtn.classList.toggle("muted-state", t.muted);
     if (killFeedEl) {
       killFeedEl.innerHTML = t.killFeedText
         ? `<div class="kill-feed-item">${t.killFeedText}</div>`
@@ -532,10 +582,13 @@ function bootstrap(): void {
       impactEl.classList.toggle("visible", t.impactFlash);
     }
     if (boostPadEl) boostPadEl.classList.toggle("visible", t.boostPadFlash);
-    if (hazardEl) hazardEl.classList.toggle("visible", t.inFurnaceHazard);
+    if (hazardEl) {
+      hazardEl.textContent = `${getArenaConfig(t.arenaId).hazardName} -${getArenaConfig(t.arenaId).hazardDps} DPS`;
+      hazardEl.classList.toggle("visible", t.inFurnaceHazard);
+    }
     if (vignetteEl) vignetteEl.classList.toggle("visible", t.damageFlash);
     if (hitMarkerEl) hitMarkerEl.classList.toggle("visible", t.hitMarkerFlash);
-    updateFurnace(t.furnacePhase, t.furnaceCountdown);
+    updateFurnace(t.arenaId, t.furnacePhase, t.furnaceCountdown);
     for (const btn of classButtons) {
       btn.classList.toggle("active", btn.dataset.vehicle === t.vehicleId);
     }
@@ -564,6 +617,7 @@ function bootstrap(): void {
     mainMenu.setVisible(inMenu);
     hudOverlay?.classList.toggle("hidden", inMenu);
     reticleEl?.classList.toggle("hidden", inMenu);
+    menuMusic.setSceneInMenu(inMenu);
     if (inMenu) {
       touchControls.applySettings({ ...settingsService.settings, touchControlsMode: "off" });
       garageScene = new GarageScene(canvas, loadoutService.loadout);
@@ -583,7 +637,7 @@ function bootstrap(): void {
     const loadout = loadoutService.loadout;
 
     if (screen === "multiplayer") {
-      if (modeBtn) modeBtn.textContent = "SOLO PRACTICE";
+      if (modeBtn) modeBtn.innerHTML = `<span>SOLO PRACTICE</span>`;
       mpScene = new MultiplayerArenaScene(
         canvas,
         renderMultiplayerHud,
@@ -602,7 +656,7 @@ function bootstrap(): void {
       );
       mpScene.applySettings(settingsService.settings);
     } else {
-      if (modeBtn) modeBtn.textContent = "JOIN LIVE ARENA";
+      if (modeBtn) modeBtn.innerHTML = `<span>JOIN LIVE ARENA</span>`;
       soloScene = new FoundryCombatScene(canvas, renderSoloHud, arenaId);
       soloScene.selectVehicle(loadout.vehicleId);
       soloScene.applySettings(settingsService.settings);
@@ -664,6 +718,7 @@ function bootstrap(): void {
     import.meta.hot.dispose(() => {
       unsubscribeSettings();
       unsubscribeLoadout();
+      menuMusic.destroy();
       mainMenu.destroy();
       settingsModal.destroy();
       touchControls.destroy();

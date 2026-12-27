@@ -21,7 +21,8 @@ describe("Phase 6 — Desktop & Mobile UI Settings and Joystick Math", () => {
       touchControlsMode: "on",
       graphicsPreset: "low",
       masterVolume: -2,
-      muted: true
+      muted: true,
+      menuMusicEnabled: false
     });
 
     expect(clean.controlSensitivity).toBe(1.8);
@@ -33,6 +34,9 @@ describe("Phase 6 — Desktop & Mobile UI Settings and Joystick Math", () => {
     expect(clean.graphicsPreset).toBe("low");
     expect(clean.masterVolume).toBe(0);
     expect(clean.muted).toBe(true);
+    expect(clean.menuMusicEnabled).toBe(false);
+    expect(DEFAULT_CONTROL_SETTINGS.menuMusicEnabled).toBe(true);
+    expect(sanitizeControlSettings({}).menuMusicEnabled).toBe(true);
   });
 
   it("caps pixel ratio correctly per graphics preset including ultra", () => {

@@ -40,6 +40,10 @@ export function buildSettingsGridHtml(prefix: string): string {
         <span>MUTE AUDIO</span>
         <input type="checkbox" id="${prefix}-mute" />
       </label>
+      <label class="setting-row toggle">
+        <span>MENU JAZZ MUSIC</span>
+        <input type="checkbox" id="${prefix}-music" />
+      </label>
       <label class="setting-row select">
         <span>TOUCH CONTROLS</span>
         <select id="${prefix}-touch">
@@ -76,6 +80,7 @@ export function bindSettingsGrid(
   const leftHandedInput = root.querySelector(`#${prefix}-left`) as HTMLInputElement;
   const autoAccelInput = root.querySelector(`#${prefix}-auto`) as HTMLInputElement;
   const muteInput = root.querySelector(`#${prefix}-mute`) as HTMLInputElement;
+  const musicInput = root.querySelector(`#${prefix}-music`) as HTMLInputElement;
   const touchSelect = root.querySelector(`#${prefix}-touch`) as HTMLSelectElement;
   const graphicsSelect = root.querySelector(`#${prefix}-gfx`) as HTMLSelectElement;
 
@@ -105,6 +110,9 @@ export function bindSettingsGrid(
   muteInput.addEventListener("change", () => {
     service.update({ muted: muteInput.checked });
   });
+  musicInput.addEventListener("change", () => {
+    service.update({ menuMusicEnabled: musicInput.checked });
+  });
   touchSelect.addEventListener("change", () => {
     service.update({ touchControlsMode: touchSelect.value as TouchControlsMode });
   });
@@ -120,6 +128,7 @@ export function bindSettingsGrid(
     leftHandedInput.checked = s.leftHanded;
     autoAccelInput.checked = s.autoAccelerate;
     muteInput.checked = s.muted;
+    musicInput.checked = s.menuMusicEnabled;
     touchSelect.value = s.touchControlsMode;
     graphicsSelect.value = s.graphicsPreset;
 

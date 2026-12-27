@@ -110,6 +110,7 @@ export interface ControlSettings {
   graphicsPreset: GraphicsPreset;
   masterVolume: number; // 0.0 .. 1.0
   muted: boolean;
+  menuMusicEnabled: boolean;
 }
 
 export const DEFAULT_CONTROL_SETTINGS: Readonly<ControlSettings> = {
@@ -121,7 +122,8 @@ export const DEFAULT_CONTROL_SETTINGS: Readonly<ControlSettings> = {
   touchControlsMode: "auto",
   graphicsPreset: "high",
   masterVolume: 0.7,
-  muted: false
+  muted: false,
+  menuMusicEnabled: true
 };
 
 export function clampNumber(value: number, min: number, max: number, fallback: number): number {
@@ -155,7 +157,11 @@ export function sanitizeControlSettings(raw: Partial<ControlSettings> | null | u
     touchControlsMode: touchMode,
     graphicsPreset: preset,
     masterVolume: clampNumber(src.masterVolume ?? DEFAULT_CONTROL_SETTINGS.masterVolume, 0.0, 1.0, 0.7),
-    muted: Boolean(src.muted)
+    muted: Boolean(src.muted),
+    menuMusicEnabled:
+      typeof src.menuMusicEnabled === "boolean"
+        ? src.menuMusicEnabled
+        : DEFAULT_CONTROL_SETTINGS.menuMusicEnabled
   };
 }
 
