@@ -100,22 +100,22 @@ const GRADING_PROFILES: Readonly<Record<VolumetricSceneKind, BiomeGradingProfile
     grainStrength: 0.011
   },
   garage: {
-    // Clean showroom contrast: subtle cool concrete shadows + warm bay-door key highlights
-    exposureScale: 1.04,
-    brightness: 1.01,
-    contrast: 1.03,
-    saturation: 0.98,
+    // Moody cinema contrast matching the reference: cool slate shadows + warm amber turntable highlights
+    exposureScale: 1.02,
+    brightness: 0.99,
+    contrast: 1.045,
+    saturation: 1.02,
     tintRgb: [1.0, 1.0, 1.0],
-    splitShadowRgb: [-0.08, -0.01, 0.09],
-    splitHighlightRgb: [0.13, 0.06, -0.04],
-    splitStrength: 0.07,
-    vignetteIntensity: 0.17,
-    vignetteInner: 0.66,
-    vignetteOuter: 1.4,
+    splitShadowRgb: [-0.11, -0.02, 0.13],
+    splitHighlightRgb: [0.16, 0.06, -0.06],
+    splitStrength: 0.095,
+    vignetteIntensity: 0.24,
+    vignetteInner: 0.58,
+    vignetteOuter: 1.32,
     vignetteCurvature: 0.72,
-    vignetteColorRgb: [0.025, 0.028, 0.035],
-    fringingIntensity: 0.5,
-    grainStrength: 0.01
+    vignetteColorRgb: [0.015, 0.018, 0.026],
+    fringingIntensity: 0.55,
+    grainStrength: 0.012
   }
 } as const;
 

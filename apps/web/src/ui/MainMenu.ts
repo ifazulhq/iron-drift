@@ -139,7 +139,7 @@ export class MainMenu {
     nav.className = "menu-topnav";
     nav.innerHTML = `
       <div class="menu-brand">
-        <span class="menu-brand-mark">IRON DRIFT</span>
+        <span class="menu-brand-mark" aria-label="IRON DRIFT"><span class="brand-iron">IRON</span><span class="brand-drift">DRIFT</span><span class="brand-slashes">//</span></span>
       </div>
       <nav class="menu-nav-tabs" aria-label="Main navigation">
         <button type="button" data-tab="home" class="active">HOME</button>
@@ -152,7 +152,20 @@ export class MainMenu {
         <button type="button" data-tab="howto">HOW TO PLAY</button>
         <button type="button" id="menu-btn-settings">SETTINGS</button>
       </nav>
-      <div class="menu-profile-badge" id="menu-profile-badge">GUEST</div>
+      <div class="menu-profile-badge" id="menu-profile-badge">
+        <div class="profile-text">
+          <span class="profile-name" id="menu-profile-name">GUEST</span>
+          <span class="profile-status" id="menu-profile-status"><span class="profile-dot"></span>OFFLINE</span>
+        </div>
+        <div class="profile-avatar" aria-hidden="true">
+          <svg viewBox="0 0 36 36" width="30" height="30" fill="none">
+            <path d="M9 28c0-5 4-8 9-8s9 3 9 8" fill="#182032" stroke="#f0185a" stroke-width="1.6"/>
+            <path d="M11 16c0-4.4 3.1-7.5 7-7.5s7 3.1 7 7.5v3.5c0 2.8-2.6 4.5-7 4.5s-7-1.7-7-4.5V16z" fill="#e6ecf5" stroke="#182032" stroke-width="1.4"/>
+            <path d="M12.2 15.6c2.2-.8 9.4-.8 11.6 0l-.6 3.1c-2.2.7-8.2.7-10.4 0l-.6-3.1z" fill="#f0185a"/>
+            <path d="M13.6 16.4c1.6-.4 4.2-.4 5.8 0" stroke="#ffffff" stroke-width="1" stroke-linecap="round" opacity="0.8"/>
+          </svg>
+        </div>
+      </div>
     `;
     this.root.appendChild(nav);
 
@@ -207,11 +220,20 @@ export class MainMenu {
 
   updateProfile(profile: PlayerProfile | null): void {
     this.profile = profile;
+    const nameEl = this.profileBadge.querySelector("#menu-profile-name");
+    const statusEl = this.profileBadge.querySelector("#menu-profile-status");
     if (profile) {
-      const tag = profile.persistent ? `LVL ${profile.accountLevel}` : "OFFLINE";
-      this.profileBadge.textContent = `${profile.displayName} · ${tag}`;
+      if (nameEl) nameEl.textContent = profile.displayName;
+      if (statusEl) {
+        statusEl.classList.toggle("online", profile.persistent);
+        statusEl.innerHTML = `<span class="profile-dot"></span>${profile.persistent ? `ONLINE · LVL ${profile.accountLevel}` : "OFFLINE"}`;
+      }
     } else {
-      this.profileBadge.textContent = "GUEST";
+      if (nameEl) nameEl.textContent = "GUEST";
+      if (statusEl) {
+        statusEl.classList.remove("online");
+        statusEl.innerHTML = `<span class="profile-dot"></span>OFFLINE`;
+      }
     }
     if (this.activeTab === "career") {
       this.render();
@@ -290,14 +312,23 @@ export class MainMenu {
     if (this.activeTab === "home") {
       this.bodyEl.innerHTML = `
         <section class="menu-hero">
-          <div class="hero-kicker">THE FOUNDRY PIT · SEASON 0</div>
+          <div class="hero-kicker"><span class="kicker-slash">//</span> THE FOUNDRY PIT · SEASON 0</div>
           <h1 class="hero-title">IRON DRIFT</h1>
           <p class="hero-tagline">SURVIVE. DESTROY. DOMINATE.</p>
-          <div class="hero-active-rig">ACTIVE CHASSIS: <strong>${cfg.displayName}</strong> · ${cfg.role.toUpperCase()}</div>
+          <div class="hero-active-rig">ACTIVE CHASSIS: <strong>${cfg.displayName}</strong> <span class="rig-slash">/</span> ${cfg.role.toUpperCase()}</div>
           <div class="hero-actions">
-            <button type="button" id="hero-play" class="primary-btn hero-btn">PLAY NOW</button>
-            <button type="button" id="hero-garage" class="secondary-btn hero-btn">GARAGE</button>
-            <button type="button" id="hero-solo" class="hero-btn">SOLO PRACTICE</button>
+            <button type="button" id="hero-play" class="primary-btn hero-btn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><polygon points="6,4 20,12 6,20"/></svg>
+              <span>PLAY NOW</span>
+            </button>
+            <button type="button" id="hero-garage" class="secondary-btn hero-btn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 17H3v-5l2-5h14l2 5v5h-2"/><circle cx="7.5" cy="17" r="2"/><circle cx="16.5" cy="17" r="2"/><path d="M9.5 17h5"/></svg>
+              <span>GARAGE</span>
+            </button>
+            <button type="button" id="hero-solo" class="hero-btn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+              <span>SOLO PRACTICE</span>
+            </button>
           </div>
           <div class="hero-hint">Drag to orbit camera · Scroll to zoom</div>
         </section>

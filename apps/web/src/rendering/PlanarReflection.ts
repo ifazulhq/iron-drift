@@ -67,14 +67,14 @@ const REFLECTION_CONFIGS: Readonly<Record<ReflectionSceneKind, PlanarReflectionC
   },
   garage: {
     mode: "showroom",
-    baseStrength: 0.36,
+    baseStrength: 0.56,
     puddleCoverage: 1.0,
-    wetDarken: 0.1,
-    distortion: 0.0025,
-    fresnelPower: 3.6,
-    blurUv: 0.0018,
-    maxRadius: 20,
-    planeSize: 32,
+    wetDarken: 0.28,
+    distortion: 0.0028,
+    fresnelPower: 3.0,
+    blurUv: 0.0022,
+    maxRadius: 22,
+    planeSize: 34,
     planeY: 0.006
   }
 } as const;

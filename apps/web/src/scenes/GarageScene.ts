@@ -39,7 +39,7 @@ interface CameraPose {
 }
 
 const CAMERA_PRESETS: Readonly<Record<GarageCameraPreset, CameraPose>> = {
-  hero: { yaw: 34, pitch: 13, dist: 8.1, lookY: 0.95 },
+  hero: { yaw: 21, pitch: 14, dist: 8.65, lookY: 0.94 },
   front: { yaw: 0, pitch: 9, dist: 7.0, lookY: 0.85 },
   side: { yaw: 90, pitch: 8, dist: 7.5, lookY: 0.92 },
   rear: { yaw: 180, pitch: 12, dist: 7.3, lookY: 0.95 },
@@ -149,71 +149,54 @@ function makeGaragePosterTexture(
   return tex;
 }
 
-function makeExteriorVistaTexture(device: pc.GraphicsDevice): pc.Texture {
-  const w = 1024;
-  const h = 512;
+function makeHazardStripeTexture(device: pc.GraphicsDevice): pc.Texture {
   const can = document.createElement("canvas");
-  can.width = w;
-  can.height = h;
+  can.width = 64;
+  can.height = 512;
   const ctx = can.getContext("2d")!;
-
-  // Bright crisp sunlit sky outside the garage bay door
-  const sky = ctx.createLinearGradient(0, 0, 0, h * 0.62);
-  sky.addColorStop(0.0, "#3D72B0");
-  sky.addColorStop(0.55, "#8EB8E0");
-  sky.addColorStop(1.0, "#F0D5B2");
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, w, h * 0.64);
-
-  // Soft sunlit cumulus clouds
-  ctx.fillStyle = "rgba(255,250,240,0.72)";
-  const clouds: ReadonlyArray<[number, number, number, number]> = [
-    [180, 96, 120, 32], [240, 82, 85, 28], [520, 118, 160, 36],
-    [590, 98, 92, 30], [820, 86, 130, 34]
-  ];
-  for (const [cx, cy, rx, ry] of clouds) {
-    ctx.beginPath(); ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#121418";
+  ctx.fillRect(0, 0, 64, 512);
+  ctx.fillStyle = "#E8B028";
+  for (let y = -64; y < 580; y += 64) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(64, y + 36);
+    ctx.lineTo(64, y + 66);
+    ctx.lineTo(0, y + 30);
+    ctx.closePath();
+    ctx.fill();
   }
-
-  // Distant sunlit desert/mountain ridge silhouette
-  ctx.fillStyle = "#6C7582";
-  ctx.beginPath();
-  ctx.moveTo(0, h * 0.62);
-  ctx.lineTo(90, h * 0.48); ctx.lineTo(190, h * 0.54); ctx.lineTo(310, h * 0.42);
-  ctx.lineTo(430, h * 0.52); ctx.lineTo(540, h * 0.46); ctx.lineTo(680, h * 0.39);
-  ctx.lineTo(810, h * 0.5); ctx.lineTo(930, h * 0.44); ctx.lineTo(1024, h * 0.54);
-  ctx.lineTo(1024, h * 0.65); ctx.lineTo(0, h * 0.65); ctx.closePath();
-  ctx.fill();
-
-  // Closer warm foothills / industrial yard horizon
-  ctx.fillStyle = "#8C7B68";
-  ctx.beginPath();
-  ctx.moveTo(0, h * 0.64);
-  ctx.lineTo(160, h * 0.56); ctx.lineTo(360, h * 0.6); ctx.lineTo(580, h * 0.54);
-  ctx.lineTo(790, h * 0.59); ctx.lineTo(1024, h * 0.55);
-  ctx.lineTo(1024, h * 0.68); ctx.lineTo(0, h * 0.68); ctx.closePath();
-  ctx.fill();
-
-  // Sunlit exterior concrete/asphalt apron below horizon
-  const road = ctx.createLinearGradient(0, h * 0.64, 0, h);
-  road.addColorStop(0.0, "#7C7974");
-  road.addColorStop(1.0, "#4B4A48");
-  ctx.fillStyle = road;
-  ctx.fillRect(0, h * 0.64, w, h * 0.36);
-
-  // Subtle painted runway stripe
-  ctx.fillStyle = "rgba(232,175,62,0.8)";
-  ctx.fillRect(496, h * 0.66, 32, h * 0.34);
-
-  const tex = new pc.Texture(device, {
-    width: w,
-    height: h,
-    format: pc.PIXELFORMAT_RGBA8,
-    mipmaps: true
-  });
+  const tex = new pc.Texture(device, { width: 64, height: 512, format: pc.PIXELFORMAT_RGBA8, mipmaps: true });
   tex.setSource(can);
   tex.addressU = pc.ADDRESS_CLAMP_TO_EDGE;
-  tex.addressV = pc.ADDRESS_CLAMP_TO_EDGE;
+  tex.addressV = pc.ADDRESS_REPEAT;
+  return tex;
+}
+
+function makeGarageBannerTexture(device: pc.GraphicsDevice): pc.Texture {
+  const can = document.createElement("canvas");
+  can.width = 256;
+  can.height = 512;
+  const ctx = can.getContext("2d")!;
+  ctx.fillStyle = "#14161D";
+  ctx.fillRect(0, 0, 256, 512);
+  ctx.fillStyle = "#F0185A";
+  ctx.fillRect(0, 0, 256, 16);
+  ctx.fillRect(0, 496, 256, 16);
+  ctx.font = "italic 800 108px 'Barlow Condensed', 'Arial Narrow', sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "#F6F7FA";
+  ctx.fillText("ID", 104, 210);
+  ctx.fillStyle = "#F0185A";
+  ctx.fillText("//", 182, 210);
+  ctx.strokeStyle = "#FF9D2E";
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.moveTo(42, 340); ctx.lineTo(214, 260);
+  ctx.stroke();
+  const tex = new pc.Texture(device, { width: 256, height: 512, format: pc.PIXELFORMAT_RGBA8, mipmaps: true });
+  tex.setSource(can);
   return tex;
 }
 
@@ -223,25 +206,21 @@ function makeGarageSignTexture(device: pc.GraphicsDevice): pc.Texture {
   canvas.height = 256;
   const ctx = canvas.getContext("2d");
   if (ctx) {
-    ctx.fillStyle = "#171A1E";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    // Subtle brushed steel border & industrial accent bar
-    ctx.strokeStyle = "#E87532";
-    ctx.lineWidth = 10;
-    ctx.strokeRect(14, 14, canvas.width - 28, canvas.height - 28);
-
-    ctx.fillStyle = "#E87532";
-    ctx.fillRect(42, 48, 12, 160);
-
-    ctx.fillStyle = "#F2F2EF";
-    ctx.font = "800 108px 'Barlow Condensed', 'Arial Narrow', sans-serif";
+    // Transparent painted-on-brick wordmark matching reference aesthetic
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.textBaseline = "middle";
-    ctx.fillText("IRON DRIFT GARAGE", 76, 108);
+    ctx.textAlign = "center";
+    ctx.font = "italic 800 124px 'Barlow Condensed', 'Arial Narrow', sans-serif";
+    ctx.fillStyle = "rgba(0,0,0,0.45)";
+    ctx.fillText("IRON DRIFT", 472, 108);
+    ctx.fillStyle = "#E8ECF2";
+    ctx.fillText("IRON DRIFT", 468, 104);
+    ctx.fillStyle = "#F0185A";
+    ctx.fillText("//", 782, 104);
 
-    ctx.fillStyle = "#969DA3";
-    ctx.font = "700 36px 'Inter', system-ui, sans-serif";
-    ctx.fillText("BAY 01  ·  CUSTOM COMBAT FABRICATION", 78, 182);
+    ctx.fillStyle = "#C4CBD4";
+    ctx.font = "700 34px 'Barlow Condensed', 'Arial Narrow', sans-serif";
+    ctx.fillText("THE FOUNDRY GARAGE", 512, 186);
   }
 
   const tex = new pc.Texture(device, {
@@ -337,12 +316,12 @@ export class GarageScene {
     });
     app.root.addChild(this.camera);
 
-    // Core PBR workshop materials (textures bound asynchronously once loaded)
-    const floorMat = makeMat("#8A8D90", 0.08, 0.35);
-    const brickMat = makeMat("#B59E92", 0.04, 0.18);
-    const corrugatedMat = makeMat("#6F7A72", 0.55, 0.35);
-    const turntableMat = makeMat("#5A6068", 0.78, 0.52);
-    const darkSteelMat = makeMat("#1F2429", 0.85, 0.55);
+    // Core moody PBR workshop materials (darker sealed-epoxy floor & rich brick matching reference)
+    const floorMat = makeMat("#4A4F57", 0.14, 0.52);
+    const brickMat = makeMat("#8A6458", 0.04, 0.22);
+    const corrugatedMat = makeMat("#363B42", 0.62, 0.36);
+    const turntableMat = makeMat("#2A2F36", 0.78, 0.58);
+    const darkSteelMat = makeMat("#161A20", 0.85, 0.55);
     const toolRedMat = makeMat("#9E251F", 0.62, 0.68);
     const hazardYellowMat = makeMat("#D49B2A", 0.25, 0.45);
     const rubberMat = makeMat("#16181B", 0.05, 0.16);
@@ -428,31 +407,55 @@ export class GarageScene {
     this.turntable.addChild(deck);
 
     const rimMesh = pc.createTorus(app.graphicsDevice, {
-      tubeRadius: 0.042,
-      ringRadius: 4.12,
+      tubeRadius: 0.068,
+      ringRadius: 4.18,
       segments: 64,
-      sides: 16
+      sides: 12
     });
     this.meshes.push(rimMesh);
-    const ring = new pc.Entity("turntable-ring");
+    const ring = new pc.Entity("turntable-ring-bezel");
     ring.addComponent("render", {
-      meshInstances: [new pc.MeshInstance(rimMesh, orangeBar)],
+      meshInstances: [new pc.MeshInstance(rimMesh, darkSteelMat)],
       castShadows: false,
       receiveShadows: false
     });
-    ring.setPosition(0, 0.24, 0);
+    ring.setPosition(0, 0.23, 0);
     this.turntable.addChild(ring);
 
-    // ----- Enclosed Workshop Walls & Half-Open Roll-Up Bay Door -----
-    // Back brick wall split around a 7.2m wide open roll-up bay door so HDRI daylight pours in
+    // 28 crisp segmented warm-amber recessed LED bars around the steel turntable rim
+    const segAmberMat = makeMat("#FFB048", 0.1, 0.8, "#FF9A28", 4.6);
+    this.materials.push(segAmberMat);
+    const segCount = 28;
+    for (let s = 0; s < segCount; s++) {
+      const ang = (s / segCount) * Math.PI * 2;
+      const sx = Math.cos(ang) * 4.02;
+      const sz = Math.sin(ang) * 4.02;
+      const seg = new pc.Entity(`turntable-led-${s}`);
+      seg.addComponent("render", { type: "box", material: segAmberMat, castShadows: false, receiveShadows: false });
+      seg.setPosition(sx, 0.252, sz);
+      seg.setLocalScale(0.11, 0.028, 0.58);
+      seg.setEulerAngles(0, (-ang * 180) / Math.PI, 0);
+      this.turntable.addChild(seg);
+    }
+
+    // ----- Enclosed Workshop Walls & Open Hazard-Striped Bay Door -----
     addBox("wall-back-left", brickMat, -9.8, 4.2, -13.0, 12.4, 8.4, 0.6);
     addBox("wall-back-right", brickMat, 9.8, 4.2, -13.0, 12.4, 8.4, 0.6);
     addBox("wall-back-header", brickMat, 0, 6.55, -13.0, 7.6, 3.7, 0.6);
-    // Steel bay door frame & slatted half-open roller shutter
-    addBox("door-frame-l", darkSteelMat, -3.7, 2.4, -12.85, 0.28, 4.8, 0.45);
-    addBox("door-frame-r", darkSteelMat, 3.7, 2.4, -12.85, 0.28, 4.8, 0.45);
-    addBox("door-frame-top", darkSteelMat, 0, 4.85, -12.85, 7.6, 0.3, 0.45);
-    addBox("door-shutter", corrugatedMat, 0, 4.15, -12.88, 7.1, 1.35, 0.14);
+    // Steel bay door frame + diagonal black/yellow hazard jamb stripes
+    const hazardTex = makeHazardStripeTexture(app.graphicsDevice);
+    this.ownedTextures.push(hazardTex);
+    const hazardStripeMat = new pc.StandardMaterial();
+    hazardStripeMat.diffuseMap = hazardTex;
+    hazardStripeMat.metalness = 0.25;
+    hazardStripeMat.gloss = 0.35;
+    hazardStripeMat.useMetalness = true;
+    hazardStripeMat.update();
+    this.materials.push(hazardStripeMat);
+    addBox("door-frame-l", hazardStripeMat, -3.72, 2.38, -12.78, 0.34, 4.76, 0.26);
+    addBox("door-frame-r", hazardStripeMat, 3.72, 2.38, -12.78, 0.34, 4.76, 0.26);
+    addBox("door-frame-top", darkSteelMat, 0, 4.88, -12.82, 7.9, 0.34, 0.48);
+    addBox("door-shutter", corrugatedMat, 0, 4.3, -12.86, 7.1, 0.96, 0.16);
 
     // Side & front corrugated metal walls
     addBox("wall-left", corrugatedMat, -15.6, 4.2, 0, 0.5, 8.4, 27);
@@ -468,37 +471,26 @@ export class GarageScene {
     }
     addBox("hvac-duct", turntableMat, -8.5, 6.9, -2, 1.15, 0.85, 22);
 
-    // ----- Original Workshop Banner Sign ("IRON DRIFT GARAGE · BAY 01") -----
+    // ----- Original Transparent Painted-on-Brick Sign ("IRON DRIFT // THE FOUNDRY GARAGE") -----
     const signTex = makeGarageSignTexture(app.graphicsDevice);
     this.ownedTextures.push(signTex);
     const signMat = new pc.StandardMaterial();
     signMat.diffuseMap = signTex;
     signMat.emissiveMap = signTex;
-    signMat.emissiveIntensity = 0.25;
-    signMat.metalness = 0.25;
-    signMat.gloss = 0.4;
-    signMat.useMetalness = true;
+    signMat.emissiveIntensity = 0.85;
+    signMat.opacityMap = signTex;
+    signMat.opacityMapChannel = "a";
+    signMat.blendType = pc.BLEND_NORMAL;
+    signMat.depthWrite = false;
     signMat.update();
     this.materials.push(signMat);
-    addBox("garage-sign", signMat, 0, 6.25, -12.66, 7.2, 1.55, 0.08);
+    addBox("garage-sign", signMat, 0, 6.22, -12.64, 7.8, 1.9, 0.02);
 
     // ----- Overhead LED Strip Fixtures & Pendant Bay Lamps -----
     addBox("led-bar-center-a", warmLightMat, -2.5, 7.28, 1.6, 5.2, 0.12, 0.28);
     addBox("led-bar-center-b", warmLightMat, 2.5, 7.28, 1.6, 5.2, 0.12, 0.28);
     addBox("led-bar-rear", coolLightMat, 0, 7.28, -5.2, 9.6, 0.12, 0.26);
 
-    // ----- Sunlit Exterior Apron & Horizon Vista Outside the Roll-Up Bay Door -----
-    const vistaTex = makeExteriorVistaTexture(app.graphicsDevice);
-    this.ownedTextures.push(vistaTex);
-    const vistaMat = new pc.StandardMaterial();
-    vistaMat.diffuse = new pc.Color(0, 0, 0);
-    vistaMat.emissiveMap = vistaTex;
-    vistaMat.emissive = new pc.Color(1, 1, 1);
-    vistaMat.emissiveIntensity = 1.25;
-    vistaMat.useLighting = false;
-    vistaMat.update();
-
-    const exteriorRoadMat = makeMat("#565759", 0.05, 0.25);
     const alloyMat = makeMat("#BCC3CA", 0.92, 0.78);
     const tankTealMat = makeMat("#1D6C78", 0.55, 0.58);
     const tankGreenMat = makeMat("#2A6B40", 0.55, 0.58);
@@ -526,8 +518,6 @@ export class GarageScene {
     const posterTrackMat = makePosterMat(posterTrackTex);
     const posterDynoMat = makePosterMat(posterDynoTex);
     this.materials.push(
-      vistaMat,
-      exteriorRoadMat,
       alloyMat,
       tankTealMat,
       tankGreenMat,
@@ -540,22 +530,97 @@ export class GarageScene {
       posterDynoMat
     );
 
-    // Exterior asphalt tarmac apron extending beyond bay door + crisp daylight vista backdrop
-    addBox("ext-apron", exteriorRoadMat, 0, -0.02, -26, 46, 0.04, 28, 0, 0, 0, false, true);
-    addBox("ext-arrow-stem", hazardYellowMat, 0, 0.006, -18.5, 0.52, 0.01, 4.5);
-    addBox("ext-arrow-l", hazardYellowMat, -0.62, 0.006, -20.5, 1.55, 0.01, 0.46, 0, 42, 0);
-    addBox("ext-arrow-r", hazardYellowMat, 0.62, 0.006, -20.5, 1.55, 0.01, 0.46, 0, -42, 0);
-    addBox("ext-vista-card", vistaMat, 0, 5.2, -32, 48, 15.5, 0.2, 0, 0, 0, false, false);
+    // ----- Deep Moody Secondary Hangar Bay Beyond the Roll-Up Door (Matches Reference!) -----
+    const innerBayFloorMat = makeMat("#23272E", 0.16, 0.48);
+    const innerBayWallMat = makeMat("#1D2129", 0.45, 0.34);
+    const hangarLightMat = makeMat("#EAF4FF", 0.05, 0.9, "#DCEEFF", 5.2);
+    const winGlassMat = makeMat("#9BC8F2", 0.1, 0.9, "#B6DCFF", 3.4);
+    const godRayMat = new pc.StandardMaterial();
+    godRayMat.diffuse = new pc.Color(0, 0, 0);
+    godRayMat.emissive = new pc.Color(0.68, 0.84, 1.0);
+    godRayMat.emissiveIntensity = 0.26;
+    godRayMat.opacity = 0.085;
+    godRayMat.blendType = pc.BLEND_ADDITIVEALPHA;
+    godRayMat.depthWrite = false;
+    godRayMat.cull = pc.CULLFACE_NONE;
+    godRayMat.update();
+    const bannerTex = makeGarageBannerTexture(app.graphicsDevice);
+    this.ownedTextures.push(bannerTex);
+    const bannerMat = new pc.StandardMaterial();
+    bannerMat.diffuseMap = bannerTex;
+    bannerMat.emissiveMap = bannerTex;
+    bannerMat.emissiveIntensity = 0.35;
+    bannerMat.metalness = 0.05;
+    bannerMat.gloss = 0.22;
+    bannerMat.useMetalness = true;
+    bannerMat.update();
+    this.materials.push(innerBayFloorMat, innerBayWallMat, hangarLightMat, winGlassMat, godRayMat, bannerMat);
+
+    // Secondary enclosed hangar bay behind doorway
+    addBox("hangar-floor", innerBayFloorMat, 0, -0.02, -23.0, 22, 0.04, 21, 0, 0, 0, false, true);
+    addBox("hangar-back", innerBayWallMat, 0, 3.8, -32.8, 22, 7.8, 0.5);
+    addBox("hangar-left", innerBayWallMat, -10.8, 3.8, -23.0, 0.5, 7.8, 21);
+    addBox("hangar-right", innerBayWallMat, 10.8, 3.8, -23.0, 0.5, 7.8, 21);
+    addBox("hangar-ceil", darkSteelMat, 0, 7.5, -23.0, 22, 0.4, 21);
+    // Painted yellow arrow + yellow rear bollard + crisp horizontal LED shop bars inside back bay
+    addBox("hangar-arrow-stem", hazardYellowMat, 0, 0.006, -18.2, 0.48, 0.01, 4.2);
+    addBox("hangar-arrow-l", hazardYellowMat, -0.62, 0.006, -20.1, 1.5, 0.01, 0.42, 0, 42, 0);
+    addBox("hangar-arrow-r", hazardYellowMat, 0.62, 0.006, -20.1, 1.5, 0.01, 0.42, 0, -42, 0);
+    addBox("hangar-post-y", hazardYellowMat, 1.8, 1.5, -31.8, 0.68, 3.0, 0.68);
+    addBox("hangar-led-a", hangarLightMat, -2.4, 4.8, -25.0, 3.8, 0.14, 0.18);
+    addBox("hangar-led-b", hangarLightMat, 2.4, 4.8, -25.0, 3.8, 0.14, 0.18);
+    addBox("hangar-led-door", hangarLightMat, 0, 4.65, -13.35, 5.2, 0.09, 0.12);
+
+    // Upper-left industrial factory mullioned windows + angled volumetric daylight shafts
+    for (let wi = 0; wi < 3; wi++) {
+      const wz = -8.2 + wi * 4.6;
+      addBox(`left-win-glass-${wi}`, winGlassMat, -15.32, 5.85, wz, 0.06, 2.25, 3.6);
+      addBox(`left-win-frame-${wi}`, darkSteelMat, -15.26, 5.85, wz, 0.1, 0.12, 3.7);
+      addBox(`left-win-v1-${wi}`, darkSteelMat, -15.26, 5.85, wz - 0.9, 0.1, 2.35, 0.1);
+      addBox(`left-win-v2-${wi}`, darkSteelMat, -15.26, 5.85, wz + 0.9, 0.1, 2.35, 0.1);
+    }
+    const ray = new pc.Entity("garage-sun-shaft-a");
+    ray.addComponent("render", { type: "plane", material: godRayMat, castShadows: false, receiveShadows: false });
+    ray.setPosition(-9.6, 3.8, -5.2);
+    ray.setEulerAngles(24, 16, -54);
+    ray.setLocalScale(4.6, 1, 10.5);
+    app.root.addChild(ray);
+
+    // Crimson vertical ID// shop banner on left wall
+    addBox("id-banner", bannerMat, -15.16, 4.1, -9.8, 0.05, 2.8, 1.3);
+
+    // Warm brick wall sconce downlights flanking bay doorway
+    for (const sx of [-4.4, 4.4]) {
+      addBox(`sconce-housing-${sx}`, darkSteelMat, sx, 4.5, -12.56, 0.36, 0.42, 0.34);
+      addBox(`sconce-bulb-${sx}`, segAmberMat, sx, 4.28, -12.52, 0.24, 0.12, 0.2);
+      const sp = new pc.Entity(`sconce-light-${sx}`);
+      sp.addComponent("light", { type: "point", color: new pc.Color(1.0, 0.62, 0.24), intensity: 2.6, range: 7.5, castShadows: false });
+      sp.setPosition(sx, 4.1, -12.1);
+      app.root.addChild(sp);
+    }
 
     // Brick wainscoting curb along lower side walls for architectural grounding
     addBox("wall-kick-l", brickMat, -15.2, 0.65, 0, 0.35, 1.3, 26.8);
     addBox("wall-kick-r", brickMat, 15.2, 0.65, 0, 0.35, 1.3, 26.8);
 
-    // Side-wall framed technical automotive posters
-    addBox("poster-left-a", posterBlueMat, -15.28, 3.6, -6.2, 0.08, 2.15, 3.4);
-    addBox("poster-back-l", posterTrackMat, -7.8, 4.35, -12.66, 3.2, 2.0, 0.08);
-    addBox("poster-back-r", posterDynoMat, 7.8, 4.35, -12.66, 3.2, 2.0, 0.08);
-    addBox("poster-right-a", posterTrackMat, 15.28, 3.6, -6.2, 0.08, 2.15, 3.4);
+    // Two large sharp glowing glass wall monitors flanking the bay doorway
+    addBox("poster-back-l-frame", darkSteelMat, -6.9, 4.25, -12.68, 3.7, 2.25, 0.1);
+    addBox("poster-back-l", posterTrackMat, -6.9, 4.25, -12.61, 3.45, 2.02, 0.05);
+    addBox("poster-back-r-frame", darkSteelMat, 6.9, 4.25, -12.68, 3.7, 2.25, 0.1);
+    addBox("poster-back-r", posterDynoMat, 6.9, 4.25, -12.61, 3.45, 2.02, 0.05);
+    addBox("poster-right-a", posterBlueMat, 15.28, 3.6, -6.2, 0.08, 2.15, 3.4);
+
+    // Foreground right recessed steel drainage grate + black oil drum + red jerry can (just outside bay line)
+    addBox("drain-grate", darkSteelMat, 5.5, 0.015, 3.1, 1.35, 0.02, 0.72);
+    for (let gi = -3; gi <= 3; gi++) {
+      addBox(`drain-slot-${gi}`, alloyMat, 5.5 + gi * 0.18, 0.024, 3.1, 0.04, 0.015, 0.66);
+    }
+    const fgDrum = new pc.Entity("fg-black-drum");
+    fgDrum.addComponent("render", { type: "cylinder", material: darkSteelMat, castShadows: true });
+    fgDrum.setPosition(4.65, 0.44, 4.15);
+    fgDrum.setLocalScale(0.56, 0.88, 0.56);
+    app.root.addChild(fgDrum);
+    addBox("fg-jerry-can", toolRedMat, 5.2, 0.28, 3.85, 0.34, 0.56, 0.22, 0, -28, 0, true, true);
 
     // Overhead pendant shop lamp shades + steel drop cords
     const pendantCoords: ReadonlyArray<[number, number]> = [
@@ -576,13 +641,8 @@ export class GarageScene {
       app.root.addChild(bulb);
     }
 
-    // Overhead chain hoist suspended slightly behind center of bay
-    addBox("hoist-beam", hazardYellowMat, 2.8, 7.25, -4.6, 0.35, 0.38, 3.6);
-    addBox("hoist-drum", darkSteelMat, 2.8, 6.82, -5.2, 0.72, 0.56, 0.62);
-    for (let l = 0; l < 7; l++) {
-      addBox(`hoist-chain-${l}`, turntableMat, 2.8, 6.35 - l * 0.36, -5.2, 0.08, 0.28, 0.12, 0, l % 2 === 0 ? 0 : 90, 0);
-    }
-    addBox("hoist-hook-block", hazardYellowMat, 2.8, 3.82, -5.2, 0.34, 0.38, 0.26);
+    // Overhead ceiling conduit & warm under-cabinet pegboard LED strip (removed floating yellow cube)
+    addBox("pegboard-led-bar", ledWhiteMat, -6.2, 2.86, -12.35, 3.5, 0.06, 0.09);
 
     // 2 Tripod LED Work Light Stands framing hero car outside turntable perimeter
     const lightStands: ReadonlyArray<[number, number, number]> = [
@@ -680,6 +740,21 @@ export class GarageScene {
       app.root.addChild(rim);
     }
 
+    // Hero leaning racing tire with bright alloy rim resting against left tire stack
+    const leanTireMesh = pc.createTorus(app.graphicsDevice, { tubeRadius: 0.16, ringRadius: 0.36, segments: 28, sides: 14 });
+    this.meshes.push(leanTireMesh);
+    const leanTire = new pc.Entity("leaning-wheel-tire");
+    leanTire.addComponent("render", { meshInstances: [new pc.MeshInstance(leanTireMesh, rubberMat)], castShadows: true });
+    leanTire.setPosition(-8.2, 0.52, -3.35);
+    leanTire.setEulerAngles(78, 22, 16);
+    app.root.addChild(leanTire);
+    const leanRim = new pc.Entity("leaning-wheel-rim");
+    leanRim.addComponent("render", { type: "cylinder", material: alloyMat, castShadows: false });
+    leanRim.setPosition(-8.2, 0.52, -3.35);
+    leanRim.setEulerAngles(78, 22, 16);
+    leanRim.setLocalScale(0.52, 0.18, 0.52);
+    app.root.addChild(leanRim);
+
     // Right side: A-frame steel workshop ladder + diagnostic laptop cart + floor jack & oil drain pan
     addBox("ladder-l", hazardYellowMat, 11.4, 1.15, -10.8, 0.1, 2.35, 0.08, -14, -24, 0);
     addBox("ladder-r", hazardYellowMat, 12.15, 1.15, -10.45, 0.1, 2.35, 0.08, -14, -24, 0);
@@ -692,14 +767,9 @@ export class GarageScene {
     addBox("diag-screen-frame", darkSteelMat, 6.2, 1.28, -10.9, 0.72, 0.48, 0.06, -12, -26, 0);
     addBox("diag-screen-glow", blueScreenMat, 6.18, 1.28, -10.86, 0.64, 0.4, 0.02, -12, -26, 0);
 
-    // Low-profile red hydraulic floor jack & black oil drain bucket just outside bay perimeter
+    // Low-profile red hydraulic floor jack near right apron line (drain grate + black drum placed upfront)
     addBox("floor-jack-body", toolRedMat, 5.7, 0.12, 2.4, 0.38, 0.16, 0.88, 0, -24, 0, true, true);
     addBox("floor-jack-handle", alloyMat, 5.9, 0.56, 2.9, 0.05, 0.98, 0.05, -28, -24, 0);
-    const oilPan = new pc.Entity("oil-drain-bucket");
-    oilPan.addComponent("render", { type: "cylinder", material: darkSteelMat, castShadows: true });
-    oilPan.setPosition(4.8, 0.24, 3.6);
-    oilPan.setLocalScale(0.56, 0.48, 0.56);
-    app.root.addChild(oilPan);
 
     // ----- Grounded Automotive Workshop Props (Outside orbit radius!) -----
     // Left side: Red rolling tool cabinet & workbench
