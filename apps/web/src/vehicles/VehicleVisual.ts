@@ -27,6 +27,64 @@ import {
 const RAD_TO_DEG = 180 / Math.PI;
 
 /**
+ * Exact millimeter-verified front headlight lens coordinates in chassis-local space
+ * (GLB +Z forward rotated 180° around Y into IRON DRIFT -Z forward, Titan scaled ×0.84).
+ * Extracted directly from `Lamp_Glass` / `Lens` / `Reflector` vertex positions in each GLB.
+ */
+export interface HeadlightMount {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly lensW: number;
+  readonly lensH: number;
+  readonly beamRange: number;
+}
+
+export const VEHICLE_HEADLIGHT_MOUNTS: Readonly<Record<VehicleDefinition["id"], HeadlightMount>> = {
+  viper: { x: 0.68, y: 0.6, z: -1.82, lensW: 0.24, lensH: 0.13, beamRange: 34 },
+  phantom: { x: 0.68, y: 0.6, z: -1.82, lensW: 0.24, lensH: 0.13, beamRange: 34 },
+  bruiser: { x: 0.62, y: 0.59, z: -2.38, lensW: 0.26, lensH: 0.16, beamRange: 36 },
+  raptor: { x: 0.66, y: 0.66, z: -1.9, lensW: 0.24, lensH: 0.14, beamRange: 34 },
+  havoc: { x: 0.64, y: 0.89, z: -2.13, lensW: 0.28, lensH: 0.18, beamRange: 38 },
+  warden: { x: 0.76, y: 0.86, z: -2.3, lensW: 0.28, lensH: 0.15, beamRange: 38 },
+  titan: { x: 0.82, y: 0.62, z: -1.92, lensW: 0.34, lensH: 0.19, beamRange: 42 }
+};
+
+export function getVehicleHeadlightMount(vehicleId: VehicleDefinition["id"]): HeadlightMount {
+  return VEHICLE_HEADLIGHT_MOUNTS[vehicleId];
+}
+
+function makeHeadlightFlareTexture(device: pc.GraphicsDevice): pc.Texture {
+  const can = document.createElement("canvas");
+  can.width = 128;
+  can.height = 128;
+  const ctx = can.getContext("2d");
+  if (ctx) {
+    ctx.clearRect(0, 0, 128, 128);
+    // Crisp hot xenon core + soft horizontal anamorphic lens streak
+    const core = ctx.createRadialGradient(64, 64, 2, 64, 64, 52);
+    core.addColorStop(0.0, "rgba(255,255,255,1)");
+    core.addColorStop(0.28, "rgba(255,244,218,0.92)");
+    core.addColorStop(0.62, "rgba(255,214,150,0.34)");
+    core.addColorStop(1.0, "rgba(255,200,120,0)");
+    ctx.fillStyle = core;
+    ctx.fillRect(0, 0, 128, 128);
+
+    const streak = ctx.createLinearGradient(0, 64, 128, 64);
+    streak.addColorStop(0.0, "rgba(255,240,210,0)");
+    streak.addColorStop(0.5, "rgba(255,252,240,0.75)");
+    streak.addColorStop(1.0, "rgba(255,240,210,0)");
+    ctx.fillStyle = streak;
+    ctx.fillRect(0, 58, 128, 12);
+  }
+  const tex = new pc.Texture(device, { width: 128, height: 128, format: pc.PIXELFORMAT_RGBA8, mipmaps: true });
+  tex.setSource(can);
+  tex.addressU = pc.ADDRESS_CLAMP_TO_EDGE;
+  tex.addressV = pc.ADDRESS_CLAMP_TO_EDGE;
+  return tex;
+}
+
+/**
  * Pure helper computing feathered ground contact-shadow decal scale from
  * real vehicle dimensions (safe for unit tests without a WebGL context).
  */
@@ -178,6 +236,8 @@ export class VehicleVisual {
   private readonly exhaustLightEntity: pc.Entity;
   private readonly headlightMatRef: pc.StandardMaterial;
   private readonly headlightConesGroup: pc.Entity;
+  private readonly headlightSpotLights: pc.LightComponent[] = [];
+  private readonly headlightFlareTex: pc.Texture;
   private readonly beamConeTex: pc.Texture;
   private readonly contactShadowEntity: pc.Entity;
   private readonly contactShadowTex: pc.Texture;
@@ -287,28 +347,66 @@ export class VehicleVisual {
     addPart(this.proceduralGroup, "brakelight-l", "box", brakeMat, -lightX, lightY + 0.05, rearZ, 0.42, 0.12, 0.08);
     addPart(this.proceduralGroup, "brakelight-r", "box", brakeMat, lightX, lightY + 0.05, rearZ, 0.42, 0.12, 0.08);
 
-    // LEVEL 7 — Twin soft additive volumetric headlight beam cones ahead of the car
+    // Exact GLB-measured headlight beam cones, HDR xenon flares & real shadow-casting spot lights
+    const hl = getVehicleHeadlightMount(config.id);
     this.beamConeTex = makeSoftBeamConeTexture(this.graphicsDevice);
+    this.headlightFlareTex = makeHeadlightFlareTexture(this.graphicsDevice);
+
     const beamMat = new pc.StandardMaterial();
     beamMat.diffuse = new pc.Color(0, 0, 0);
-    beamMat.emissive = new pc.Color(1.0, 0.92, 0.76);
+    beamMat.emissive = new pc.Color(1.0, 0.94, 0.8);
     beamMat.emissiveMap = this.beamConeTex;
-    beamMat.emissiveIntensity = 0.52;
+    beamMat.emissiveIntensity = 0.68;
     beamMat.opacityMap = this.beamConeTex;
     beamMat.opacityMapChannel = "a";
-    beamMat.opacity = 0.16;
+    beamMat.opacity = 0.22;
     beamMat.blendType = pc.BLEND_ADDITIVEALPHA;
     beamMat.depthWrite = false;
     beamMat.cull = pc.CULLFACE_NONE;
     beamMat.useLighting = false;
     beamMat.update();
-    this.materials.push(beamMat);
+
+    const flareMat = new pc.StandardMaterial();
+    flareMat.diffuse = new pc.Color(0, 0, 0);
+    flareMat.emissive = new pc.Color(1.0, 0.95, 0.84);
+    flareMat.emissiveMap = this.headlightFlareTex;
+    flareMat.emissiveIntensity = 7.2;
+    flareMat.opacityMap = this.headlightFlareTex;
+    flareMat.opacityMapChannel = "a";
+    flareMat.opacity = 0.92;
+    flareMat.blendType = pc.BLEND_ADDITIVEALPHA;
+    flareMat.depthWrite = false;
+    flareMat.cull = pc.CULLFACE_BACK;
+    flareMat.useLighting = false;
+    flareMat.update();
+    this.materials.push(beamMat, flareMat);
 
     this.headlightConesGroup = new pc.Entity(`${name}-headlight-beams`);
     this.headlightConesGroup.enabled = false;
     this.chassisPivot.addChild(this.headlightConesGroup);
-    const beamLen = 9.2;
+
+    const beamLen = 10.8;
+    const beamTiltDeg = 81; // Apex at exact lens, widening forward (-Z) and pitched down onto road
+    const tiltRad = (beamTiltDeg * Math.PI) / 180;
+    const apexCos = Math.cos(tiltRad);
+    const apexSin = Math.sin(tiltRad);
+
     for (const side of [-1, 1]) {
+      const lx = side * hl.x;
+      // Glowing xenon lens flare disc sitting flush 2cm ahead of real headlight glass (only visible from front!)
+      const flare = new pc.Entity(`${name}-hl-flare-${side > 0 ? "r" : "l"}`);
+      flare.addComponent("render", {
+        type: "plane",
+        material: flareMat,
+        castShadows: false,
+        receiveShadows: false
+      });
+      flare.setLocalPosition(lx, hl.y, hl.z - 0.03);
+      flare.setLocalEulerAngles(-90, 0, 0); // Plane +Y normal faces strictly forward (-Z)
+      flare.setLocalScale(hl.lensW * 2.1, 1, hl.lensH * 2.1);
+      this.headlightConesGroup.addChild(flare);
+
+      // Soft volumetric beam cone pinned strictly at the exact lens apex
       const cone = new pc.Entity(`${name}-beam-${side > 0 ? "r" : "l"}`);
       cone.addComponent("render", {
         type: "cone",
@@ -316,11 +414,56 @@ export class VehicleVisual {
         castShadows: false,
         receiveShadows: false
       });
-      // Apex at headlight, widening forward along -Z and pitching slightly downward onto road
-      cone.setLocalPosition(side * lightX * 0.95, lightY - 0.18, frontZ - beamLen * 0.48);
-      cone.setLocalEulerAngles(84, 0, 0);
-      cone.setLocalScale(2.1, beamLen, 1.3);
+      cone.setLocalPosition(
+        lx,
+        hl.y - beamLen * 0.5 * apexCos,
+        hl.z - beamLen * 0.5 * apexSin
+      );
+      cone.setLocalEulerAngles(beamTiltDeg, 0, 0);
+      cone.setLocalScale(2.35, beamLen, 1.15);
       this.headlightConesGroup.addChild(cone);
+
+      // Real PlayCanvas spot light casting crisp highlights & shadows on player vehicle
+      if (!isDummy) {
+        const spotEnt = new pc.Entity(`${name}-hl-spot-${side > 0 ? "r" : "l"}`);
+        spotEnt.addComponent("light", {
+          type: "spot",
+          color: new pc.Color(1.0, 0.94, 0.82),
+          intensity: 7.4,
+          range: hl.beamRange,
+          innerConeAngle: 16,
+          outerConeAngle: 36,
+          falloffMode: pc.LIGHTFALLOFF_INVERSESQUARED,
+          castShadows: side === -1, // 1 real shadow-casting headlamp per player car keeps locked 60 FPS!
+          shadowResolution: 512,
+          shadowBias: 0.015,
+          normalOffsetBias: 0.04,
+          shadowType: pc.SHADOW_PCF3_32F
+        });
+        spotEnt.setLocalPosition(lx, hl.y, hl.z - 0.04);
+        spotEnt.setLocalEulerAngles(78, side * 2.5, 0); // local -Y shines forward (-Z) and 12° downward onto road
+        this.headlightConesGroup.addChild(spotEnt);
+        if (spotEnt.light) this.headlightSpotLights.push(spotEnt.light);
+      }
+    }
+
+    // Shadowless single central spot highlight for bots / opponents so every car illuminates road ahead
+    if (isDummy) {
+      const botSpot = new pc.Entity(`${name}-hl-spot-bot`);
+      botSpot.addComponent("light", {
+        type: "spot",
+        color: new pc.Color(1.0, 0.93, 0.8),
+        intensity: 6.2,
+        range: Math.min(26, hl.beamRange * 0.72),
+        innerConeAngle: 18,
+        outerConeAngle: 40,
+        falloffMode: pc.LIGHTFALLOFF_INVERSESQUARED,
+        castShadows: false
+      });
+      botSpot.setLocalPosition(0, hl.y, hl.z - 0.04);
+      botSpot.setLocalEulerAngles(78, 0, 0);
+      this.headlightConesGroup.addChild(botSpot);
+      if (botSpot.light) this.headlightSpotLights.push(botSpot.light);
     }
 
     // Exhaust flames (hidden unless boosting)
@@ -539,6 +682,7 @@ export class VehicleVisual {
           const isHeadlight =
             name === "Lamp_Glass" ||
             name === "Reflector_Chrome" ||
+            name === "Reflector" ||
             name === "Lamp_Chrome" ||
             name === "Lens";
           const isRim =
@@ -972,6 +1116,7 @@ export class VehicleVisual {
     }
     this.contactShadowTex.destroy();
     this.beamConeTex.destroy();
+    this.headlightFlareTex.destroy();
     this.root.destroy();
   }
 }

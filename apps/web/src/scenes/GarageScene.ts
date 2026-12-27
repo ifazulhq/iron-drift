@@ -28,6 +28,17 @@ import {
   applyLightingProfile
 } from "../rendering/HeroLighting";
 import { PlanarReflectionSystem } from "../rendering/PlanarReflection";
+import {
+  makeAlloyWheelTexture,
+  makeCardboardBoxTexture,
+  makeLedWorklightTexture,
+  makeOilDrumTexture,
+  makePegboardTexture,
+  makeSoftGodRayTexture,
+  makeToolChestTexture,
+  makeTurntableDeckTexture,
+  makeTurntableGlowRingTexture
+} from "./GarageTextures";
 
 export type GarageCameraPreset = "hero" | "front" | "side" | "rear" | "interior" | "top";
 
@@ -316,16 +327,112 @@ export class GarageScene {
     });
     app.root.addChild(this.camera);
 
-    // Core moody PBR workshop materials (darker sealed-epoxy floor & rich brick matching reference)
-    const floorMat = makeMat("#4A4F57", 0.14, 0.52);
-    const brickMat = makeMat("#8A6458", 0.04, 0.22);
-    const corrugatedMat = makeMat("#363B42", 0.62, 0.36);
-    const turntableMat = makeMat("#2A2F36", 0.78, 0.58);
-    const darkSteelMat = makeMat("#161A20", 0.85, 0.55);
-    const toolRedMat = makeMat("#9E251F", 0.62, 0.68);
-    const hazardYellowMat = makeMat("#D49B2A", 0.25, 0.45);
-    const rubberMat = makeMat("#16181B", 0.05, 0.16);
-    const oliveDrumMat = makeMat("#374A36", 0.58, 0.42);
+    // Core moody PBR workshop materials (neutral bright tints let photo & radial steel textures shine!)
+    const floorMat = makeMat("#8A909A", 0.14, 0.56);
+    const brickMat = makeMat("#B88E80", 0.04, 0.24);
+    const corrugatedMat = makeMat("#626973", 0.58, 0.36);
+    const turntableDeckTex = makeTurntableDeckTexture(app.graphicsDevice);
+    const turntableHaloTex = makeTurntableGlowRingTexture(app.graphicsDevice);
+    const pegboardTex = makePegboardTexture(app.graphicsDevice);
+    const toolChestTex = makeToolChestTexture(app.graphicsDevice);
+    const cardboardTex = makeCardboardBoxTexture(app.graphicsDevice);
+    const drumBlackTex = makeOilDrumTexture(app.graphicsDevice, "#262A30", "#4A525C");
+    const drumGreenTex = makeOilDrumTexture(app.graphicsDevice, "#265E3C", "#42855B");
+    const drumRedTex = makeOilDrumTexture(app.graphicsDevice, "#8A2220", "#C43C38");
+    const alloyWheelTex = makeAlloyWheelTexture(app.graphicsDevice);
+    const worklightTex = makeLedWorklightTexture(app.graphicsDevice);
+    const godRayTex = makeSoftGodRayTexture(app.graphicsDevice);
+    this.ownedTextures.push(
+      turntableDeckTex,
+      turntableHaloTex,
+      pegboardTex,
+      toolChestTex,
+      cardboardTex,
+      drumBlackTex,
+      drumGreenTex,
+      drumRedTex,
+      alloyWheelTex,
+      worklightTex,
+      godRayTex
+    );
+
+    const turntableMat = new pc.StandardMaterial();
+    turntableMat.diffuse = new pc.Color().fromString("#D4DAE2");
+    turntableMat.diffuseMap = turntableDeckTex;
+    turntableMat.metalness = 0.68;
+    turntableMat.gloss = 0.62;
+    turntableMat.useMetalness = true;
+    turntableMat.update();
+
+    const turntableHaloMat = new pc.StandardMaterial();
+    turntableHaloMat.diffuse = new pc.Color(0, 0, 0);
+    turntableHaloMat.emissive = new pc.Color(1, 0.72, 0.32);
+    turntableHaloMat.emissiveMap = turntableHaloTex;
+    turntableHaloMat.emissiveIntensity = 3.2;
+    turntableHaloMat.opacityMap = turntableHaloTex;
+    turntableHaloMat.opacityMapChannel = "a";
+    turntableHaloMat.opacity = 0.96;
+    turntableHaloMat.blendType = pc.BLEND_ADDITIVEALPHA;
+    turntableHaloMat.depthWrite = false;
+    turntableHaloMat.useLighting = false;
+    turntableHaloMat.update();
+
+    const darkSteelMat = makeMat("#1D2229", 0.85, 0.56);
+    const toolRedMat = makeMat("#A42420", 0.58, 0.66);
+    const toolChestMat = new pc.StandardMaterial();
+    toolChestMat.diffuseMap = toolChestTex;
+    toolChestMat.metalness = 0.55;
+    toolChestMat.gloss = 0.68;
+    toolChestMat.useMetalness = true;
+    toolChestMat.update();
+
+    const pegboardMat = new pc.StandardMaterial();
+    pegboardMat.diffuseMap = pegboardTex;
+    pegboardMat.emissiveMap = pegboardTex;
+    pegboardMat.emissiveIntensity = 0.42;
+    pegboardMat.metalness = 0.45;
+    pegboardMat.gloss = 0.44;
+    pegboardMat.useMetalness = true;
+    pegboardMat.update();
+
+    const cardboardMat = new pc.StandardMaterial();
+    cardboardMat.diffuseMap = cardboardTex;
+    cardboardMat.metalness = 0.0;
+    cardboardMat.gloss = 0.16;
+    cardboardMat.useMetalness = true;
+    cardboardMat.update();
+
+    const makeDrumMat = (tex: pc.Texture): pc.StandardMaterial => {
+      const m = new pc.StandardMaterial();
+      m.diffuseMap = tex;
+      m.metalness = 0.56;
+      m.gloss = 0.46;
+      m.useMetalness = true;
+      m.update();
+      return m;
+    };
+    const drumBlackMat = makeDrumMat(drumBlackTex);
+    const drumGreenMat = makeDrumMat(drumGreenTex);
+    const drumRedMat = makeDrumMat(drumRedTex);
+
+    const alloyWheelMat = new pc.StandardMaterial();
+    alloyWheelMat.diffuseMap = alloyWheelTex;
+    alloyWheelMat.metalness = 0.85;
+    alloyWheelMat.gloss = 0.78;
+    alloyWheelMat.useMetalness = true;
+    alloyWheelMat.update();
+
+    const worklightFaceMat = new pc.StandardMaterial();
+    worklightFaceMat.diffuseMap = worklightTex;
+    worklightFaceMat.emissiveMap = worklightTex;
+    worklightFaceMat.emissive = new pc.Color(1, 0.94, 0.82);
+    worklightFaceMat.emissiveIntensity = 4.2;
+    worklightFaceMat.useLighting = false;
+    worklightFaceMat.update();
+
+    const hazardYellowMat = makeMat("#DDA32E", 0.24, 0.45);
+    const rubberMat = makeMat("#1A1D22", 0.0, 0.18);
+    const oliveDrumMat = drumGreenMat;
     const orangeBar = makeMat(COLOR_PALETTE.primary, 0.1, 0.8, COLOR_PALETTE.primary, 1.8);
     const warmLightMat = makeMat("#FFF0D8", 0.1, 0.9, "#FFE3B8", 3.0);
     const coolLightMat = makeMat("#CFEFFF", 0.1, 0.9, "#A6E4FF", 2.2);
@@ -335,11 +442,19 @@ export class GarageScene {
       brickMat,
       corrugatedMat,
       turntableMat,
+      turntableHaloMat,
       darkSteelMat,
       toolRedMat,
+      toolChestMat,
+      pegboardMat,
+      cardboardMat,
+      drumBlackMat,
+      drumGreenMat,
+      drumRedMat,
+      alloyWheelMat,
+      worklightFaceMat,
       hazardYellowMat,
       rubberMat,
-      oliveDrumMat,
       orangeBar,
       warmLightMat,
       coolLightMat,
@@ -406,37 +521,75 @@ export class GarageScene {
     deck.setPosition(0, 0.12, 0);
     this.turntable.addChild(deck);
 
+    // Outer brushed steel bevel bezel + flush recessed warm-amber optical halo LED ring
     const rimMesh = pc.createTorus(app.graphicsDevice, {
-      tubeRadius: 0.068,
+      tubeRadius: 0.072,
       ringRadius: 4.18,
       segments: 64,
-      sides: 12
+      sides: 14
     });
     this.meshes.push(rimMesh);
     const ring = new pc.Entity("turntable-ring-bezel");
     ring.addComponent("render", {
       meshInstances: [new pc.MeshInstance(rimMesh, darkSteelMat)],
       castShadows: false,
-      receiveShadows: false
+      receiveShadows: true
     });
     ring.setPosition(0, 0.23, 0);
     this.turntable.addChild(ring);
 
-    // 28 crisp segmented warm-amber recessed LED bars around the steel turntable rim
+    const haloPlane = new pc.Entity("turntable-led-halo");
+    haloPlane.addComponent("render", {
+      type: "plane",
+      material: turntableHaloMat,
+      castShadows: false,
+      receiveShadows: false
+    });
+    haloPlane.setPosition(0, 0.246, 0);
+    haloPlane.setLocalScale(8.88, 1, 8.88);
+    this.turntable.addChild(haloPlane);
+
     const segAmberMat = makeMat("#FFB048", 0.1, 0.8, "#FF9A28", 4.6);
     this.materials.push(segAmberMat);
-    const segCount = 28;
-    for (let s = 0; s < segCount; s++) {
-      const ang = (s / segCount) * Math.PI * 2;
-      const sx = Math.cos(ang) * 4.02;
-      const sz = Math.sin(ang) * 4.02;
-      const seg = new pc.Entity(`turntable-led-${s}`);
-      seg.addComponent("render", { type: "box", material: segAmberMat, castShadows: false, receiveShadows: false });
-      seg.setPosition(sx, 0.252, sz);
-      seg.setLocalScale(0.11, 0.028, 0.58);
-      seg.setEulerAngles(0, (-ang * 180) / Math.PI, 0);
-      this.turntable.addChild(seg);
-    }
+
+    // Overhead warm golden showroom spotlight aimed straight down onto the car & brushed steel stage
+    const stageSpot = new pc.Entity("turntable-hero-spot");
+    stageSpot.addComponent("light", {
+      type: "spot",
+      color: new pc.Color(1.0, 0.84, 0.6),
+      intensity: 16.5,
+      range: 18,
+      innerConeAngle: 26,
+      outerConeAngle: 56,
+      falloffMode: pc.LIGHTFALLOFF_INVERSESQUARED,
+      castShadows: true,
+      shadowResolution: 1024,
+      shadowBias: 0.008,
+      normalOffsetBias: 0.03,
+      shadowType: pc.SHADOW_PCF3_32F
+    });
+    stageSpot.setPosition(0, 7.1, 0.8);
+    stageSpot.setEulerAngles(6, 0, 0);
+    app.root.addChild(stageSpot);
+
+    // Dedicated warm workshop light pools over workbench, right tool bay & rear hangar bay
+    const pools: ReadonlyArray<[number, number, number, number, number, number, number]> = [
+      [-6.2, 4.4, -10.8, 1.0, 0.78, 0.54, 4.8],
+      [7.4, 4.2, -9.8, 1.0, 0.78, 0.56, 4.2],
+      [0, 5.2, -22.5, 0.76, 0.88, 1.0, 5.6]
+    ];
+    pools.forEach(([x, y, z, r, g, b, intensity], pi) => {
+      const pl = new pc.Entity(`workshop-pool-${pi}`);
+      pl.addComponent("light", {
+        type: "point",
+        color: new pc.Color(r, g, b),
+        intensity,
+        range: 16,
+        castShadows: false
+      });
+      pl.setPosition(x, y, z);
+      app.root.addChild(pl);
+    });
 
     // ----- Enclosed Workshop Walls & Open Hazard-Striped Bay Door -----
     addBox("wall-back-left", brickMat, -9.8, 4.2, -13.0, 12.4, 8.4, 0.6);
@@ -531,18 +684,22 @@ export class GarageScene {
     );
 
     // ----- Deep Moody Secondary Hangar Bay Beyond the Roll-Up Door (Matches Reference!) -----
-    const innerBayFloorMat = makeMat("#23272E", 0.16, 0.48);
-    const innerBayWallMat = makeMat("#1D2129", 0.45, 0.34);
+    const innerBayFloorMat = makeMat("#565B64", 0.16, 0.52);
+    const innerBayWallMat = makeMat("#454B56", 0.45, 0.36);
     const hangarLightMat = makeMat("#EAF4FF", 0.05, 0.9, "#DCEEFF", 5.2);
     const winGlassMat = makeMat("#9BC8F2", 0.1, 0.9, "#B6DCFF", 3.4);
     const godRayMat = new pc.StandardMaterial();
     godRayMat.diffuse = new pc.Color(0, 0, 0);
-    godRayMat.emissive = new pc.Color(0.68, 0.84, 1.0);
-    godRayMat.emissiveIntensity = 0.26;
-    godRayMat.opacity = 0.085;
+    godRayMat.emissive = new pc.Color(0.76, 0.9, 1.0);
+    godRayMat.emissiveMap = godRayTex;
+    godRayMat.emissiveIntensity = 0.65;
+    godRayMat.opacityMap = godRayTex;
+    godRayMat.opacityMapChannel = "a";
+    godRayMat.opacity = 0.24;
     godRayMat.blendType = pc.BLEND_ADDITIVEALPHA;
     godRayMat.depthWrite = false;
     godRayMat.cull = pc.CULLFACE_NONE;
+    godRayMat.useLighting = false;
     godRayMat.update();
     const bannerTex = makeGarageBannerTexture(app.graphicsDevice);
     this.ownedTextures.push(bannerTex);
@@ -616,11 +773,11 @@ export class GarageScene {
       addBox(`drain-slot-${gi}`, alloyMat, 5.5 + gi * 0.18, 0.024, 3.1, 0.04, 0.015, 0.66);
     }
     const fgDrum = new pc.Entity("fg-black-drum");
-    fgDrum.addComponent("render", { type: "cylinder", material: darkSteelMat, castShadows: true });
+    fgDrum.addComponent("render", { type: "cylinder", material: drumBlackMat, castShadows: true });
     fgDrum.setPosition(4.65, 0.44, 4.15);
     fgDrum.setLocalScale(0.56, 0.88, 0.56);
     app.root.addChild(fgDrum);
-    addBox("fg-jerry-can", toolRedMat, 5.2, 0.28, 3.85, 0.34, 0.56, 0.22, 0, -28, 0, true, true);
+    addBox("fg-jerry-can", drumRedMat, 5.2, 0.28, 3.85, 0.34, 0.56, 0.22, 0, -28, 0, true, true);
 
     // Overhead pendant shop lamp shades + steel drop cords
     const pendantCoords: ReadonlyArray<[number, number]> = [
@@ -668,23 +825,15 @@ export class GarageScene {
         const ang = (leg * 120 * Math.PI) / 180;
         addPart(`wl-leg-${idx}-${leg}`, darkSteelMat, Math.cos(ang) * 0.34, 0.26, Math.sin(ang) * 0.34, 0.05, 0.68, 0.05, Math.sin(ang) * 44, 0, -Math.cos(ang) * 44);
       }
-      addPart(`wl-housing-${idx}`, darkSteelMat, 0, 2.08, 0, 0.92, 0.62, 0.14);
-      // 2x3 high-output LED panel array
-      for (let row = 0; row < 2; row++) {
-        for (let col = 0; col < 3; col++) {
-          addPart(`wl-led-${idx}-${row}-${col}`, ledWhiteMat, (col - 1) * 0.27, 1.94 + row * 0.26, 0.085, 0.21, 0.19, 0.03);
-        }
-      }
+      addPart(`wl-housing-${idx}`, darkSteelMat, 0, 2.08, 0, 0.96, 0.66, 0.14);
+      addPart(`wl-face-${idx}`, worklightFaceMat, 0, 2.08, 0.075, 0.88, 0.58, 0.02);
     });
 
-    // Left wall workbench + perforated tool pegboard + vise + oil cans + gas cylinders + air compressor
-    addBox("bench-top", darkSteelMat, -6.2, 0.96, -11.4, 3.8, 0.1, 0.92, 0, 0, 0, true, true);
-    addBox("bench-leg-l", toolRedMat, -7.85, 0.48, -11.4, 0.14, 0.96, 0.82);
-    addBox("bench-leg-r", toolRedMat, -4.55, 0.48, -11.4, 0.14, 0.96, 0.82);
-    addBox("bench-pegboard", darkSteelMat, -6.2, 2.02, -12.48, 3.6, 1.55, 0.06);
-    for (let t = 0; t < 7; t++) {
-      addBox(`peg-tool-${t}`, alloyMat, -7.45 + t * 0.42, 1.95 + (t % 2) * 0.24, -12.42, 0.08, 0.45 + (t % 3) * 0.12, 0.04, 0, 0, (t % 2 === 0 ? 1 : -1) * 6);
-    }
+    // Left wall workbench + photorealistic perforated tool pegboard + red drawer legs
+    addBox("bench-top", cardboardMat, -6.2, 0.96, -11.4, 3.8, 0.1, 0.92, 0, 0, 0, true, true);
+    addBox("bench-leg-l", toolChestMat, -7.85, 0.48, -11.4, 0.48, 0.96, 0.82);
+    addBox("bench-leg-r", toolChestMat, -4.55, 0.48, -11.4, 0.48, 0.96, 0.82);
+    addBox("bench-pegboard", pegboardMat, -6.2, 2.02, -12.48, 3.7, 1.65, 0.06);
     addBox("bench-vise", toolRedMat, -7.5, 1.15, -11.2, 0.28, 0.28, 0.34);
     addBox("bench-tray", alloyMat, -5.8, 1.05, -11.35, 0.65, 0.08, 0.42);
 
@@ -716,16 +865,16 @@ export class GarageScene {
     app.root.addChild(compTank);
     addBox("air-compressor-motor", darkSteelMat, 11.6, 1.98, -9.8, 0.54, 0.36, 0.46);
 
-    // Open cardboard parts box & oil jerry cans on left apron flank
-    addBox("parts-box", boxCardMat, -6.9, 0.36, -5.6, 0.92, 0.72, 0.72, 0, 22, 0, true, true);
-    addBox("parts-flap-l", boxCardMat, -7.25, 0.78, -5.6, 0.36, 0.04, 0.72, 0, 22, 34);
-    addBox("parts-flap-r", boxCardMat, -6.55, 0.78, -5.6, 0.36, 0.04, 0.72, 0, 22, -28);
+    // Corrugated kraft cardboard parts box with packing tape & FRAGILE label
+    addBox("parts-box", cardboardMat, -6.9, 0.36, -5.6, 0.92, 0.72, 0.72, 0, 22, 0, true, true);
+    addBox("parts-flap-l", cardboardMat, -7.25, 0.78, -5.6, 0.36, 0.04, 0.72, 0, 22, 34);
+    addBox("parts-flap-r", cardboardMat, -6.55, 0.78, -5.6, 0.36, 0.04, 0.72, 0, 22, -28);
     for (let jc = 0; jc < 2; jc++) {
-      addBox(`oil-can-${jc}`, toolRedMat, -6.1 + jc * 0.42, 0.24, -4.95 - jc * 0.25, 0.28, 0.48, 0.2, 0, jc * 35, 0);
+      addBox(`oil-can-${jc}`, drumRedMat, -6.1 + jc * 0.42, 0.24, -4.95 - jc * 0.25, 0.28, 0.48, 0.2, 0, jc * 35, 0);
       addBox(`oil-cap-${jc}`, hazardYellowMat, -6.1 + jc * 0.42, 0.51, -4.95 - jc * 0.25, 0.08, 0.08, 0.08);
     }
 
-    // Spare wheel & tire rack with shiny alloy rim faces (behind left side)
+    // Spare wheel & tire rack with 10-spoke machined alloy wheel faces
     addBox("wheel-rack-l", darkSteelMat, -12.6, 1.25, -0.5, 0.68, 2.5, 0.08);
     addBox("wheel-rack-r", darkSteelMat, -12.6, 1.25, 2.9, 0.68, 2.5, 0.08);
     addBox("wheel-rack-b1", darkSteelMat, -12.6, 0.85, 1.2, 0.62, 0.08, 3.4);
@@ -733,14 +882,14 @@ export class GarageScene {
     for (let wr = 0; wr < 4; wr++) {
       const wz = -0.05 + wr * 0.82;
       const rim = new pc.Entity(`spare-rim-${wr}`);
-      rim.addComponent("render", { type: "cylinder", material: alloyMat, castShadows: false });
+      rim.addComponent("render", { type: "cylinder", material: alloyWheelMat, castShadows: false });
       rim.setPosition(-12.55, 1.32, wz);
       rim.setEulerAngles(0, 0, 90);
       rim.setLocalScale(0.56, 0.22, 0.56);
       app.root.addChild(rim);
     }
 
-    // Hero leaning racing tire with bright alloy rim resting against left tire stack
+    // Hero leaning racing tire with crisp 10-spoke alloy rim & red caliper peek
     const leanTireMesh = pc.createTorus(app.graphicsDevice, { tubeRadius: 0.16, ringRadius: 0.36, segments: 28, sides: 14 });
     this.meshes.push(leanTireMesh);
     const leanTire = new pc.Entity("leaning-wheel-tire");
@@ -749,10 +898,10 @@ export class GarageScene {
     leanTire.setEulerAngles(78, 22, 16);
     app.root.addChild(leanTire);
     const leanRim = new pc.Entity("leaning-wheel-rim");
-    leanRim.addComponent("render", { type: "cylinder", material: alloyMat, castShadows: false });
+    leanRim.addComponent("render", { type: "cylinder", material: alloyWheelMat, castShadows: false });
     leanRim.setPosition(-8.2, 0.52, -3.35);
     leanRim.setEulerAngles(78, 22, 16);
-    leanRim.setLocalScale(0.52, 0.18, 0.52);
+    leanRim.setLocalScale(0.54, 0.16, 0.54);
     app.root.addChild(leanRim);
 
     // Right side: A-frame steel workshop ladder + diagnostic laptop cart + floor jack & oil drain pan
@@ -762,34 +911,19 @@ export class GarageScene {
       addBox(`ladder-step-${step}`, darkSteelMat, 11.77, 0.36 + step * 0.42, -10.62 - step * 0.08, 0.78, 0.05, 0.16, 0, -24, 0);
     }
 
-    // Rolling diagnostic telemetry cart near right-rear quarter
-    addBox("diag-cart-base", toolRedMat, 6.2, 0.48, -10.8, 0.92, 0.96, 0.62, 0, -26, 0, true, true);
+    // Rolling diagnostic telemetry cart near right-rear quarter (textured red drawers!)
+    addBox("diag-cart-base", toolChestMat, 6.2, 0.48, -10.8, 0.92, 0.96, 0.62, 0, -26, 0, true, true);
     addBox("diag-screen-frame", darkSteelMat, 6.2, 1.28, -10.9, 0.72, 0.48, 0.06, -12, -26, 0);
-    addBox("diag-screen-glow", blueScreenMat, 6.18, 1.28, -10.86, 0.64, 0.4, 0.02, -12, -26, 0);
+    addBox("diag-screen-glow", posterTrackMat, 6.18, 1.28, -10.86, 0.64, 0.4, 0.02, -12, -26, 0);
 
     // Low-profile red hydraulic floor jack near right apron line (drain grate + black drum placed upfront)
-    addBox("floor-jack-body", toolRedMat, 5.7, 0.12, 2.4, 0.38, 0.16, 0.88, 0, -24, 0, true, true);
+    addBox("floor-jack-body", drumRedMat, 5.7, 0.12, 2.4, 0.38, 0.16, 0.88, 0, -24, 0, true, true);
     addBox("floor-jack-handle", alloyMat, 5.9, 0.56, 2.9, 0.05, 0.98, 0.05, -28, -24, 0);
 
     // ----- Grounded Automotive Workshop Props (Outside orbit radius!) -----
-    // Left side: Red rolling tool cabinet & workbench
-    addBox("tool-chest", toolRedMat, -9.8, 0.65, -7.2, 2.2, 1.3, 0.82, 0, 18, 0, true, true);
+    // Left side: Glossy multi-drawer rolling tool cabinet
+    addBox("tool-chest", toolChestMat, -9.8, 0.65, -7.2, 2.2, 1.3, 0.82, 0, 18, 0, true, true);
     addBox("tool-top", darkSteelMat, -9.8, 1.33, -7.2, 2.26, 0.06, 0.88, 0, 18, 0);
-    for (let d = 0; d < 4; d++) {
-      addBox(
-        `tool-pull-${d}`,
-        turntableMat,
-        -9.7 + d * 0.01,
-        0.3 + d * 0.24,
-        -6.77,
-        1.65,
-        0.04,
-        0.05,
-        0,
-        18,
-        0
-      );
-    }
 
     // Left stack of rubber tires (proper torus proportions!)
     const tireMesh = pc.createTorus(app.graphicsDevice, {
@@ -828,10 +962,10 @@ export class GarageScene {
     });
     this.meshes.push(drumMesh);
     const drumPositions: ReadonlyArray<[number, number, pc.StandardMaterial]> = [
-      [-10.6, -9.8, oliveDrumMat],
-      [-9.8, -10.2, toolRedMat],
-      [-11.1, -10.6, darkSteelMat],
-      [9.4, -10.1, oliveDrumMat]
+      [-10.6, -9.8, drumGreenMat],
+      [-9.8, -10.2, drumRedMat],
+      [-11.1, -10.6, drumBlackMat],
+      [9.4, -10.1, drumGreenMat]
     ];
     drumPositions.forEach(([x, z, mat], idx) => {
       const d = new pc.Entity(`drum-${idx}`);
@@ -1020,7 +1154,7 @@ export class GarageScene {
     });
     applyGarageVisuals();
 
-    void this.loadWorkshopTextures(floorMat, brickMat, corrugatedMat, turntableMat);
+    void this.loadWorkshopTextures(floorMat, brickMat, corrugatedMat, innerBayFloorMat, innerBayWallMat);
     void loadAndGenerateEnvAtlas(this.assetLoader, "hdri-garage-studio").then((atlas) => {
       if (this.destroyed || !atlas) {
         atlas?.destroy();
@@ -1050,7 +1184,8 @@ export class GarageScene {
     floorMat: pc.StandardMaterial,
     brickMat: pc.StandardMaterial,
     corrugatedMat: pc.StandardMaterial,
-    turntableMat: pc.StandardMaterial
+    innerBayFloorMat: pc.StandardMaterial,
+    innerBayWallMat: pc.StandardMaterial
   ): Promise<void> {
     const bindSet = async (
       mat: pc.StandardMaterial,
@@ -1103,7 +1238,8 @@ export class GarageScene {
       bindSet(floorMat, "brushed_concrete", 7, 6, 0.45),
       bindSet(brickMat, "brick_4", 4, 2.6, 0.85),
       bindSet(corrugatedMat, "corrugated_iron", 6, 2.2, 0.75),
-      bindSet(turntableMat, "metal_plate_02", 2.5, 2.5, 0.35)
+      bindSet(innerBayFloorMat, "brushed_concrete", 5, 5, 0.45),
+      bindSet(innerBayWallMat, "corrugated_iron", 5, 2.2, 0.7)
     ]);
   }
 
