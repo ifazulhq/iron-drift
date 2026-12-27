@@ -139,7 +139,7 @@ export class MainMenu {
     nav.className = "menu-topnav";
     nav.innerHTML = `
       <div class="menu-brand">
-        <span class="menu-brand-mark" aria-label="IRON DRIFT"><span class="brand-iron">IRON</span><span class="brand-drift">DRIFT</span><span class="brand-slashes">//</span></span>
+        <span class="menu-brand-mark" aria-label="IRON DRIFT"><span class="brand-iron">IRON</span><span class="brand-drift">DRIFT</span></span>
       </div>
       <nav class="menu-nav-tabs" aria-label="Main navigation">
         <button type="button" data-tab="home" class="active">HOME</button>

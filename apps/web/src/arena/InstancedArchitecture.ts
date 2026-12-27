@@ -1,6 +1,7 @@
 import * as pc from "playcanvas";
 import { FOUNDRY_PIT_LAYOUT, type ArenaId } from "@iron-drift/shared";
 import { createSeededRng, hashVisualSeed } from "../rendering/VisualFeatures";
+import { makeCardboardBoxTexture } from "../scenes/GarageTextures";
 
 const RAD_TO_DEG = 180 / Math.PI;
 
@@ -205,6 +206,7 @@ export class InstancedArenaArchitecture {
   private readonly baseAltIntensity: number;
   private readonly isNeonArena: boolean;
   private readonly vertexBuffers: pc.VertexBuffer[] = [];
+  private readonly ownedTextures: pc.Texture[] = [];
   private readonly _stats: InstancingStats;
 
   constructor(
@@ -517,6 +519,7 @@ export class InstancedArenaArchitecture {
     for (const vb of this.vertexBuffers) vb.destroy();
     for (const mat of this.materials) mat.destroy();
     for (const mesh of this.meshes) mesh.destroy();
+    for (const tex of this.ownedTextures) tex.destroy();
     this.root.destroy();
   }
 }
@@ -532,6 +535,7 @@ export class GarageInstancedArchitecture {
   private readonly meshes: pc.Mesh[] = [];
   private readonly materials: pc.StandardMaterial[] = [];
   private readonly vertexBuffers: pc.VertexBuffer[] = [];
+  private readonly ownedTextures: pc.Texture[] = [];
   private readonly _stats: InstancingStats;
 
   constructor(
@@ -551,12 +555,20 @@ export class GarageInstancedArchitecture {
     this.meshes.push(boxMesh, cylMesh);
 
     const steelMat = makeInstMat("#23292F", 0.82, 0.5);
-    const crateMat = makeInstMat("#5A4A36", 0.08, 0.25);
-    const studMat = makeInstMat("#D49B2A", 0.3, 0.5);
+    const crateTex = makeCardboardBoxTexture(dev);
+    this.ownedTextures.push(crateTex);
+    const crateMat = new pc.StandardMaterial();
+    crateMat.diffuseMap = crateTex;
+    crateMat.diffuse = new pc.Color().fromString("#C2A884");
+    crateMat.metalness = 0.0;
+    crateMat.gloss = 0.16;
+    crateMat.useMetalness = true;
+    crateMat.update();
+    const studMat = makeInstMat("#9A7428", 0.25, 0.35);
     const pipeMat = makeInstMat("#525C66", 0.78, 0.58);
     this.materials.push(steelMat, crateMat, studMat, pipeMat);
 
-    const gSteel = new InstancedGroupCollector("garage-steel", boxMesh, steelMat, false, true);
+    const gSteel = new InstancedGroupCollector("garage-steel", boxMesh, steelMat, true, true);
     const gPipe = new InstancedGroupCollector("garage-pipes", cylMesh, pipeMat, false, true);
     const gCrate = new InstancedGroupCollector("garage-crates", boxMesh, crateMat, true, true);
     const gStud = new InstancedGroupCollector("garage-studs", boxMesh, studMat, false, true);
@@ -660,6 +672,7 @@ export class GarageInstancedArchitecture {
     for (const vb of this.vertexBuffers) vb.destroy();
     for (const mat of this.materials) mat.destroy();
     for (const mesh of this.meshes) mesh.destroy();
+    for (const tex of this.ownedTextures) tex.destroy();
     this.root.destroy();
   }
 }

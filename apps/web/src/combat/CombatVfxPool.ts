@@ -240,7 +240,7 @@ function makeSupplyCrateTex(device: pc.GraphicsDevice, spec: WeaponVisualSpec): 
     ctx.fillStyle = "#D8DEE3";
     ctx.font = "700 22px 'Inter', system-ui, sans-serif";
     ctx.textAlign = "left";
-    ctx.fillText("IRON DRIFT // ORDNANCE", 48, 74);
+    ctx.fillText("IRON DRIFT · ORDNANCE", 48, 74);
 
     ctx.fillStyle = spec.accentHex;
     ctx.font = "800 84px 'Barlow Condensed', 'Arial Narrow', sans-serif";

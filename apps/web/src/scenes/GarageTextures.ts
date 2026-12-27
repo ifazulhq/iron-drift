@@ -461,3 +461,93 @@ export function makeSoftGodRayTexture(device: pc.GraphicsDevice): pc.Texture {
 
   return finishTex(device, can, false, 4);
 }
+
+/**
+ * Weathered industrial painted yellow steel lift column texture
+ * (bevel shadows, rivets, oil/scuff chips, and subtle vertical hazard caution label).
+ */
+export function makeLiftSteelTexture(device: pc.GraphicsDevice): pc.Texture {
+  const w = 128;
+  const h = 512;
+  const can = document.createElement("canvas");
+  can.width = w;
+  can.height = h;
+  const ctx = can.getContext("2d")!;
+
+  const g = ctx.createLinearGradient(0, 0, w, 0);
+  g.addColorStop(0.0, "#755210");
+  g.addColorStop(0.22, "#CFA02A");
+  g.addColorStop(0.55, "#B88A1E");
+  g.addColorStop(0.84, "#9A7014");
+  g.addColorStop(1.0, "#5E410C");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, w, h);
+
+  // Inner channel crease shadow
+  ctx.fillStyle = "rgba(0,0,0,0.42)";
+  ctx.fillRect(w * 0.44, 0, 12, h);
+  ctx.fillStyle = "rgba(255,255,255,0.16)";
+  ctx.fillRect(w * 0.44 + 12, 0, 4, h);
+
+  // Lower oil/kick grime wash
+  const grime = ctx.createLinearGradient(0, h * 0.65, 0, h);
+  grime.addColorStop(0, "rgba(0,0,0,0)");
+  grime.addColorStop(1, "rgba(18,16,14,0.72)");
+  ctx.fillStyle = grime;
+  ctx.fillRect(0, h * 0.65, w, h * 0.35);
+
+  // Rivets & subtle caution plaque
+  ctx.fillStyle = "rgba(30,24,18,0.65)";
+  for (let y = 32; y < h - 24; y += 54) {
+    ctx.beginPath(); ctx.arc(16, y, 3, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(w - 16, y, 3, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = "#14161A";
+  ctx.fillRect(22, 168, w - 44, 68);
+  ctx.fillStyle = "#E8B028";
+  ctx.fillRect(26, 172, w - 52, 18);
+  ctx.font = "800 14px 'Barlow Condensed', sans-serif";
+  ctx.fillStyle = "#14161A";
+  ctx.textAlign = "center";
+  ctx.fillText("MAX 4T", w / 2, 186);
+
+  return finishTex(device, can, false, 4);
+}
+
+/**
+ * Soft radial ground contact ambient-occlusion shadow pad for workshop props.
+ */
+export function makeSoftContactAoTexture(device: pc.GraphicsDevice): pc.Texture {
+  const s = 128;
+  const can = document.createElement("canvas");
+  can.width = s;
+  can.height = s;
+  const ctx = can.getContext("2d")!;
+  const g = ctx.createRadialGradient(64, 64, 8, 64, 64, 62);
+  g.addColorStop(0.0, "rgba(0,0,0,0.86)");
+  g.addColorStop(0.5, "rgba(0,0,0,0.52)");
+  g.addColorStop(0.82, "rgba(0,0,0,0.16)");
+  g.addColorStop(1.0, "rgba(0,0,0,0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, s, s);
+  return finishTex(device, can, false, 2);
+}
+
+/**
+ * Directional gradient wall-to-floor ambient-occlusion strip anchoring brick/steel walls cleanly.
+ */
+export function makeWallBaseAoTexture(device: pc.GraphicsDevice): pc.Texture {
+  const w = 64;
+  const h = 128;
+  const can = document.createElement("canvas");
+  can.width = w;
+  can.height = h;
+  const ctx = can.getContext("2d")!;
+  const g = ctx.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0.0, "rgba(0,0,0,0.78)");
+  g.addColorStop(0.35, "rgba(0,0,0,0.42)");
+  g.addColorStop(1.0, "rgba(0,0,0,0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, w, h);
+  return finishTex(device, can, false, 2);
+}

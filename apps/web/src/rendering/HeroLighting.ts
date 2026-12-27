@@ -98,18 +98,18 @@ export const HERO_ARENA_LIGHTING: Readonly<Record<ArenaId, SceneLightingProfile>
 } as const;
 
 export const HERO_GARAGE_LIGHTING: SceneLightingProfile = {
-  // Moody cinema-lit showroom: crisp cool upper-left window sun shaft + warm amber bay rim + readable brick/props
-  ambientRgb: [0.042, 0.048, 0.062],
-  fogRgb: [0.045, 0.052, 0.068],
-  fogDensity: 0.019,
+  // Deep cinema showroom contrast: crisp cool window key, warm golden rim & headlight-ready darker brick/props
+  ambientRgb: [0.028, 0.032, 0.044],
+  fogRgb: [0.036, 0.042, 0.056],
+  fogDensity: 0.021,
   sunRgb: [0.86, 0.93, 1.0],
-  sunIntensity: 2.85,
+  sunIntensity: 2.65,
   sunAngles: [34, 118],
-  rimRgb: [1.0, 0.74, 0.38],
-  rimIntensity: 2.45,
+  rimRgb: [1.0, 0.72, 0.36],
+  rimIntensity: 2.35,
   rimAngles: [24, -44],
-  envIntensity: 1.32,
-  exposure: 1.15,
+  envIntensity: 1.18,
+  exposure: 1.12,
   cascadeDistribution: 0.68,
   shadowBias: 0.005,
   normalOffsetBias: 0.022

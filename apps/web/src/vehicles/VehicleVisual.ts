@@ -356,10 +356,10 @@ export class VehicleVisual {
     beamMat.diffuse = new pc.Color(0, 0, 0);
     beamMat.emissive = new pc.Color(1.0, 0.94, 0.8);
     beamMat.emissiveMap = this.beamConeTex;
-    beamMat.emissiveIntensity = 0.68;
+    beamMat.emissiveIntensity = 0.36;
     beamMat.opacityMap = this.beamConeTex;
     beamMat.opacityMapChannel = "a";
-    beamMat.opacity = 0.22;
+    beamMat.opacity = 0.11;
     beamMat.blendType = pc.BLEND_ADDITIVEALPHA;
     beamMat.depthWrite = false;
     beamMat.cull = pc.CULLFACE_NONE;
@@ -423,25 +423,25 @@ export class VehicleVisual {
       cone.setLocalScale(2.35, beamLen, 1.15);
       this.headlightConesGroup.addChild(cone);
 
-      // Real PlayCanvas spot light casting crisp highlights & shadows on player vehicle
+      // Real PlayCanvas spot light illuminating walls/props brightly and throwing dynamic back-side shadows
       if (!isDummy) {
         const spotEnt = new pc.Entity(`${name}-hl-spot-${side > 0 ? "r" : "l"}`);
         spotEnt.addComponent("light", {
           type: "spot",
-          color: new pc.Color(1.0, 0.94, 0.82),
-          intensity: 7.4,
-          range: hl.beamRange,
-          innerConeAngle: 16,
-          outerConeAngle: 36,
+          color: new pc.Color(1.0, 0.93, 0.78),
+          intensity: side === -1 ? 26.0 : 18.0,
+          range: Math.max(42, hl.beamRange + 8),
+          innerConeAngle: 20,
+          outerConeAngle: 42,
           falloffMode: pc.LIGHTFALLOFF_INVERSESQUARED,
-          castShadows: side === -1, // 1 real shadow-casting headlamp per player car keeps locked 60 FPS!
-          shadowResolution: 512,
-          shadowBias: 0.015,
-          normalOffsetBias: 0.04,
+          castShadows: side === -1,
+          shadowResolution: 1024,
+          shadowBias: 0.008,
+          normalOffsetBias: 0.025,
           shadowType: pc.SHADOW_PCF3_32F
         });
         spotEnt.setLocalPosition(lx, hl.y, hl.z - 0.04);
-        spotEnt.setLocalEulerAngles(78, side * 2.5, 0); // local -Y shines forward (-Z) and 12° downward onto road
+        spotEnt.setLocalEulerAngles(83, side * 2.0, 0); // local -Y sweeps forward (-Z) and 7° down across floor + props + walls
         this.headlightConesGroup.addChild(spotEnt);
         if (spotEnt.light) this.headlightSpotLights.push(spotEnt.light);
       }
