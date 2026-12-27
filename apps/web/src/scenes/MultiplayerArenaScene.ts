@@ -64,6 +64,7 @@ import {
 import { AdaptiveQualityScaler } from "../rendering/AdaptiveQuality";
 import { PlanarReflectionSystem } from "../rendering/PlanarReflection";
 import { getSpecialtyShaderConfig } from "../rendering/SpecialtyShaders";
+import { BiomeWeatherVolume, TireSprayPool } from "../rendering/BiomeWeather";
 import {
   ProximityLightPool,
   type DynamicLightRequest
@@ -242,6 +243,8 @@ export class MultiplayerArenaScene {
   private readonly cameraFrame: pc.CameraFrame | null;
   private readonly planarReflection: PlanarReflectionSystem | null;
   private readonly proximityLights: ProximityLightPool;
+  private readonly biomeWeather: BiomeWeatherVolume;
+  private readonly tireSpray: TireSprayPool;
   private readonly dynamicLightRequests: DynamicLightRequest[] = [];
   private visualFeatures: VisualFeatureState = getInitialVisualFeatures();
   private lastGraphicsPreset: ControlSettings["graphicsPreset"] = "high";
@@ -327,11 +330,16 @@ export class MultiplayerArenaScene {
     this.arena.setVolumetricEnabled(isVisualFeatureEnabled(this.visualFeatures, 7));
     const initSpec = isVisualFeatureEnabled(this.visualFeatures, 8);
     this.arena.setSpecialtyShadersEnabled(initSpec);
+    const initWeather = isVisualFeatureEnabled(this.visualFeatures, 9);
     this.dynamicEvents = new DynamicEventController(this.arenaId);
     this.chaseCamera = new ChaseCamera(app, getArenaConfig(this.arenaId).palette.skyHex);
+    this.chaseCamera.setSpeedFeelEnabled(initWeather);
     this.cameraFrame = createHdrCameraFrame(app, this.chaseCamera.entity.camera);
     this.proximityLights = new ProximityLightPool(app, app.root, 12);
     this.proximityLights.setEnabled(initBloom);
+    this.biomeWeather = new BiomeWeatherVolume(app, app.root, this.arenaId, 0.75, initWeather);
+    this.tireSpray = new TireSprayPool(app, app.root, this.arenaId, 36);
+    this.tireSpray.setEnabled(initWeather);
     this.planarReflection = this.chaseCamera.entity.camera
       ? new PlanarReflectionSystem(
           app,
@@ -359,6 +367,11 @@ export class MultiplayerArenaScene {
       this.arena.setVolumetricEnabled(volOn);
       const specOn = isVisualFeatureEnabled(this.visualFeatures, 8);
       this.arena.setSpecialtyShadersEnabled(specOn);
+      const weatherOn =
+        this.lastGraphicsPreset !== "low" && isVisualFeatureEnabled(this.visualFeatures, 9);
+      this.biomeWeather.setEnabled(weatherOn);
+      this.tireSpray.setEnabled(weatherOn);
+      this.chaseCamera.setSpeedFeelEnabled(isVisualFeatureEnabled(this.visualFeatures, 9));
       const reflAllowed =
         this.lastGraphicsPreset === "high" || this.lastGraphicsPreset === "ultra";
       this.planarReflection?.setEnabled(
@@ -598,6 +611,11 @@ export class MultiplayerArenaScene {
       primaryLight: this.arena.primaryKeyLight
     });
     this.arena.setHeroLightingEnabled(isVisualFeatureEnabled(this.visualFeatures, 3));
+    const weatherOn =
+      settings.graphicsPreset !== "low" && isVisualFeatureEnabled(this.visualFeatures, 9);
+    this.biomeWeather.setEnabled(weatherOn);
+    this.tireSpray.setEnabled(weatherOn);
+    this.chaseCamera.setSpeedFeelEnabled(isVisualFeatureEnabled(this.visualFeatures, 9));
     this.planarReflection?.setEnabled(
       (settings.graphicsPreset === "high" || settings.graphicsPreset === "ultra") &&
         isVisualFeatureEnabled(this.visualFeatures, 5)
@@ -917,6 +935,16 @@ export class MultiplayerArenaScene {
         dt,
         this.localPredicted.y
       );
+      this.tireSpray.emitPair(
+        this.localPredicted.x,
+        this.localPredicted.y,
+        this.localPredicted.z,
+        this.localPredicted.yaw,
+        this.localConfig.dimensions.trackWidth,
+        this.localConfig.dimensions.wheelbase * 0.5,
+        this.localPredicted.speed,
+        dt
+      );
     }
 
     const nowMs = Date.now();
@@ -984,6 +1012,16 @@ export class MultiplayerArenaScene {
     this.dynamicLightRequests.length = 0;
     this.vfx.collectDynamicLights(this.dynamicLightRequests, this.latestMines);
     this.proximityLights.sync(this.dynamicLightRequests, this.chaseCamera.entity.getPosition());
+    const surgeActive =
+      this.dynamicEventType === "sandstorm_gust" || this.dynamicEventType === "cryo_slick";
+    this.biomeWeather.update(
+      dt,
+      this.chaseCamera.entity.getPosition(),
+      this.localPredicted.vx,
+      this.localPredicted.vz,
+      surgeActive
+    );
+    this.tireSpray.update(dt, this.chaseCamera.entity.getPosition());
     this.planarReflection?.update(dt);
 
     this.vehicleAudio.update(this.localPredicted, this.localConfig);
@@ -1098,6 +1136,8 @@ export class MultiplayerArenaScene {
     this.skyboxTex = null;
     this.assetLoader.dispose();
     this.arena.destroy();
+    this.biomeWeather.destroy();
+    this.tireSpray.destroy();
     this.proximityLights.destroy();
     this.planarReflection?.destroy();
     this.cameraFrame?.destroy();

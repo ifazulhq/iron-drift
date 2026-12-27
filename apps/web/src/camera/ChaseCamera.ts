@@ -27,6 +27,8 @@ export class ChaseCamera {
   private currentFov: number = PHYSICS_CONSTANTS.BASE_FOV_DEG;
   private shakeIntensity = 0;
   private shakePhase = 0;
+  private rumblePhase = 0;
+  private speedFeelEnabled = true;
   private initialized = false;
 
   constructor(app: pc.Application, clearColorHex: string) {
@@ -47,6 +49,10 @@ export class ChaseCamera {
 
   addShake(intensity: number): void {
     this.shakeIntensity = Math.min(1.4, this.shakeIntensity + intensity);
+  }
+
+  setSpeedFeelEnabled(enabled: boolean): void {
+    this.speedFeelEnabled = enabled;
   }
 
   snapTo(state: VehicleSimState, config: VehicleDefinition): void {
@@ -111,16 +117,25 @@ export class ChaseCamera {
     this.currentFov += (targetFov - this.currentFov) * fovAlpha;
     this.cameraComp.fov = this.currentFov;
 
-    // Decaying impact shake
+    // Decaying impact shake + subtle LEVEL 9 high-speed chassis rumble
+    let rx = 0;
+    let ry = 0;
+    if (this.speedFeelEnabled && speedRatio > 0.65) {
+      this.rumblePhase += dt * 56;
+      const rAmp = ((speedRatio - 0.65) / 0.35) * (state.isBoosting ? 0.065 : 0.028);
+      rx = Math.sin(this.rumblePhase * 1.3) * rAmp;
+      ry = Math.cos(this.rumblePhase * 1.9) * rAmp * 0.7;
+    }
+
     if (this.shakeIntensity > 0.005) {
       this.shakePhase += dt * 48;
       const sx = Math.sin(this.shakePhase * 1.7) * this.shakeIntensity * 0.35;
       const sy = Math.cos(this.shakePhase * 2.3) * this.shakeIntensity * 0.28;
-      this.shakeOffset.set(sx, sy, 0);
+      this.shakeOffset.set(sx + rx, sy + ry, 0);
       this.shakeIntensity *= Math.exp(-7.5 * dt);
     } else {
       this.shakeIntensity = 0;
-      this.shakeOffset.set(0, 0, 0);
+      this.shakeOffset.set(rx, ry, 0);
     }
 
     this.entity.setPosition(
