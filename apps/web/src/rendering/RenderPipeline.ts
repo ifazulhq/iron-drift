@@ -232,9 +232,9 @@ export function syncCameraFrame(
     frame.ssao.type = pc.SSAOTYPE_LIGHTING;
     frame.ssao.blurEnabled = true;
     frame.ssao.randomize = false;
-    frame.ssao.intensity = isGarage ? 0.72 : 0.64;
-    frame.ssao.radius = isGarage ? 0.85 : 1.65;
-    frame.ssao.power = isGarage ? 2.4 : 2.55;
+    frame.ssao.intensity = isGarage ? 0.78 : 0.78;
+    frame.ssao.radius = isGarage ? 0.9 : 1.95;
+    frame.ssao.power = isGarage ? 2.5 : 2.65;
     frame.ssao.minAngle = isGarage ? 10 : 12;
     frame.ssao.samples = config.id === "ultra" ? 16 : 12;
     frame.ssao.scale = config.id === "ultra" ? 1.0 : 0.5;
@@ -245,12 +245,27 @@ export function syncCameraFrame(
   const bloomOn = Boolean(visualFeatures && isVisualFeatureEnabled(visualFeatures, 6));
   if (bloomOn) {
     const isGarage = Boolean(maxShadowDistance && maxShadowDistance <= 32);
-    // High threshold keeps daylight sand, concrete, walls & sky un-bloomed:
-    // ONLY HDR emissives (> 1.45) glow cleanly (headlights, tail lights, exhaust, fire, neon).
-    frame.bloom.intensity = config.id === "ultra" ? 0.068 : config.id === "high" ? 0.056 : 0.036;
-    frame.bloom.threshold = isGarage ? 1.55 : 1.45;
-    frame.bloom.blurLevel = config.id === "ultra" ? 10 : 8;
-    frame.bloom.highQuality = config.id === "ultra";
+    const kind = volumetricKind ?? (isGarage ? "garage" : "foundry_pit");
+    // Calibrated cinema-grade selective HDR bloom per biome:
+    // Threshold sits just above sunlit concrete/sand/walls so daylight stays razor crisp,
+    // while true emitters (boost pads, hazard bands, beacons, lit skyline windows, fire,
+    // headlights, taillights & gunfire) radiate lush tight optical halation.
+    const biomeIntensity =
+      kind === "neon_district"
+        ? 1.24
+        : kind === "foundry_pit"
+          ? 1.08
+          : kind === "frostbite"
+            ? 0.96
+            : kind === "dust_devil"
+              ? 0.88
+              : 1.0;
+    const baseIntensity =
+      config.id === "ultra" ? 0.132 : config.id === "high" ? 0.108 : 0.074;
+    frame.bloom.intensity = baseIntensity * biomeIntensity;
+    frame.bloom.threshold = isGarage ? 1.22 : kind === "neon_district" ? 1.05 : 1.14;
+    frame.bloom.blurLevel = config.id === "ultra" ? 12 : config.id === "high" ? 10 : 8;
+    frame.bloom.highQuality = config.id === "ultra" || config.id === "high";
   } else {
     frame.bloom.intensity = 0;
   }

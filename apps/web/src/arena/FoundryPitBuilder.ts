@@ -19,6 +19,12 @@ import { makeSoftBeamConeTexture } from "../rendering/VolumetricAtmosphere";
 import { ArenaSubsurfaceBanners } from "../rendering/SpecialtyShaders";
 import { ProceduralSkyDome } from "../rendering/SkyDome";
 import { RealisticSkylineBuilder } from "./RealisticSkylines";
+import {
+  makeArmoredContainerSet,
+  makeHazardBandSet,
+  makeLinearBaseAoTexture,
+  makeRivetedSteelBeamSet
+} from "./ArenaTextures";
 
 const RAD_TO_DEG = 180 / Math.PI;
 
@@ -522,23 +528,96 @@ export class FoundryPitBuilder {
     const grateMat = createMat(this.biome.grate.tintHex, this.biome.grate.metalness, 0.42);
     const ribMat = createMat(
       arenaId === "dust_devil" ? "#6B5645" : arenaId === "frostbite" ? "#6D7C88" : "#3E454D",
-      arenaId === "dust_devil" ? 0.12 : 0.78,
-      0.42
+      arenaId === "dust_devil" ? 0.16 : 0.82,
+      0.56
     );
-    const hazardMat = createMat(pal.accentHex, 0.22, 0.42, pal.accentHex, arenaId === "neon_district" ? 1.15 : 0.16);
-    const craneMat = createMat(
-      arenaId === "frostbite" ? "#4F6474" : "#9E5C24",
-      0.58,
-      0.38
-    );
-    const weaponPadMat = createMat(pal.accentHex, 0.35, 0.65, pal.accentHex, 0.95);
-    const utilityPadMat = createMat(COLOR_PALETTE.secondary, 0.35, 0.65, COLOR_PALETTE.secondary, 0.95);
-    const barrierMat = createMat(
-      arenaId === "dust_devil" ? "#5A4E44" : arenaId === "frostbite" ? "#4F5E6B" : "#3C434B",
-      0.72,
-      0.46,
+    const hazardMat = createMat(
       pal.accentHex,
-      0.06
+      0.28,
+      0.54,
+      pal.accentHex,
+      arenaId === "neon_district" ? 2.4 : 0.22
+    );
+    const craneMat = createMat(
+      arenaId === "frostbite" ? "#5A7385" : "#C47D22",
+      0.66,
+      0.54
+    );
+    const weaponPadMat = createMat(pal.accentHex, 0.35, 0.72, pal.accentHex, 2.35);
+    const utilityPadMat = createMat(COLOR_PALETTE.secondary, 0.35, 0.75, COLOR_PALETTE.secondary, 2.65);
+    const barrierMat = createMat(
+      "#FFFFFF",
+      0.62,
+      0.52,
+      pal.accentHex,
+      0.08
+    );
+
+    // Apply rich procedural PBR diffuse + normal + gloss maps to all previously flat structural obstacles
+    const ribHex =
+      arenaId === "dust_devil" ? "#7C624C" : arenaId === "frostbite" ? "#758A9A" : "#444D58";
+    const ribSet = makeRivetedSteelBeamSet(app.graphicsDevice, ribHex, 101);
+    ribMat.diffuse.set(1, 1, 1);
+    ribMat.diffuseMap = ribSet.diffuse;
+    ribMat.diffuseMapTiling.set(1, 3);
+    ribMat.normalMap = ribSet.normal;
+    ribMat.normalMapTiling.set(1, 3);
+    ribMat.bumpiness = 1.25;
+    ribMat.glossMap = ribSet.gloss;
+    ribMat.glossMapTiling.set(1, 3);
+    ribMat.glossInvert = false;
+    ribMat.gloss = 0.78;
+    ribMat.update();
+
+    const hazardSet = makeHazardBandSet(app.graphicsDevice, pal.accentHex, arenaId);
+    hazardMat.diffuse.set(1, 1, 1);
+    hazardMat.diffuseMap = hazardSet.diffuse;
+    hazardMat.diffuseMapTiling.set(6, 1);
+    hazardMat.normalMap = hazardSet.normal;
+    hazardMat.normalMapTiling.set(6, 1);
+    hazardMat.bumpiness = 1.1;
+    hazardMat.glossMap = hazardSet.gloss;
+    hazardMat.glossMapTiling.set(6, 1);
+    hazardMat.glossInvert = false;
+    hazardMat.gloss = 0.68;
+    hazardMat.update();
+
+    const craneHex = arenaId === "frostbite" ? "#688296" : "#C98520";
+    const craneSet = makeRivetedSteelBeamSet(app.graphicsDevice, craneHex, 211);
+    craneMat.diffuse.set(1, 1, 1);
+    craneMat.diffuseMap = craneSet.diffuse;
+    craneMat.diffuseMapTiling.set(16, 1);
+    craneMat.normalMap = craneSet.normal;
+    craneMat.normalMapTiling.set(16, 1);
+    craneMat.bumpiness = 1.3;
+    craneMat.glossMap = craneSet.gloss;
+    craneMat.glossMapTiling.set(8, 1);
+    craneMat.glossInvert = false;
+    craneMat.gloss = 0.74;
+    craneMat.update();
+
+    const barrierSet = makeArmoredContainerSet(app.graphicsDevice, arenaId);
+    barrierMat.diffuseMap = barrierSet.diffuse;
+    barrierMat.normalMap = barrierSet.normal;
+    barrierMat.bumpiness = 1.5;
+    barrierMat.glossMap = barrierSet.gloss;
+    barrierMat.glossInvert = false;
+    barrierMat.gloss = 0.76;
+    barrierMat.update();
+
+    this.ownedTextures.push(
+      ribSet.diffuse,
+      ribSet.normal,
+      ribSet.gloss,
+      hazardSet.diffuse,
+      hazardSet.normal,
+      hazardSet.gloss,
+      craneSet.diffuse,
+      craneSet.normal,
+      craneSet.gloss,
+      barrierSet.diffuse,
+      barrierSet.normal,
+      barrierSet.gloss
     );
     const skylineMat = createMat(
       arenaId === "dust_devil"
@@ -654,9 +733,9 @@ export class FoundryPitBuilder {
     const signMat = new pc.StandardMaterial();
     signMat.diffuseMap = signTex;
     signMat.emissiveMap = signTex;
-    signMat.emissiveIntensity = arenaId === "neon_district" ? 0.72 : 0.28;
-    signMat.metalness = 0.25;
-    signMat.gloss = 0.4;
+    signMat.emissiveIntensity = arenaId === "neon_district" ? 1.55 : 0.92;
+    signMat.metalness = 0.35;
+    signMat.gloss = 0.56;
     signMat.useMetalness = true;
     signMat.update();
 
@@ -664,15 +743,15 @@ export class FoundryPitBuilder {
     this.furnaceCoreMat.diffuseMap = magmaTex;
     this.furnaceCoreMat.emissiveMap = magmaTex;
     this.furnaceCoreMat.emissive = new pc.Color(1, 1, 1);
-    this.furnaceCoreMat.emissiveIntensity = 1.1;
+    this.furnaceCoreMat.emissiveIntensity = 1.65;
     this.furnaceCoreMat.diffuseMapTiling.set(2, 2);
     this.furnaceCoreMat.emissiveMapTiling.set(2, 2);
-    this.furnaceCoreMat.metalness = 0.1;
-    this.furnaceCoreMat.gloss = 0.25;
+    this.furnaceCoreMat.metalness = 0.14;
+    this.furnaceCoreMat.gloss = 0.36;
     this.furnaceCoreMat.useMetalness = true;
     this.furnaceCoreMat.update();
-    this.beaconMat = createMat("#4A341F", 0.2, 0.7, pal.accentHex, 0.55);
-    this.boostMat = createMat(COLOR_PALETTE.secondary, 0.15, 0.75, COLOR_PALETTE.secondary, 1.5);
+    this.beaconMat = createMat("#4A341F", 0.25, 0.78, pal.accentHex, 1.85);
+    this.boostMat = createMat(COLOR_PALETTE.secondary, 0.15, 0.82, COLOR_PALETTE.secondary, 3.15);
     this.fireMatRef = fireMat;
     this.sparkMatRef = sparkMat;
 
@@ -721,7 +800,21 @@ export class FoundryPitBuilder {
     this.buildPickupPads(weaponPadMat, utilityPadMat);
     this.buildIndustrialProps(craneMat, ribMat, steamMat, skylineMat, hazardMat);
 
-    // Phase 11.5 — Dynamic patrolling blast-shield barriers
+    // Phase 11.5 — Armored corrugated blast-shield containers (with child contact AO pads)
+    const containerAoTex = makeSoftCloudTexture(app.graphicsDevice, "rgba(0,0,0,0.78)", "rgba(0,0,0,0.28)");
+    this.ownedTextures.push(containerAoTex);
+    const containerAoMat = new pc.StandardMaterial();
+    containerAoMat.diffuse = new pc.Color(0, 0, 0);
+    containerAoMat.opacityMap = containerAoTex;
+    containerAoMat.opacityMapChannel = "a";
+    containerAoMat.opacity = 0.78;
+    containerAoMat.blendType = pc.BLEND_NORMAL;
+    containerAoMat.depthWrite = false;
+    containerAoMat.useLighting = false;
+    containerAoMat.useFog = true;
+    containerAoMat.update();
+    this.materials.push(containerAoMat);
+
     for (let i = 0; i < 2; i++) {
       const barrier = this.addMesh(
         `dynamic-barrier-${i}`,
@@ -733,6 +826,24 @@ export class FoundryPitBuilder {
         7.0,
         3.2,
         2.8
+      );
+      // Grounding AO shadow pad attached cleanly beneath each moving armored container
+      this.addMesh(
+        `dynamic-barrier-ao-${i}`,
+        "plane",
+        containerAoMat,
+        0,
+        -0.494,
+        0,
+        1.32,
+        1,
+        1.48,
+        0,
+        0,
+        0,
+        barrier,
+        false,
+        false
       );
       this.movingBarrierMeshes.push(barrier);
     }
@@ -864,9 +975,9 @@ export class FoundryPitBuilder {
         cx,
         0.016,
         cz,
-        sx + 4.4,
+        sx + 5.2,
         1,
-        sz + 4.4,
+        sz + 5.2,
         0,
         0,
         0,
@@ -875,6 +986,65 @@ export class FoundryPitBuilder {
         false
       );
     }
+
+    // Linear baseboard contact-AO seams grounding all 8 perimeter walls & central platform walls
+    const baseAoTex = makeLinearBaseAoTexture(app.graphicsDevice);
+    this.ownedTextures.push(baseAoTex);
+    const baseAoMat = new pc.StandardMaterial();
+    baseAoMat.diffuse = new pc.Color(0, 0, 0);
+    baseAoMat.opacityMap = baseAoTex;
+    baseAoMat.opacityMapChannel = "a";
+    baseAoMat.opacity = 0.72;
+    baseAoMat.blendType = pc.BLEND_NORMAL;
+    baseAoMat.depthWrite = false;
+    baseAoMat.useLighting = false;
+    baseAoMat.useFog = true;
+    baseAoMat.update();
+    this.materials.push(baseAoMat);
+
+    for (const w of FOUNDRY_PIT_LAYOUT.walls) {
+      // Position edge flush against inner wall face pointing inward; yawDeg aligns local -Z (dark AO seam) to (w.nx, w.nz)
+      const stripDepth = 4.2;
+      const px = w.centerX - w.nx * (stripDepth * 0.5);
+      const pz = w.centerZ - w.nz * (stripDepth * 0.5);
+      this.addMesh(
+        `${w.id}-base-ao`,
+        "plane",
+        baseAoMat,
+        px,
+        0.019,
+        pz,
+        w.length + 3.0,
+        1,
+        stripDepth,
+        0,
+        w.yawDeg,
+        0,
+        this.aoDecalGroup,
+        false,
+        false
+      );
+    }
+
+    // Central raised platform contact-AO skirts (grounding dark walls cleanly to asphalt)
+    const pHalf = FOUNDRY_PIT_LAYOUT.platformHalfSize;
+    this.addMesh(
+      "platform-base-ao",
+      "plane",
+      this.aoDecalMat,
+      0,
+      0.015,
+      0,
+      pHalf * 2 + 8.5,
+      1,
+      pHalf * 2 + 8.5,
+      0,
+      0,
+      0,
+      this.aoDecalGroup,
+      false,
+      false
+    );
 
     // LEVEL 2 — World-space multi-scale PBR noise breakup, rust-vs-metal gloss & micro-normals
     const dev = app.graphicsDevice;
@@ -966,11 +1136,11 @@ export class FoundryPitBuilder {
   setBloomEmissiveEnabled(enabled: boolean): void {
     this.bloomEmissiveEnabled = enabled;
     this.instancedArch.setBloomEmissiveEnabled(enabled);
-    this.fireMatRef.emissiveIntensity = enabled ? 2.55 : 0.88;
+    this.fireMatRef.emissiveIntensity = enabled ? 3.4 : 0.88;
     this.fireMatRef.update();
-    this.sparkMatRef.emissiveIntensity = enabled ? 8.5 : 4.2;
+    this.sparkMatRef.emissiveIntensity = enabled ? 10.5 : 4.2;
     this.sparkMatRef.update();
-    this.boostMat.emissiveIntensity = enabled ? 2.8 : 1.5;
+    this.boostMat.emissiveIntensity = enabled ? 3.2 : 1.5;
     this.boostMat.update();
   }
 
@@ -1087,20 +1257,16 @@ export class FoundryPitBuilder {
     };
 
     await Promise.all([
-      bind(floorMat, this.biome.floor),
-      bind(trackMat, this.biome.track),
-      bind(wallMat, this.biome.wall),
-      bind(bunkerMat, this.biome.bunker),
-      bind(deckMat, this.biome.deck),
-      bind(rampMat, this.biome.ramp),
-      bind(grateMat, this.biome.grate),
-      bind(barrierMat, {
-        ...this.biome.grate,
-        rx: 2,
-        ry: 1,
-        tintHex: this.arenaId === "dust_devil" ? "#7C6856" : this.arenaId === "frostbite" ? "#6F8396" : "#5A626B"
-      })
+      bind(floorMat, { ...this.biome.floor, bump: this.biome.floor.bump * 1.2 }),
+      bind(trackMat, { ...this.biome.track, bump: this.biome.track.bump * 1.25 }),
+      bind(wallMat, { ...this.biome.wall, bump: Math.min(1.45, this.biome.wall.bump * 1.32) }),
+      bind(bunkerMat, { ...this.biome.bunker, bump: Math.min(1.45, this.biome.bunker.bump * 1.32) }),
+      bind(deckMat, { ...this.biome.deck, bump: Math.min(1.35, this.biome.deck.bump * 1.35) }),
+      bind(rampMat, { ...this.biome.ramp, bump: Math.min(1.35, this.biome.ramp.bump * 1.35) }),
+      bind(grateMat, { ...this.biome.grate, bump: Math.min(1.35, this.biome.grate.bump * 1.28) })
     ]);
+    // Keep procedural corrugated steel armor texture on moving barriers (do not overwrite with metal_grate_rusty!)
+    void barrierMat;
   }
 
   /**
@@ -1333,13 +1499,13 @@ export class FoundryPitBuilder {
         1.1,
         wall.centerZ + wall.nz * 0.08,
         wall.length + 1.0,
-        0.28,
-        0.22,
+        0.34,
+        0.24,
         0,
         wall.yawDeg,
         0,
         this.root,
-        false,
+        true,
         true
       );
 
@@ -1510,7 +1676,7 @@ export class FoundryPitBuilder {
       this.addMesh(obs.id, "box", bunkerMat, cx, cy, cz, sx, sy, sz);
       this.addMesh(`${obs.id}-cap`, "box", ribMat, cx, obs.maxY + 0.18, cz, sx + 0.36, 0.36, sz + 0.36);
       this.addMesh(`${obs.id}-base`, "box", ribMat, cx, 0.25, cz, sx + 0.26, 0.5, sz + 0.26);
-      this.addMesh(`${obs.id}-stripe`, "box", hazardMat, cx, 1.15, cz, sx + 0.12, 0.24, sz + 0.12, 0, 0, 0, this.root, false, true);
+      this.addMesh(`${obs.id}-stripe`, "box", hazardMat, cx, 1.15, cz, sx + 0.14, 0.3, sz + 0.14, 0, 0, 0, this.root, true, true);
     }
   }
 
@@ -1651,10 +1817,17 @@ export class FoundryPitBuilder {
     weaponPadMat: pc.StandardMaterial,
     utilityPadMat: pc.StandardMaterial
   ): void {
+    const dockSet = makeRivetedSteelBeamSet(this.app.graphicsDevice, "#2E353E", 409);
+    this.ownedTextures.push(dockSet.diffuse, dockSet.normal, dockSet.gloss);
     const dockSteelMat = new pc.StandardMaterial();
-    dockSteelMat.diffuse = new pc.Color().fromString("#252B31");
-    dockSteelMat.metalness = 0.78;
-    dockSteelMat.gloss = 0.44;
+    dockSteelMat.diffuse = new pc.Color(1, 1, 1);
+    dockSteelMat.diffuseMap = dockSet.diffuse;
+    dockSteelMat.normalMap = dockSet.normal;
+    dockSteelMat.bumpiness = 1.2;
+    dockSteelMat.glossMap = dockSet.gloss;
+    dockSteelMat.glossInvert = false;
+    dockSteelMat.metalness = 0.82;
+    dockSteelMat.gloss = 0.66;
     dockSteelMat.useMetalness = true;
     dockSteelMat.update();
     this.materials.push(dockSteelMat);
@@ -1723,19 +1896,19 @@ export class FoundryPitBuilder {
     skylineMat: pc.StandardMaterial,
     hazardMat: pc.StandardMaterial
   ): void {
-    // Overhead truss bridge cranes only in industrial & arctic depot arenas
+    // Overhead truss bridge cranes cast dramatic industrial shadows across the arena floor
     if (this.biome.showCranes) {
       const craneZPositions = [-22, 22];
       for (let i = 0; i < craneZPositions.length; i++) {
         const z = craneZPositions[i] ?? 0;
-        const upper = this.addMesh(`crane-upper-${i}`, "box", craneMat, 0, 21.8, z, 144, 0.9, 2.2, 0, 0, 0, this.root, false, false);
-        const lower = this.addMesh(`crane-lower-${i}`, "box", craneMat, 0, 19.6, z, 144, 0.75, 2.0, 0, 0, 0, this.root, false, false);
-        const trolley = this.addMesh(`crane-trolley-${i}`, "box", ribMat, i === 0 ? -18 : 20, 18.6, z, 4.6, 1.9, 3.6, 0, 0, 0, this.root, false, false);
-        const legL = this.addMesh(`crane-leg-l-${i}`, "box", ribMat, -70.2, 10.7, z, 1.5, 21.4, 2.2, 0, 0, 0, this.root, false, false);
-        const legR = this.addMesh(`crane-leg-r-${i}`, "box", ribMat, 70.2, 10.7, z, 1.5, 21.4, 2.2, 0, 0, 0, this.root, false, false);
+        const upper = this.addMesh(`crane-upper-${i}`, "box", craneMat, 0, 21.8, z, 144, 0.95, 2.2, 0, 0, 0, this.root, true, true);
+        const lower = this.addMesh(`crane-lower-${i}`, "box", craneMat, 0, 19.6, z, 144, 0.8, 2.0, 0, 0, 0, this.root, true, true);
+        const trolley = this.addMesh(`crane-trolley-${i}`, "box", ribMat, i === 0 ? -18 : 20, 18.6, z, 4.6, 1.9, 3.6, 0, 0, 0, this.root, true, true);
+        const legL = this.addMesh(`crane-leg-l-${i}`, "box", ribMat, -70.2, 10.7, z, 1.5, 21.4, 2.2, 0, 0, 0, this.root, true, true);
+        const legR = this.addMesh(`crane-leg-r-${i}`, "box", ribMat, 70.2, 10.7, z, 1.5, 21.4, 2.2, 0, 0, 0, this.root, true, true);
         this.overheadProps.push(upper, lower, trolley, legL, legR);
         for (let x = -60; x <= 60; x += 15) {
-          const strut = this.addMesh(`crane-strut-${i}-${x}`, "box", craneMat, x, 20.7, z, 0.55, 2.3, 1.6, 0, 0, 28, this.root, false, false);
+          const strut = this.addMesh(`crane-strut-${i}-${x}`, "box", craneMat, x, 20.7, z, 0.55, 2.3, 1.6, 0, 0, 28, this.root, true, true);
           this.overheadProps.push(strut);
         }
       }
@@ -1908,26 +2081,29 @@ export class FoundryPitBuilder {
         this.arenaId === "frostbite" ? 1.0 : 0.06
       );
       this.beaconMat.emissive.set(1.0, 0.14, 0.08);
-      this.beaconMat.emissiveIntensity = 3.0;
+      this.beaconMat.emissiveIntensity = this.bloomEmissiveEnabled ? 4.8 : 3.0;
     } else if (furnace.phase === "WARNING") {
       const blink = Math.sin(this.animTime * 14) > 0 ? 1 : 0.25;
-      this.furnaceCoreMat.emissiveIntensity = 1.1 + furnace.intensity * 1.9 * blink;
+      this.furnaceCoreMat.emissiveIntensity = 1.45 + furnace.intensity * 2.6 * blink;
       this.furnacePlumeGroup.enabled = false;
-      this.furnaceLight.intensity = 1.8 + 2.8 * blink;
+      this.furnaceLight.intensity = 2.4 + 3.4 * blink;
       this.furnaceLight.color.set(1.0, 0.48, 0.08);
       this.beaconMat.emissive.set(1.0, 0.52, 0.08);
-      this.beaconMat.emissiveIntensity = 0.5 + 2.8 * blink;
+      this.beaconMat.emissiveIntensity = 0.8 + (this.bloomEmissiveEnabled ? 4.4 : 2.8) * blink;
     } else {
-      const idleBreath = 0.65 + Math.sin(this.animTime * 1.8) * 0.18;
-      this.furnaceCoreMat.emissiveIntensity = idleBreath;
+      const idleBreath = 0.9 + Math.sin(this.animTime * 1.8) * 0.24;
+      this.furnaceCoreMat.emissiveIntensity = idleBreath * (this.bloomEmissiveEnabled ? 1.6 : 1.0);
       this.furnacePlumeGroup.enabled = false;
-      this.furnaceLight.intensity = 1.25;
+      this.furnaceLight.intensity = 1.65;
       this.furnaceLight.color.set(0.95, 0.4, 0.12);
-      this.beaconMat.emissive.set(0.91, 0.46, 0.2);
-      this.beaconMat.emissiveIntensity = 0.35;
+      this.beaconMat.emissive.set(0.96, 0.52, 0.22);
+      this.beaconMat.emissiveIntensity = this.bloomEmissiveEnabled ? 2.15 : 0.55;
     }
 
-    this.boostMat.emissiveIntensity = 1.15 + Math.sin(this.animTime * 6.5) * 0.35;
+    // Preserve strong HDR bloom intensity so boost pad chevrons actually radiate crisp cyan glow!
+    const boostBase = this.bloomEmissiveEnabled ? 2.95 : 1.15;
+    const boostAmp = this.bloomEmissiveEnabled ? 0.65 : 0.35;
+    this.boostMat.emissiveIntensity = boostBase + Math.sin(this.animTime * 6.5) * boostAmp;
     for (let i = 0; i < this.boostChevrons.length; i++) {
       const strip = this.boostChevrons[i];
       if (!strip) continue;

@@ -1,6 +1,12 @@
 import * as pc from "playcanvas";
 import type { ArenaId } from "@iron-drift/shared";
 import { createSeededRng, hashVisualSeed } from "../rendering/VisualFeatures";
+import {
+  makeCorrugatedIndustrialNormals,
+  makeRivetedSteelBeamSet,
+  makeSkyscraperCurtainNormals,
+  makeTerrainRockNormals
+} from "./ArenaTextures";
 
 // -------- Pure Deterministic Math Noise (zero external deps) --------
 function hash2(ix: number, iz: number, seed: number): number {
@@ -458,12 +464,20 @@ export class RealisticSkylineBuilder {
   }
 
   private buildAlpineMountains(dev: pc.GraphicsDevice, rng: () => number): void {
-    // Vertex-colored standard material lit by the real arctic sun + cool sky bounce
+    const rockMaps = makeTerrainRockNormals(dev, false);
+    this.textures.push(rockMaps.normal, rockMaps.gloss);
+    // Vertex-colored standard material lit by arctic sun with rock crags & snow sparkle
     const mtnMat = new pc.StandardMaterial();
     mtnMat.diffuse = new pc.Color(1, 1, 1);
     mtnMat.diffuseVertexColor = true;
-    mtnMat.metalness = 0.04;
-    mtnMat.gloss = 0.24;
+    mtnMat.normalMap = rockMaps.normal;
+    mtnMat.normalMapTiling.set(16, 6);
+    mtnMat.bumpiness = 1.45;
+    mtnMat.glossMap = rockMaps.gloss;
+    mtnMat.glossMapTiling.set(16, 6);
+    mtnMat.glossInvert = false;
+    mtnMat.metalness = 0.08;
+    mtnMat.gloss = 0.62;
     mtnMat.useMetalness = true;
     mtnMat.update();
     this.materials.push(mtnMat);
@@ -570,11 +584,30 @@ export class RealisticSkylineBuilder {
   }
 
   private buildDesertCanyonAndIndustry(dev: pc.GraphicsDevice, rng: () => number): void {
+    const strataMaps = makeTerrainRockNormals(dev, true);
+    const shedMaps = makeCorrugatedIndustrialNormals(dev, 20);
+    const rustSet = makeRivetedSteelBeamSet(dev, "#634637", 743);
+    this.textures.push(
+      strataMaps.normal,
+      strataMaps.gloss,
+      shedMaps.normal,
+      shedMaps.gloss,
+      rustSet.diffuse,
+      rustSet.normal,
+      rustSet.gloss
+    );
+
     const mesaMat = new pc.StandardMaterial();
     mesaMat.diffuse = new pc.Color(1, 1, 1);
     mesaMat.diffuseVertexColor = true;
-    mesaMat.metalness = 0.0;
-    mesaMat.gloss = 0.14;
+    mesaMat.normalMap = strataMaps.normal;
+    mesaMat.normalMapTiling.set(14, 5);
+    mesaMat.bumpiness = 1.6;
+    mesaMat.glossMap = strataMaps.gloss;
+    mesaMat.glossMapTiling.set(14, 5);
+    mesaMat.glossInvert = false;
+    mesaMat.metalness = 0.04;
+    mesaMat.gloss = 0.34;
     mesaMat.useMetalness = true;
     mesaMat.update();
     this.materials.push(mesaMat);
@@ -635,21 +668,32 @@ export class RealisticSkylineBuilder {
 
     // Realistic weathered steel desert mining / oilfield derricks, conveyor sheds & radio masts
     const rustSteel = new pc.StandardMaterial();
-    rustSteel.diffuse = new pc.Color().fromString("#573E31");
-    rustSteel.metalness = 0.55;
-    rustSteel.gloss = 0.28;
+    rustSteel.diffuse = new pc.Color(1, 1, 1);
+    rustSteel.diffuseMap = rustSet.diffuse;
+    rustSteel.normalMap = rustSet.normal;
+    rustSteel.bumpiness = 1.3;
+    rustSteel.glossMap = rustSet.gloss;
+    rustSteel.glossInvert = false;
+    rustSteel.metalness = 0.68;
+    rustSteel.gloss = 0.56;
     rustSteel.useMetalness = true;
     rustSteel.update();
     const corrugatedMat = new pc.StandardMaterial();
-    corrugatedMat.diffuse = new pc.Color().fromString("#8A6E58");
-    corrugatedMat.metalness = 0.3;
-    corrugatedMat.gloss = 0.24;
+    corrugatedMat.diffuse = new pc.Color().fromString("#9E7E64");
+    corrugatedMat.normalMap = shedMaps.normal;
+    corrugatedMat.normalMapTiling.set(3, 2);
+    corrugatedMat.bumpiness = 1.35;
+    corrugatedMat.glossMap = shedMaps.gloss;
+    corrugatedMat.glossMapTiling.set(3, 2);
+    corrugatedMat.glossInvert = false;
+    corrugatedMat.metalness = 0.42;
+    corrugatedMat.gloss = 0.52;
     corrugatedMat.useMetalness = true;
     corrugatedMat.update();
     const beaconRed = new pc.StandardMaterial();
     beaconRed.diffuse = new pc.Color().fromString("#FF4422");
     beaconRed.emissive = new pc.Color().fromString("#FF3A1A");
-    beaconRed.emissiveIntensity = 3.2;
+    beaconRed.emissiveIntensity = 4.9;
     beaconRed.update();
     this.materials.push(rustSteel, corrugatedMat, beaconRed);
 
@@ -712,41 +756,62 @@ export class RealisticSkylineBuilder {
 
   private buildMetroSkyline(dev: pc.GraphicsDevice, rng: () => number): void {
     const facade = makeSkyscraperFacadeTextures(dev);
-    this.textures.push(facade.diffuse, facade.emissive);
+    const curtainMaps = makeSkyscraperCurtainNormals(dev);
+    const steelTrim = makeRivetedSteelBeamSet(dev, "#182030", 853);
+    this.textures.push(
+      facade.diffuse,
+      facade.emissive,
+      curtainMaps.normal,
+      curtainMaps.gloss,
+      steelTrim.diffuse,
+      steelTrim.normal,
+      steelTrim.gloss
+    );
 
     const towerMat = new pc.StandardMaterial();
     towerMat.diffuseMap = facade.diffuse;
+    towerMat.normalMap = curtainMaps.normal;
+    towerMat.normalMapTiling.set(2, 3);
+    towerMat.bumpiness = 0.95;
+    towerMat.glossMap = curtainMaps.gloss;
+    towerMat.glossMapTiling.set(2, 3);
+    towerMat.glossInvert = false;
     towerMat.emissiveMap = facade.emissive;
     towerMat.emissive = new pc.Color(1, 1, 1);
-    towerMat.emissiveIntensity = 1.65;
-    towerMat.metalness = 0.65;
-    towerMat.gloss = 0.72;
+    towerMat.emissiveIntensity = 2.95;
+    towerMat.metalness = 0.72;
+    towerMat.gloss = 0.92;
     towerMat.useMetalness = true;
     towerMat.update();
 
     const coreDarkMat = new pc.StandardMaterial();
-    coreDarkMat.diffuse = new pc.Color().fromString("#111722");
-    coreDarkMat.metalness = 0.72;
-    coreDarkMat.gloss = 0.58;
+    coreDarkMat.diffuse = new pc.Color(1, 1, 1);
+    coreDarkMat.diffuseMap = steelTrim.diffuse;
+    coreDarkMat.normalMap = steelTrim.normal;
+    coreDarkMat.bumpiness = 1.15;
+    coreDarkMat.glossMap = steelTrim.gloss;
+    coreDarkMat.glossInvert = false;
+    coreDarkMat.metalness = 0.8;
+    coreDarkMat.gloss = 0.7;
     coreDarkMat.useMetalness = true;
     coreDarkMat.update();
 
     const cyanAccent = new pc.StandardMaterial();
     cyanAccent.diffuse = new pc.Color().fromString("#39B9D8");
     cyanAccent.emissive = new pc.Color().fromString("#39B9D8");
-    cyanAccent.emissiveIntensity = 3.2;
+    cyanAccent.emissiveIntensity = 4.8;
     cyanAccent.update();
 
     const magentaAccent = new pc.StandardMaterial();
     magentaAccent.diffuse = new pc.Color().fromString("#FF4FD8");
     magentaAccent.emissive = new pc.Color().fromString("#FF4FD8");
-    magentaAccent.emissiveIntensity = 2.8;
+    magentaAccent.emissiveIntensity = 4.4;
     magentaAccent.update();
 
     const redBeacon = new pc.StandardMaterial();
     redBeacon.diffuse = new pc.Color().fromString("#FF3030");
     redBeacon.emissive = new pc.Color().fromString("#FF2222");
-    redBeacon.emissiveIntensity = 4.2;
+    redBeacon.emissiveIntensity = 5.6;
     redBeacon.update();
 
     this.materials.push(towerMat, coreDarkMat, cyanAccent, magentaAccent, redBeacon);
@@ -797,36 +862,66 @@ export class RealisticSkylineBuilder {
   private buildFoundryComplex(dev: pc.GraphicsDevice, rng: () => number): void {
     const hall = makeFoundryHallTextures(dev);
     const stackTex = makeSmokestackTexture(dev);
-    this.textures.push(hall.diffuse, hall.emissive, stackTex);
+    const millNorms = makeCorrugatedIndustrialNormals(dev, 32);
+    const stackNorms = makeCorrugatedIndustrialNormals(dev, 14);
+    const trussSet = makeRivetedSteelBeamSet(dev, "#353C44", 907);
+    this.textures.push(
+      hall.diffuse,
+      hall.emissive,
+      stackTex,
+      millNorms.normal,
+      millNorms.gloss,
+      stackNorms.normal,
+      stackNorms.gloss,
+      trussSet.diffuse,
+      trussSet.normal,
+      trussSet.gloss
+    );
 
     const hallMat = new pc.StandardMaterial();
     hallMat.diffuseMap = hall.diffuse;
+    hallMat.normalMap = millNorms.normal;
+    hallMat.normalMapTiling.set(2, 1);
+    hallMat.bumpiness = 1.4;
+    hallMat.glossMap = millNorms.gloss;
+    hallMat.glossMapTiling.set(2, 1);
+    hallMat.glossInvert = false;
     hallMat.emissiveMap = hall.emissive;
     hallMat.emissive = new pc.Color(1, 1, 1);
-    hallMat.emissiveIntensity = 1.45;
-    hallMat.metalness = 0.48;
-    hallMat.gloss = 0.32;
+    hallMat.emissiveIntensity = 2.85;
+    hallMat.metalness = 0.62;
+    hallMat.gloss = 0.64;
     hallMat.useMetalness = true;
     hallMat.update();
 
     const stackMat = new pc.StandardMaterial();
     stackMat.diffuseMap = stackTex;
-    stackMat.metalness = 0.25;
-    stackMat.gloss = 0.24;
+    stackMat.normalMap = stackNorms.normal;
+    stackMat.normalMapTiling.set(2, 2);
+    stackMat.bumpiness = 1.15;
+    stackMat.glossMap = stackNorms.gloss;
+    stackMat.glossInvert = false;
+    stackMat.metalness = 0.34;
+    stackMat.gloss = 0.44;
     stackMat.useMetalness = true;
     stackMat.update();
 
     const steelMat = new pc.StandardMaterial();
-    steelMat.diffuse = new pc.Color().fromString("#2D3238");
-    steelMat.metalness = 0.72;
-    steelMat.gloss = 0.42;
+    steelMat.diffuse = new pc.Color(1, 1, 1);
+    steelMat.diffuseMap = trussSet.diffuse;
+    steelMat.normalMap = trussSet.normal;
+    steelMat.bumpiness = 1.25;
+    steelMat.glossMap = trussSet.gloss;
+    steelMat.glossInvert = false;
+    steelMat.metalness = 0.78;
+    steelMat.gloss = 0.62;
     steelMat.useMetalness = true;
     steelMat.update();
 
     const beaconRed = new pc.StandardMaterial();
     beaconRed.diffuse = new pc.Color().fromString("#FF3A24");
     beaconRed.emissive = new pc.Color().fromString("#FF3218");
-    beaconRed.emissiveIntensity = 3.8;
+    beaconRed.emissiveIntensity = 5.2;
     beaconRed.update();
 
     this.materials.push(hallMat, stackMat, steelMat, beaconRed);

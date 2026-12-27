@@ -2,6 +2,7 @@ import * as pc from "playcanvas";
 import { FOUNDRY_PIT_LAYOUT, type ArenaId } from "@iron-drift/shared";
 import { createSeededRng, hashVisualSeed } from "../rendering/VisualFeatures";
 import { makeCardboardBoxTexture } from "../scenes/GarageTextures";
+import { makeRivetedSteelBeamSet } from "./ArenaTextures";
 
 const RAD_TO_DEG = 180 / Math.PI;
 
@@ -261,21 +262,46 @@ export class InstancedArenaArchitecture {
             ? "#9B5A3A"
             : "#B85C2A";
 
-    const steelDarkMat = makeInstMat(steelDarkHex, arenaId === "dust_devil" ? 0.15 : 0.72, 0.42);
-    const steelMidMat = makeInstMat(steelMidHex, arenaId === "dust_devil" ? 0.08 : 0.55, 0.36);
+    const steelDarkSet = makeRivetedSteelBeamSet(dev, steelDarkHex, 613);
+    const steelMidSet = makeRivetedSteelBeamSet(dev, steelMidHex, 677);
+    this.ownedTextures.push(
+      steelDarkSet.diffuse,
+      steelDarkSet.normal,
+      steelDarkSet.gloss,
+      steelMidSet.diffuse,
+      steelMidSet.normal,
+      steelMidSet.gloss
+    );
+
+    const steelDarkMat = makeInstMat("#FFFFFF", arenaId === "dust_devil" ? 0.22 : 0.78, 0.58);
+    steelDarkMat.diffuseMap = steelDarkSet.diffuse;
+    steelDarkMat.normalMap = steelDarkSet.normal;
+    steelDarkMat.bumpiness = 1.25;
+    steelDarkMat.glossMap = steelDarkSet.gloss;
+    steelDarkMat.glossInvert = false;
+    steelDarkMat.update();
+
+    const steelMidMat = makeInstMat("#FFFFFF", arenaId === "dust_devil" ? 0.14 : 0.62, 0.5);
+    steelMidMat.diffuseMap = steelMidSet.diffuse;
+    steelMidMat.normalMap = steelMidSet.normal;
+    steelMidMat.bumpiness = 1.2;
+    steelMidMat.glossMap = steelMidSet.gloss;
+    steelMidMat.glossInvert = false;
+    steelMidMat.update();
+
     const accentMat = makeInstMat(
       accentHex,
-      0.2,
-      0.68,
+      0.24,
+      0.74,
       accentHex,
-      arenaId === "neon_district" ? 1.55 : arenaId === "frostbite" ? 0.85 : 0.42
+      arenaId === "neon_district" ? 3.2 : arenaId === "frostbite" ? 2.15 : 1.55
     );
     const accentAltMat = makeInstMat(
       accentAltHex,
-      arenaId === "neon_district" ? 0.15 : 0.28,
-      arenaId === "neon_district" ? 0.72 : 0.35,
+      arenaId === "neon_district" ? 0.2 : 0.32,
+      arenaId === "neon_district" ? 0.78 : 0.42,
       arenaId === "neon_district" ? accentAltHex : undefined,
-      arenaId === "neon_district" ? 1.25 : 0
+      arenaId === "neon_district" ? 2.8 : 0
     );
 
     this.materials.push(steelDarkMat, steelMidMat, accentMat, accentAltMat);
@@ -283,12 +309,13 @@ export class InstancedArenaArchitecture {
     this.accentAltMatRef = accentAltMat;
     this.isNeonArena = arenaId === "neon_district";
     this.baseAccentIntensity =
-      arenaId === "neon_district" ? 1.55 : arenaId === "frostbite" ? 0.85 : 0.42;
-    this.baseAltIntensity = arenaId === "neon_district" ? 1.25 : 0;
+      arenaId === "neon_district" ? 3.2 : arenaId === "frostbite" ? 2.15 : 1.55;
+    this.baseAltIntensity = arenaId === "neon_district" ? 2.8 : 0;
 
-    const gDarkBox = new InstancedGroupCollector("struct-dark-box", boxMesh, steelDarkMat, false, true);
-    const gMidBox = new InstancedGroupCollector("struct-mid-box", boxMesh, steelMidMat, false, true);
-    const gDarkCyl = new InstancedGroupCollector("struct-dark-cyl", cylMesh, steelDarkMat, false, true);
+    // Cast crisp directional shadows from perimeter pilasters, catwalk posts & structural pipes
+    const gDarkBox = new InstancedGroupCollector("struct-dark-box", boxMesh, steelDarkMat, true, true);
+    const gMidBox = new InstancedGroupCollector("struct-mid-box", boxMesh, steelMidMat, true, true);
+    const gDarkCyl = new InstancedGroupCollector("struct-dark-cyl", cylMesh, steelDarkMat, true, true);
     const gAccentBox = new InstancedGroupCollector("accent-box", boxMesh, accentMat, false, false);
     const gAltBox = new InstancedGroupCollector("accent-alt-box", boxMesh, accentAltMat, false, false);
     const gAltCone = new InstancedGroupCollector("accent-alt-cone", coneMesh, accentAltMat, false, true);

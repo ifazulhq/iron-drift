@@ -29,71 +29,71 @@ export interface SceneLightingProfile {
 export const HERO_ARENA_LIGHTING: Readonly<Record<ArenaId, SceneLightingProfile>> = {
   foundry_pit: {
     // Low golden-amber smelter sunset aligned to industrial_sunset_puresky_1k.hdr
-    ambientRgb: [0.045, 0.055, 0.075],
-    fogRgb: [0.54, 0.41, 0.33],
-    fogDensity: 0.0029,
-    sunRgb: [1.0, 0.72, 0.44],
-    sunIntensity: 4.3,
-    sunAngles: [21, 42],
-    rimRgb: [0.42, 0.65, 1.0],
-    rimIntensity: 0.95,
+    ambientRgb: [0.036, 0.044, 0.064],
+    fogRgb: [0.5, 0.37, 0.29],
+    fogDensity: 0.0026,
+    sunRgb: [1.0, 0.74, 0.44],
+    sunIntensity: 4.85,
+    sunAngles: [22, 42],
+    rimRgb: [0.46, 0.7, 1.0],
+    rimIntensity: 1.32,
     rimAngles: [24, -142],
-    envIntensity: 1.32,
-    exposure: 1.16,
-    cascadeDistribution: 0.72,
-    shadowBias: 0.008,
-    normalOffsetBias: 0.032
+    envIntensity: 1.42,
+    exposure: 1.18,
+    cascadeDistribution: 0.74,
+    shadowBias: 0.0055,
+    normalOffsetBias: 0.024
   },
   neon_district: {
-    // Crisp cool-blue moonlight vs subtle magenta skyline bounce; restrained envIntensity prevents orange wash
-    ambientRgb: [0.025, 0.038, 0.072],
-    fogRgb: [0.048, 0.068, 0.145],
-    fogDensity: 0.0026,
-    sunRgb: [0.5, 0.72, 1.0],
-    sunIntensity: 2.35,
+    // Crisp cool-blue moonlight vs vivid magenta skyline bounce; wet reflections & glowing windows pop
+    ambientRgb: [0.022, 0.034, 0.066],
+    fogRgb: [0.042, 0.062, 0.135],
+    fogDensity: 0.0024,
+    sunRgb: [0.56, 0.78, 1.0],
+    sunIntensity: 2.85,
     sunAngles: [26, -38],
-    rimRgb: [0.95, 0.3, 0.88],
-    rimIntensity: 1.25,
+    rimRgb: [1.0, 0.34, 0.9],
+    rimIntensity: 1.55,
     rimAngles: [18, 148],
-    envIntensity: 0.72,
-    exposure: 1.18,
-    cascadeDistribution: 0.72,
-    shadowBias: 0.008,
-    normalOffsetBias: 0.032
+    envIntensity: 0.85,
+    exposure: 1.2,
+    cascadeDistribution: 0.74,
+    shadowBias: 0.0055,
+    normalOffsetBias: 0.024
   },
   dust_devil: {
-    // Low blazing canyon sun casting long warm shadows across red sand (nowhere_road_1k.hdr)
-    ambientRgb: [0.06, 0.05, 0.045],
-    fogRgb: [0.76, 0.62, 0.46],
-    fogDensity: 0.0025,
-    sunRgb: [1.0, 0.79, 0.49],
-    sunIntensity: 4.65,
+    // Low blazing canyon sun casting crisp long warm shadows across red sand (nowhere_road_1k.hdr)
+    ambientRgb: [0.048, 0.04, 0.038],
+    fogRgb: [0.74, 0.59, 0.43],
+    fogDensity: 0.0023,
+    sunRgb: [1.0, 0.81, 0.5],
+    sunIntensity: 5.15,
     sunAngles: [19, 32],
-    rimRgb: [0.46, 0.72, 1.0],
-    rimIntensity: 0.88,
+    rimRgb: [0.5, 0.76, 1.0],
+    rimIntensity: 1.22,
     rimAngles: [26, -152],
-    envIntensity: 1.36,
-    exposure: 1.02,
-    cascadeDistribution: 0.72,
-    shadowBias: 0.008,
-    normalOffsetBias: 0.032
+    envIntensity: 1.45,
+    exposure: 1.04,
+    cascadeDistribution: 0.74,
+    shadowBias: 0.0055,
+    normalOffsetBias: 0.024
   },
   frostbite: {
-    // Low polar arctic sun with crisp icy cyan shadow fill (snow_field_2_puresky_1k.hdr)
-    ambientRgb: [0.055, 0.075, 0.1],
-    fogRgb: [0.76, 0.85, 0.94],
-    fogDensity: 0.0028,
-    sunRgb: [1.0, 0.9, 0.76],
-    sunIntensity: 3.9,
+    // Low polar arctic sun with sparkling snow specular & icy cyan shadow fill (snow_field_2_puresky_1k.hdr)
+    ambientRgb: [0.042, 0.062, 0.088],
+    fogRgb: [0.72, 0.82, 0.92],
+    fogDensity: 0.0026,
+    sunRgb: [1.0, 0.91, 0.78],
+    sunIntensity: 4.35,
     sunAngles: [18, 48],
-    rimRgb: [0.44, 0.78, 1.0],
-    rimIntensity: 1.2,
+    rimRgb: [0.48, 0.82, 1.0],
+    rimIntensity: 1.45,
     rimAngles: [22, -138],
-    envIntensity: 1.34,
-    exposure: 0.96,
-    cascadeDistribution: 0.72,
-    shadowBias: 0.008,
-    normalOffsetBias: 0.032
+    envIntensity: 1.42,
+    exposure: 0.98,
+    cascadeDistribution: 0.74,
+    shadowBias: 0.0055,
+    normalOffsetBias: 0.024
   }
 } as const;
 
