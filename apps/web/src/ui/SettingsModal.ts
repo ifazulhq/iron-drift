@@ -41,7 +41,7 @@ export function buildSettingsGridHtml(prefix: string): string {
         <input type="checkbox" id="${prefix}-mute" />
       </label>
       <label class="setting-row toggle">
-        <span>MENU JAZZ MUSIC</span>
+        <span>MENU ROCK MUSIC</span>
         <input type="checkbox" id="${prefix}-music" />
       </label>
       <label class="setting-row select">
