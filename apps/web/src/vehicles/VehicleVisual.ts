@@ -19,6 +19,10 @@ import {
 import type { AssetLoader } from "../assets/AssetLoader";
 import { attachWorldPbrShader } from "../rendering/WorldPbrShaders";
 import { makeSoftBeamConeTexture } from "../rendering/VolumetricAtmosphere";
+import {
+  attachFresnelRimShader,
+  getSpecialtyShaderConfig
+} from "../rendering/SpecialtyShaders";
 
 const RAD_TO_DEG = 180 / Math.PI;
 
@@ -166,6 +170,10 @@ export class VehicleVisual {
   private readonly graphicsDevice: pc.GraphicsDevice;
   private readonly worldPbrSetters: Array<(enabled: boolean) => void> = [];
   private worldPbrEnabled = true;
+  private readonly fresnelRimSetters: Array<(enabled: boolean) => void> = [];
+  private fresnelRimEnabled = true;
+  private fresnelColor: readonly [number, number, number] = [1.0, 0.68, 0.36];
+  private fresnelIntensity = 0.82;
   private bloomEmissiveEnabled = true;
   private readonly exhaustLightEntity: pc.Entity;
   private readonly headlightMatRef: pc.StandardMaterial;
@@ -571,6 +579,16 @@ export class VehicleVisual {
                   this.worldPbrEnabled
                 )
               );
+              this.fresnelRimSetters.push(
+                attachFresnelRimShader(
+                  this.graphicsDevice,
+                  cloned,
+                  this.fresnelColor,
+                  this.fresnelIntensity,
+                  3.8,
+                  this.fresnelRimEnabled
+                )
+              );
               cloned.update();
               this.glbPaintMats.push(cloned);
             } else if (isTire) {
@@ -853,6 +871,22 @@ export class VehicleVisual {
 
   setVolumetricBeamsEnabled(enabled: boolean): void {
     this.headlightConesGroup.enabled = enabled;
+  }
+
+  setFresnelRimEnabled(enabled: boolean, kind?: Parameters<typeof getSpecialtyShaderConfig>[0]): void {
+    this.fresnelRimEnabled = enabled;
+    if (kind) {
+      const cfg = getSpecialtyShaderConfig(kind);
+      this.fresnelColor = cfg.rimColorRgb;
+      this.fresnelIntensity = cfg.rimIntensity;
+      for (const m of this.glbPaintMats) {
+        m.setParameter(
+          "uFresnelRimColor",
+          new Float32Array([cfg.rimColorRgb[0], cfg.rimColorRgb[1], cfg.rimColorRgb[2]])
+        );
+      }
+    }
+    for (const setter of this.fresnelRimSetters) setter(enabled);
   }
 
   sync(state: VehicleSimState, isBraking: boolean, dt: number): void {

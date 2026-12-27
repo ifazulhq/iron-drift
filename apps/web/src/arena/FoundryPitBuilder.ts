@@ -16,6 +16,7 @@ import {
   type SceneLightingProfile
 } from "../rendering/HeroLighting";
 import { makeSoftBeamConeTexture } from "../rendering/VolumetricAtmosphere";
+import { ArenaSubsurfaceBanners } from "../rendering/SpecialtyShaders";
 
 const RAD_TO_DEG = 180 / Math.PI;
 
@@ -480,6 +481,10 @@ export class FoundryPitBuilder {
   private readonly furnaceSmoke: FurnaceSmoke[] = [];
   private readonly overheadProps: pc.Entity[] = [];
   private readonly instancedArch: InstancedArenaArchitecture;
+  private readonly sssBanners: ArenaSubsurfaceBanners;
+  private readonly heatShimmerRings: pc.Entity[] = [];
+  private readonly heatShimmerMat: pc.StandardMaterial;
+  private specialtyEnabled = true;
   private readonly aoDecalGroup: pc.Entity;
   private readonly aoDecalMat: pc.StandardMaterial;
   private readonly floodBeamGroup: pc.Entity;
@@ -769,6 +774,38 @@ export class FoundryPitBuilder {
     // LEVEL 1 — GPU-instanced biome & industrial architecture (3 depth layers)
     this.instancedArch = new InstancedArenaArchitecture(app, this.root, arenaId, true);
 
+    // LEVEL 8 — Backlit subsurface-translucent warning banners + furnace heat-shimmer rings
+    this.sssBanners = new ArenaSubsurfaceBanners(app, this.root, arenaId, true);
+    this.heatShimmerMat = new pc.StandardMaterial();
+    this.heatShimmerMat.diffuse = new pc.Color(0, 0, 0);
+    this.heatShimmerMat.emissive =
+      arenaId === "frostbite"
+        ? new pc.Color(0.45, 0.88, 1.0)
+        : arenaId === "neon_district"
+          ? new pc.Color(0.75, 0.3, 1.0)
+          : new pc.Color(1.0, 0.45, 0.1);
+    this.heatShimmerMat.emissiveIntensity = 1.6;
+    this.heatShimmerMat.opacity = 0.28;
+    this.heatShimmerMat.blendType = pc.BLEND_ADDITIVEALPHA;
+    this.heatShimmerMat.depthWrite = false;
+    this.heatShimmerMat.update();
+    this.materials.push(this.heatShimmerMat);
+    for (let r = 0; r < 3; r++) {
+      const shRing = this.addExactTorus(
+        `furnace-heat-ring-${r}`,
+        this.heatShimmerMat,
+        0,
+        FOUNDRY_PIT_LAYOUT.furnaceCenterY + 0.5 + r * 0.9,
+        0,
+        FOUNDRY_PIT_LAYOUT.furnaceRadius * (0.95 + r * 0.08),
+        0.06,
+        44,
+        8
+      );
+      shRing.enabled = false;
+      this.heatShimmerRings.push(shRing);
+    }
+
     // LEVEL 4 — Soft grounded contact-AO aprons beneath bunkers & supply dock pads
     const aoTex = makeSoftCloudTexture(app.graphicsDevice, "rgba(0,0,0,0.68)", "rgba(0,0,0,0.28)");
     this.ownedTextures.push(aoTex);
@@ -929,6 +966,14 @@ export class FoundryPitBuilder {
 
   setVolumetricEnabled(enabled: boolean): void {
     this.floodBeamGroup.enabled = enabled;
+  }
+
+  setSpecialtyShadersEnabled(enabled: boolean): void {
+    this.specialtyEnabled = enabled;
+    this.sssBanners.setEnabled(enabled);
+    if (!enabled) {
+      for (const r of this.heatShimmerRings) r.enabled = false;
+    }
   }
 
   setWorldPbrEnabled(enabled: boolean): void {
@@ -1815,6 +1860,32 @@ export class FoundryPitBuilder {
     const magmaScroll = this.animTime * (furnace.phase === "ACTIVE" ? 0.09 : 0.015);
     this.furnaceCoreMat.emissiveMapOffset.set(magmaScroll, magmaScroll * 0.65);
 
+    // LEVEL 8 — Subsurface wind banners & furnace heat-shimmer collar ripples
+    const fGlow = furnace.phase === "ACTIVE" ? 1.0 : furnace.phase === "WARNING" ? 0.55 : 0.08;
+    this.sssBanners.update(
+      dt,
+      cameraPos,
+      this.primaryKeyLight.entity.forward,
+      this.app.scene.fog.color,
+      this.app.scene.fog.density,
+      fGlow
+    );
+    const showShimmer = this.specialtyEnabled && furnace.phase !== "IDLE";
+    for (let r = 0; r < this.heatShimmerRings.length; r++) {
+      const sh = this.heatShimmerRings[r];
+      if (!sh) continue;
+      sh.enabled = showShimmer;
+      if (!showShimmer) continue;
+      const phase = (this.animTime * 0.85 + r / this.heatShimmerRings.length) % 1;
+      const sc = 0.92 + phase * 0.36;
+      sh.setPosition(0, FOUNDRY_PIT_LAYOUT.furnaceCenterY + 0.3 + phase * 3.8, 0);
+      sh.setLocalScale(sc, 1, sc);
+    }
+    if (showShimmer) {
+      this.heatShimmerMat.opacity = 0.14 + fGlow * 0.22;
+      this.heatShimmerMat.update();
+    }
+
     if (furnace.phase === "ACTIVE") {
       const flicker =
         0.9 +
@@ -1953,6 +2024,7 @@ export class FoundryPitBuilder {
   destroy(): void {
     this.destroyed = true;
     this.instancedArch.destroy();
+    this.sssBanners.destroy();
     for (const mat of this.materials) mat.destroy();
     for (const mesh of this.meshes) mesh.destroy();
     for (const tex of this.ownedTextures) tex.destroy();

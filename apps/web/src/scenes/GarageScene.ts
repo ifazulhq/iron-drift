@@ -546,6 +546,7 @@ export class GarageScene {
       coolLightMat.update();
       this.vehicleVisual?.setEmissiveBloomEnabled(bloomOn);
       this.vehicleVisual?.setVolumetricBeamsEnabled(isVisualFeatureEnabled(this.visualFeatures, 7));
+      this.vehicleVisual?.setFresnelRimEnabled(isVisualFeatureEnabled(this.visualFeatures, 8), "garage");
     };
     this.cameraFrame = createHdrCameraFrame(this.app, this.camera.camera);
     this.planarReflection = this.camera.camera
@@ -679,6 +680,7 @@ export class GarageScene {
     this.vehicleVisual?.setContactShadowEnabled(isVisualFeatureEnabled(this.visualFeatures, 4));
     this.vehicleVisual?.setEmissiveBloomEnabled(isVisualFeatureEnabled(this.visualFeatures, 6));
     this.vehicleVisual?.setVolumetricBeamsEnabled(isVisualFeatureEnabled(this.visualFeatures, 7));
+    this.vehicleVisual?.setFresnelRimEnabled(isVisualFeatureEnabled(this.visualFeatures, 8), "garage");
     this.vehicleVisual?.setWorldBaseY(0.24);
     this.vehicleVisual?.setExhaustPreview(this.exhaustPreview);
   }

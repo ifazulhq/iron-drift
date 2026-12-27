@@ -63,6 +63,7 @@ import {
 } from "../rendering/VisualFeatures";
 import { AdaptiveQualityScaler } from "../rendering/AdaptiveQuality";
 import { PlanarReflectionSystem } from "../rendering/PlanarReflection";
+import { getSpecialtyShaderConfig } from "../rendering/SpecialtyShaders";
 import {
   ProximityLightPool,
   type DynamicLightRequest
@@ -324,6 +325,8 @@ export class MultiplayerArenaScene {
     const initBloom = isVisualFeatureEnabled(this.visualFeatures, 6);
     this.arena.setBloomEmissiveEnabled(initBloom);
     this.arena.setVolumetricEnabled(isVisualFeatureEnabled(this.visualFeatures, 7));
+    const initSpec = isVisualFeatureEnabled(this.visualFeatures, 8);
+    this.arena.setSpecialtyShadersEnabled(initSpec);
     this.dynamicEvents = new DynamicEventController(this.arenaId);
     this.chaseCamera = new ChaseCamera(app, getArenaConfig(this.arenaId).palette.skyHex);
     this.cameraFrame = createHdrCameraFrame(app, this.chaseCamera.entity.camera);
@@ -337,6 +340,10 @@ export class MultiplayerArenaScene {
           isVisualFeatureEnabled(this.visualFeatures, 5)
         )
       : null;
+    this.planarReflection?.setCausticsEnabled(
+      initSpec,
+      getSpecialtyShaderConfig(this.arenaId).causticsStrength
+    );
     this.unbindVisualHotkeys = bindVisualLevelHotkeys((next) => {
       this.visualFeatures = next;
       this.arena.setInstancingEnabled(isVisualFeatureEnabled(this.visualFeatures, 1));
@@ -350,20 +357,28 @@ export class MultiplayerArenaScene {
       this.proximityLights.setEnabled(bloomOn);
       const volOn = isVisualFeatureEnabled(this.visualFeatures, 7);
       this.arena.setVolumetricEnabled(volOn);
+      const specOn = isVisualFeatureEnabled(this.visualFeatures, 8);
+      this.arena.setSpecialtyShadersEnabled(specOn);
       const reflAllowed =
         this.lastGraphicsPreset === "high" || this.lastGraphicsPreset === "ultra";
       this.planarReflection?.setEnabled(
         reflAllowed && isVisualFeatureEnabled(this.visualFeatures, 5)
       );
+      this.planarReflection?.setCausticsEnabled(
+        specOn,
+        getSpecialtyShaderConfig(this.arenaId).causticsStrength
+      );
       this.localVisual.setWorldPbrEnabled(pbrOn);
       this.localVisual.setContactShadowEnabled(aoOn);
       this.localVisual.setEmissiveBloomEnabled(bloomOn);
       this.localVisual.setVolumetricBeamsEnabled(volOn);
+      this.localVisual.setFresnelRimEnabled(specOn, this.arenaId);
       for (const rig of this.remoteRigs.values()) {
         rig.visual.setWorldPbrEnabled(pbrOn);
         rig.visual.setContactShadowEnabled(aoOn);
         rig.visual.setEmissiveBloomEnabled(bloomOn);
         rig.visual.setVolumetricBeamsEnabled(volOn);
+        rig.visual.setFresnelRimEnabled(specOn, this.arenaId);
       }
       const profile = this.arena.setHeroLightingEnabled(isVisualFeatureEnabled(this.visualFeatures, 3));
       applyRenderPipelinePreset(this.app, {
@@ -390,6 +405,7 @@ export class MultiplayerArenaScene {
     this.localVisual.setContactShadowEnabled(isVisualFeatureEnabled(this.visualFeatures, 4));
     this.localVisual.setEmissiveBloomEnabled(isVisualFeatureEnabled(this.visualFeatures, 6));
     this.localVisual.setVolumetricBeamsEnabled(isVisualFeatureEnabled(this.visualFeatures, 7));
+    this.localVisual.setFresnelRimEnabled(isVisualFeatureEnabled(this.visualFeatures, 8), this.arenaId);
     if (this.activeLoadout) {
       this.localVisual.applyLoadout(this.activeLoadout);
     }
@@ -826,6 +842,7 @@ export class MultiplayerArenaScene {
     visual.setContactShadowEnabled(isVisualFeatureEnabled(this.visualFeatures, 4));
     visual.setEmissiveBloomEnabled(isVisualFeatureEnabled(this.visualFeatures, 6));
     visual.setVolumetricBeamsEnabled(isVisualFeatureEnabled(this.visualFeatures, 7));
+    visual.setFresnelRimEnabled(isVisualFeatureEnabled(this.visualFeatures, 8), this.arenaId);
     const simState = createVehicleState(p.sessionId, cfg, p.x, p.y, p.z, p.yaw);
     this.remoteRigs.set(p.sessionId, { vehicleId: vId, visual, simState, alive: p.alive });
   }

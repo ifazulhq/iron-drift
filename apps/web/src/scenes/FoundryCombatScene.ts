@@ -67,6 +67,7 @@ import {
 } from "../rendering/VisualFeatures";
 import { AdaptiveQualityScaler } from "../rendering/AdaptiveQuality";
 import { PlanarReflectionSystem } from "../rendering/PlanarReflection";
+import { getSpecialtyShaderConfig } from "../rendering/SpecialtyShaders";
 import {
   ProximityLightPool,
   type DynamicLightRequest
@@ -258,6 +259,8 @@ export class FoundryCombatScene {
     const initBloom = isVisualFeatureEnabled(this.visualFeatures, 6);
     this.arena.setBloomEmissiveEnabled(initBloom);
     this.arena.setVolumetricEnabled(isVisualFeatureEnabled(this.visualFeatures, 7));
+    const initSpec = isVisualFeatureEnabled(this.visualFeatures, 8);
+    this.arena.setSpecialtyShadersEnabled(initSpec);
     this.dynamicEvents = new DynamicEventController(this.arenaId);
     this.chaseCamera = new ChaseCamera(app, COLOR_PALETTE.background);
     this.cameraFrame = createHdrCameraFrame(app, this.chaseCamera.entity.camera);
@@ -271,6 +274,10 @@ export class FoundryCombatScene {
           isVisualFeatureEnabled(this.visualFeatures, 5)
         )
       : null;
+    this.planarReflection?.setCausticsEnabled(
+      initSpec,
+      getSpecialtyShaderConfig(this.arenaId).causticsStrength
+    );
     this.unbindVisualHotkeys = bindVisualLevelHotkeys((next) => {
       this.visualFeatures = next;
       this.arena.setInstancingEnabled(isVisualFeatureEnabled(this.visualFeatures, 1));
@@ -284,20 +291,28 @@ export class FoundryCombatScene {
       this.proximityLights.setEnabled(bloomOn);
       const volOn = isVisualFeatureEnabled(this.visualFeatures, 7);
       this.arena.setVolumetricEnabled(volOn);
+      const specOn = isVisualFeatureEnabled(this.visualFeatures, 8);
+      this.arena.setSpecialtyShadersEnabled(specOn);
       const reflAllowed =
         this.lastGraphicsPreset === "high" || this.lastGraphicsPreset === "ultra";
       this.planarReflection?.setEnabled(
         reflAllowed && isVisualFeatureEnabled(this.visualFeatures, 5)
       );
+      this.planarReflection?.setCausticsEnabled(
+        specOn,
+        getSpecialtyShaderConfig(this.arenaId).causticsStrength
+      );
       this.playerRig.visual.setWorldPbrEnabled(pbrOn);
       this.playerRig.visual.setContactShadowEnabled(aoOn);
       this.playerRig.visual.setEmissiveBloomEnabled(bloomOn);
       this.playerRig.visual.setVolumetricBeamsEnabled(volOn);
+      this.playerRig.visual.setFresnelRimEnabled(specOn, this.arenaId);
       for (const r of this.targetRigs) {
         r.visual.setWorldPbrEnabled(pbrOn);
         r.visual.setContactShadowEnabled(aoOn);
         r.visual.setEmissiveBloomEnabled(bloomOn);
         r.visual.setVolumetricBeamsEnabled(volOn);
+        r.visual.setFresnelRimEnabled(specOn, this.arenaId);
       }
       const profile = this.arena.setHeroLightingEnabled(isVisualFeatureEnabled(this.visualFeatures, 3));
       applyRenderPipelinePreset(this.app, {
@@ -391,6 +406,7 @@ export class FoundryCombatScene {
     visual.setContactShadowEnabled(isVisualFeatureEnabled(this.visualFeatures, 4));
     visual.setEmissiveBloomEnabled(isVisualFeatureEnabled(this.visualFeatures, 6));
     visual.setVolumetricBeamsEnabled(isVisualFeatureEnabled(this.visualFeatures, 7));
+    visual.setFresnelRimEnabled(isVisualFeatureEnabled(this.visualFeatures, 8), this.arenaId);
     visual.sync(physics, false, 0);
     return {
       id,

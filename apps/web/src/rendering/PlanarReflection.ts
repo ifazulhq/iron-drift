@@ -117,6 +117,7 @@ uniform float uFresnelPower;
 uniform float uBlurUv;
 uniform float uMaxRadius;
 uniform float uMode; // 0 = puddles, 1 = ice, 2 = sheen, 3 = showroom
+uniform float uCausticsStrength;
 
 float prHash(vec2 p) {
   p = fract(p * vec2(127.1, 311.7));
@@ -197,6 +198,17 @@ void main(void) {
   // Darken wet ground slightly so puddles read rain-slick, never washed white
   vec3 dampBase = vec3(0.015, 0.018, 0.024);
   vec3 col = mix(dampBase, refl * (1.0 - uWetDarken * 0.4), mix(0.6, 1.0, fresnel));
+
+  // LEVEL 8 — Dual-layer drifting refractive caustic web strictly inside shallow puddles / black ice
+  if (uCausticsStrength > 0.001 && (uMode < 1.5)) {
+    vec2 cpA = vPositionW.xz * 0.42 + vec2(uTime * 0.24, -uTime * 0.17);
+    vec2 cpB = vPositionW.xz * 0.67 + vec2(-uTime * 0.19, uTime * 0.28);
+    float webA = abs(sin(cpA.x * 3.1 + prNoise(cpA) * 4.2) + cos(cpA.y * 2.9 + prNoise(cpA * 1.4) * 3.6));
+    float webB = abs(sin(cpB.x * 2.8 - prNoise(cpB) * 3.8) + cos(cpB.y * 3.4 + prNoise(cpB * 1.2) * 3.4));
+    float filament = pow(clamp(1.0 - min(webA, webB) * 0.55, 0.0, 1.0), 4.0);
+    vec3 causticHue = uMode > 0.5 ? vec3(0.45, 0.88, 1.0) : vec3(0.28, 0.82, 1.0);
+    col += causticHue * (filament * uCausticsStrength * mask * edgeFade * 0.85);
+  }
 
   // Match exponential arena horizon fog
   float fogFactor = 1.0 - exp(-pow(camDist * uFogDensity, 2.0));
@@ -321,6 +333,7 @@ export class PlanarReflectionSystem {
     this.overlayMaterial.setParameter("uBlurUv", this.config.blurUv);
     this.overlayMaterial.setParameter("uMaxRadius", this.config.maxRadius);
     this.overlayMaterial.setParameter("uMode", modeNum);
+    this.overlayMaterial.setParameter("uCausticsStrength", 0.0);
     this.overlayMaterial.update();
 
     this.overlayEntity = new pc.Entity(`planar-refl-overlay-${kind}`);
@@ -369,6 +382,10 @@ export class PlanarReflectionSystem {
     this.enabled = enabled;
     this.reflCameraEntity.enabled = enabled;
     this.overlayEntity.enabled = enabled;
+  }
+
+  setCausticsEnabled(enabled: boolean, strength = 0.58): void {
+    this.overlayMaterial.setParameter("uCausticsStrength", enabled ? strength : 0.0);
   }
 
   update(dt: number): void {
