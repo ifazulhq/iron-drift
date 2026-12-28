@@ -110,6 +110,9 @@ export class MainMenu {
   private readonly profileBadge: HTMLDivElement;
   private readonly musicBtn: HTMLButtonElement;
   private readonly unsubscribeMusicBtn: () => void;
+  private readonly playPopupEl: HTMLDivElement;
+  private readonly escHandler: (e: KeyboardEvent) => void;
+  private playPopupCloseTimer: number | null = null;
 
   private activeTab: MenuTab = "home";
   private loadout: VehicleLoadout;
@@ -157,7 +160,6 @@ export class MainMenu {
       </div>
       <nav class="menu-nav-tabs" aria-label="Main navigation">
         <button type="button" data-tab="home" class="active"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3l9 8h-3v9h-5v-6h-2v6H6v-9H3l9-8z"/></svg><span>HOME</span></button>
-        <button type="button" data-tab="play"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><polygon points="6,4 20,12 6,20"/></svg><span>PLAY</span></button>
         <button type="button" data-tab="loadout"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><polygon points="12,3 22,8.5 12,14 2,8.5"/><polyline points="2,13 12,18.5 22,13"/><polyline points="2,17.5 12,23 22,17.5"/></svg><span>LOADOUT</span></button>
         <button type="button" data-tab="career"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3"/></svg><span>CAREER</span></button>
         <button type="button" data-tab="leaderboard"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="12" width="4" height="9"/><rect x="10" y="5" width="4" height="16"/><rect x="17" y="9" width="4" height="12"/></svg><span>LEADERBOARD</span></button>
@@ -202,6 +204,28 @@ export class MainMenu {
     this.bodyEl.className = "menu-body";
     this.root.appendChild(this.bodyEl);
 
+    // Floating hovering Play / Deploy modal popup overlay (independent of topbar tabs)
+    this.playPopupEl = document.createElement("div");
+    this.playPopupEl.className = "play-popup-backdrop hidden";
+    this.playPopupEl.id = "play-popup-overlay";
+    this.playPopupEl.setAttribute("role", "dialog");
+    this.playPopupEl.setAttribute("aria-modal", "true");
+    this.playPopupEl.setAttribute("aria-label", "Deploy to Arena");
+    this.playPopupEl.addEventListener("click", (e) => {
+      if (e.target === this.playPopupEl) {
+        this.closePlayPopup(false);
+      }
+    });
+    this.root.appendChild(this.playPopupEl);
+
+    this.escHandler = (e: KeyboardEvent): void => {
+      if (e.key === "Escape" && !this.playPopupEl.classList.contains("hidden")) {
+        e.stopPropagation();
+        this.closePlayPopup(false);
+      }
+    };
+    window.addEventListener("keydown", this.escHandler);
+
     container.appendChild(this.root);
 
     this.profileBadge = nav.querySelector("#menu-profile-badge") as HTMLDivElement;
@@ -230,9 +254,171 @@ export class MainMenu {
 
   setVisible(visible: boolean): void {
     this.root.classList.toggle("hidden", !visible);
+    if (!visible) {
+      this.closePlayPopup(true);
+    }
+  }
+
+  private openPlayPopup(): void {
+    if (this.playPopupCloseTimer !== null) {
+      window.clearTimeout(this.playPopupCloseTimer);
+      this.playPopupCloseTimer = null;
+    }
+    this.callbacks.onCloseSettings?.();
+    this.renderPlayPopupContent();
+    this.playPopupEl.classList.remove("hidden", "is-closing");
+    // Reset & restart CSS entrance keyframes smoothly every time the popup opens.
+    this.playPopupEl.classList.remove("is-open");
+    void this.playPopupEl.offsetWidth;
+    this.root.classList.add("play-popup-active");
+    window.requestAnimationFrame(() => {
+      this.playPopupEl.classList.add("is-open");
+    });
+  }
+
+  private closePlayPopup(immediate = false): void {
+    if (this.playPopupEl.classList.contains("hidden")) return;
+    if (this.playPopupCloseTimer !== null) {
+      window.clearTimeout(this.playPopupCloseTimer);
+      this.playPopupCloseTimer = null;
+    }
+    this.root.classList.remove("play-popup-active");
+    if (immediate) {
+      this.playPopupEl.classList.remove("is-open", "is-closing");
+      this.playPopupEl.classList.add("hidden");
+      return;
+    }
+    this.playPopupEl.classList.remove("is-open");
+    this.playPopupEl.classList.add("is-closing");
+    this.playPopupCloseTimer = window.setTimeout(() => {
+      this.playPopupCloseTimer = null;
+      this.playPopupEl.classList.remove("is-closing");
+      this.playPopupEl.classList.add("hidden");
+    }, 280);
+  }
+
+  private renderPlayPopupContent(): void {
+    const lte = LIMITED_TIME_EVENTS[0];
+    this.playPopupEl.innerHTML = `
+      <div class="play-popup-card">
+        <div class="play-popup-sheen" aria-hidden="true"></div>
+        <div class="play-popup-header">
+          <div>
+            <div class="panel-title">DEPLOY TO ARENA</div>
+            <div class="panel-sub">REAL-TIME 6-PLAYER MULTIPLAYER · 4 ARENAS · 5 MODES</div>
+          </div>
+          <button type="button" id="play-popup-close" class="play-popup-close" aria-label="Close Deploy Popup" title="Close (Esc)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+          </button>
+        </div>
+        ${lte ? `<div class="lte-banner popup-stagger" style="--stagger:0"><div class="lte-row"><div><strong>EVENT: ${lte.name}</strong><div>${lte.tagline} · ${lte.xpMultiplier}× XP</div></div><button type="button" id="play-lte-btn" class="secondary-btn mini-btn">PLAY EVENT</button></div></div>` : ""}
+        <div class="play-popup-section popup-stagger" style="--stagger:1">
+          <div class="panel-label">SELECT ARENA MAP</div>
+          <div class="play-arena-grid">
+            ${ARENA_IDS.map((id) => {
+              const a = ARENA_CONFIGS[id];
+              return `<button type="button" class="play-arena-card${id === this.selectedArena ? " active" : ""}" data-select-arena="${id}"><strong>${a.name}</strong><span>${a.hazardName}</span></button>`;
+            }).join("")}
+          </div>
+        </div>
+        <div class="play-popup-section popup-stagger" style="--stagger:2">
+          <div class="panel-label">GAME MODE</div>
+          <div class="play-mode-grid">
+            <button type="button" class="mode-card ranked" id="play-ranked">
+              <div class="mode-name">RANKED FFA</div>
+              <div class="mode-desc">Competitive Elo/MMR · Iron to Apex tiers · Min 2 players · Season 0</div>
+            </button>
+            <button type="button" class="mode-card" id="play-ffa">
+              <div class="mode-name">${MODE_RULESETS.ffa.displayName}</div>
+              <div class="mode-desc">${MODE_RULESETS.ffa.description}</div>
+            </button>
+            <button type="button" class="mode-card" id="play-tdm">
+              <div class="mode-name">${MODE_RULESETS.tdm.displayName}</div>
+              <div class="mode-desc">${MODE_RULESETS.tdm.description}</div>
+            </button>
+            <button type="button" class="mode-card" id="play-core">
+              <div class="mode-name">${MODE_RULESETS.core_control.displayName}</div>
+              <div class="mode-desc">${MODE_RULESETS.core_control.description}</div>
+            </button>
+            <button type="button" class="mode-card" id="play-lcs">
+              <div class="mode-name">${MODE_RULESETS.last_car_standing.displayName}</div>
+              <div class="mode-desc">${MODE_RULESETS.last_car_standing.description}</div>
+            </button>
+            <button type="button" class="mode-card" id="play-chaos">
+              <div class="mode-name">${MODE_RULESETS.chaos_rush.displayName}</div>
+              <div class="mode-desc">${MODE_RULESETS.chaos_rush.description}</div>
+            </button>
+            <button type="button" class="mode-card solo play-mode-wide" id="play-solo">
+              <div class="mode-name">SOLO PRACTICE</div>
+              <div class="mode-desc">Offline arena sandbox · Test driving, drift, weapons &amp; hazards on your selected map</div>
+            </button>
+          </div>
+        </div>
+        <div class="private-box popup-stagger" style="--stagger:3">
+          <div class="panel-label">PRIVATE MATCH</div>
+          <div class="private-row">
+            <button type="button" id="play-create-private" class="secondary-btn">CREATE ROOM</button>
+            <input type="text" id="menu-join-code" maxlength="6" placeholder="ROOM CODE" />
+            <button type="button" id="play-join-code" class="primary-btn">JOIN</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    this.playPopupEl.querySelector("#play-popup-close")?.addEventListener("click", () => {
+      this.closePlayPopup(false);
+    });
+    const arenaBtns = Array.from(
+      this.playPopupEl.querySelectorAll<HTMLButtonElement>("[data-select-arena]")
+    );
+    for (const b of arenaBtns) {
+      b.addEventListener("click", () => {
+        const aid = b.dataset.selectArena as ArenaId | undefined;
+        if (!aid) return;
+        this.selectedArena = aid;
+        // Toggle active class in-place so the popup stays silky smooth without re-animating.
+        for (const other of arenaBtns) {
+          other.classList.toggle("active", other.dataset.selectArena === aid);
+        }
+      });
+    }
+    this.playPopupEl.querySelector("#play-lte-btn")?.addEventListener("click", () => {
+      if (lte) {
+        this.closePlayPopup(true);
+        this.callbacks.onLaunchMatch({ mode: lte.mode, arenaId: lte.arenaId });
+      }
+    });
+    const launch = (opts: Parameters<MainMenuCallbacks["onLaunchMatch"]>[0]): void => {
+      this.closePlayPopup(true);
+      this.callbacks.onLaunchMatch(opts);
+    };
+    this.playPopupEl.querySelector("#play-ranked")?.addEventListener("click", () => launch({ mode: "ffa", arenaId: this.selectedArena, isRanked: true }));
+    this.playPopupEl.querySelector("#play-ffa")?.addEventListener("click", () => launch({ mode: "ffa", arenaId: this.selectedArena }));
+    this.playPopupEl.querySelector("#play-tdm")?.addEventListener("click", () => launch({ mode: "tdm", arenaId: this.selectedArena }));
+    this.playPopupEl.querySelector("#play-core")?.addEventListener("click", () => launch({ mode: "core_control", arenaId: this.selectedArena }));
+    this.playPopupEl.querySelector("#play-lcs")?.addEventListener("click", () => launch({ mode: "last_car_standing", arenaId: this.selectedArena }));
+    this.playPopupEl.querySelector("#play-chaos")?.addEventListener("click", () => launch({ mode: "chaos_rush", arenaId: this.selectedArena }));
+    this.playPopupEl.querySelector("#play-solo")?.addEventListener("click", () => {
+      this.closePlayPopup(true);
+      this.callbacks.onLaunchSolo(this.selectedArena);
+    });
+    this.playPopupEl.querySelector("#play-create-private")?.addEventListener("click", () => launch({ mode: "ffa", arenaId: this.selectedArena, isPrivate: true }));
+    this.playPopupEl.querySelector("#play-join-code")?.addEventListener("click", () => {
+      const input = this.playPopupEl.querySelector("#menu-join-code") as HTMLInputElement | null;
+      const code = input?.value.trim().toUpperCase() ?? "";
+      if (code.length >= 4) {
+        launch({ mode: "ffa", arenaId: this.selectedArena, isPrivate: true, roomCode: code });
+      }
+    });
   }
 
   setTab(tab: MenuTab): void {
+    // Play opens as an animated hovering popup over the current view rather than a topbar tab.
+    if (tab === "play") {
+      this.openPlayPopup();
+      return;
+    }
+    this.closePlayPopup(true);
     // Always dismiss any external settings modal so only one view is visible at a time.
     this.callbacks.onCloseSettings?.();
     this.activeTab = tab;
@@ -400,7 +586,7 @@ export class MainMenu {
           <div class="hero-hint">Drag to orbit camera · Scroll to zoom</div>
         </section>
       `;
-      this.bodyEl.querySelector("#hero-play")?.addEventListener("click", () => this.setTab("play"));
+      this.bodyEl.querySelector("#hero-play")?.addEventListener("click", () => this.openPlayPopup());
       this.bodyEl.querySelector("#hero-garage")?.addEventListener("click", () => this.setTab("garage"));
       this.bodyEl.querySelector("#hero-solo")?.addEventListener("click", () => this.callbacks.onLaunchSolo(this.selectedArena));
       return;
@@ -546,89 +732,7 @@ export class MainMenu {
     }
 
     if (this.activeTab === "play") {
-      const lte = LIMITED_TIME_EVENTS[0];
-      this.bodyEl.innerHTML = `
-        <section class="menu-panel menu-panel-wide">
-          <div class="panel-title">DEPLOY TO ARENA</div>
-          <div class="panel-sub">REAL-TIME 6-PLAYER MULTIPLAYER · 4 ARENAS · 5 MODES</div>
-          ${lte ? `<div class="lte-banner"><div class="lte-row"><div><strong>EVENT: ${lte.name}</strong><div>${lte.tagline} · ${lte.xpMultiplier}× XP</div></div><button type="button" id="play-lte-btn" class="secondary-btn mini-btn">PLAY EVENT</button></div></div>` : ""}
-          <div class="panel-label" style="margin-top:10px">ARENA MAP</div>
-          <div class="class-cards" style="grid-template-columns:repeat(4,1fr);margin-top:4px">
-            ${ARENA_IDS.map((id) => {
-              const a = ARENA_CONFIGS[id];
-              return `<button type="button" class="class-card${id === this.selectedArena ? " active" : ""}" data-select-arena="${id}"><strong>${a.name}</strong><span>${a.hazardName}</span></button>`;
-            }).join("")}
-          </div>
-          <div class="mode-grid">
-            <button type="button" class="mode-card ranked" id="play-ranked">
-              <div class="mode-name">RANKED FFA</div>
-              <div class="mode-desc">Competitive Elo/MMR · Iron to Apex tiers · Min 2 players · Season 0</div>
-            </button>
-            <button type="button" class="mode-card" id="play-ffa">
-              <div class="mode-name">${MODE_RULESETS.ffa.displayName}</div>
-              <div class="mode-desc">${MODE_RULESETS.ffa.description}</div>
-            </button>
-            <button type="button" class="mode-card" id="play-tdm">
-              <div class="mode-name">${MODE_RULESETS.tdm.displayName}</div>
-              <div class="mode-desc">${MODE_RULESETS.tdm.description}</div>
-            </button>
-            <button type="button" class="mode-card" id="play-core">
-              <div class="mode-name">${MODE_RULESETS.core_control.displayName}</div>
-              <div class="mode-desc">${MODE_RULESETS.core_control.description}</div>
-            </button>
-            <button type="button" class="mode-card" id="play-lcs">
-              <div class="mode-name">${MODE_RULESETS.last_car_standing.displayName}</div>
-              <div class="mode-desc">${MODE_RULESETS.last_car_standing.description}</div>
-            </button>
-            <button type="button" class="mode-card" id="play-chaos">
-              <div class="mode-name">${MODE_RULESETS.chaos_rush.displayName}</div>
-              <div class="mode-desc">${MODE_RULESETS.chaos_rush.description}</div>
-            </button>
-            <button type="button" class="mode-card solo" id="play-solo">
-              <div class="mode-name">SOLO PRACTICE</div>
-              <div class="mode-desc">Offline Foundry Pit · Test driving, drift, weapons &amp; furnace</div>
-            </button>
-          </div>
-          <div class="private-box">
-            <div class="panel-label">PRIVATE MATCH</div>
-            <div class="private-row">
-              <button type="button" id="play-create-private" class="secondary-btn">CREATE ROOM</button>
-              <input type="text" id="menu-join-code" maxlength="6" placeholder="ROOM CODE" />
-              <button type="button" id="play-join-code" class="primary-btn">JOIN</button>
-            </div>
-          </div>
-        </section>
-      `;
-      for (const b of this.bodyEl.querySelectorAll<HTMLButtonElement>("[data-select-arena]")) {
-        b.addEventListener("click", () => {
-          const aid = b.dataset.selectArena as ArenaId | undefined;
-          if (aid) {
-            this.selectedArena = aid;
-            this.render();
-          }
-        });
-      }
-      this.bodyEl.querySelector("#play-lte-btn")?.addEventListener("click", () => {
-        if (lte) {
-          this.callbacks.onLaunchMatch({ mode: lte.mode, arenaId: lte.arenaId });
-        }
-      });
-      this.bodyEl.querySelector("#play-ranked")?.addEventListener("click", () => this.callbacks.onLaunchMatch({ mode: "ffa", arenaId: this.selectedArena, isRanked: true }));
-      this.bodyEl.querySelector("#play-ffa")?.addEventListener("click", () => this.callbacks.onLaunchMatch({ mode: "ffa", arenaId: this.selectedArena }));
-      this.bodyEl.querySelector("#play-tdm")?.addEventListener("click", () => this.callbacks.onLaunchMatch({ mode: "tdm", arenaId: this.selectedArena }));
-      this.bodyEl.querySelector("#play-core")?.addEventListener("click", () => this.callbacks.onLaunchMatch({ mode: "core_control", arenaId: this.selectedArena }));
-      this.bodyEl.querySelector("#play-lcs")?.addEventListener("click", () => this.callbacks.onLaunchMatch({ mode: "last_car_standing", arenaId: this.selectedArena }));
-      this.bodyEl.querySelector("#play-chaos")?.addEventListener("click", () => this.callbacks.onLaunchMatch({ mode: "chaos_rush", arenaId: this.selectedArena }));
-      this.bodyEl.querySelector("#play-solo")?.addEventListener("click", () => this.callbacks.onLaunchSolo(this.selectedArena));
-      this.bodyEl.querySelector("#play-create-private")?.addEventListener("click", () => this.callbacks.onLaunchMatch({ mode: "ffa", arenaId: this.selectedArena, isPrivate: true }));
-      this.bodyEl.querySelector("#play-join-code")?.addEventListener("click", () => {
-        const input = this.bodyEl.querySelector("#menu-join-code") as HTMLInputElement | null;
-        const code = input?.value.trim().toUpperCase() ?? "";
-        if (code.length >= 4) {
-          this.callbacks.onLaunchMatch({ mode: "ffa", arenaId: this.selectedArena, isPrivate: true, roomCode: code });
-        }
-      });
-      return;
+      this.activeTab = "home";
     }
 
     if (this.activeTab === "garage") {
@@ -1143,6 +1247,11 @@ export class MainMenu {
   }
 
   destroy(): void {
+    window.removeEventListener("keydown", this.escHandler);
+    if (this.playPopupCloseTimer !== null) {
+      window.clearTimeout(this.playPopupCloseTimer);
+      this.playPopupCloseTimer = null;
+    }
     this.unsubscribeMusicBtn();
     this.unsubscribeMenuSettings?.();
     this.unsubscribeMenuSettings = null;
