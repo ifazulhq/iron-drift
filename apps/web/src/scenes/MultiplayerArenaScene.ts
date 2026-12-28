@@ -72,7 +72,7 @@ import {
 } from "../rendering/ProximityLightPool";
 import { VehicleAudio } from "../audio/VehicleAudio";
 import { CombatAudio } from "../audio/CombatAudio";
-import { CombatVfxPool } from "../combat/CombatVfxPool";
+import { CombatVfxPool, getWeaponVisualAccentHex } from "../combat/CombatVfxPool";
 import {
   NetworkClient,
   type ConnectionStatus,
@@ -463,7 +463,19 @@ export class MultiplayerArenaScene {
       onExplosion: (evt) => {
         this.vfx.spawnExplosion(evt);
         this.combatAudio.playExplosion(evt.kind === "vehicle_wreck");
-        this.chaseCamera.addShake(evt.kind === "emp" ? 0.45 : 0.65);
+        const dist = Math.hypot(evt.x - this.localPredicted.x, evt.z - this.localPredicted.z);
+        const atten = Math.max(0.2, 1 - dist / 64);
+        const base =
+          evt.kind === "vehicle_wreck"
+            ? 1.75
+            : evt.kind === "mine"
+              ? 1.55
+              : evt.kind === "rocket"
+                ? 1.25
+                : evt.kind === "emp"
+                  ? 1.1
+                  : 0.95;
+        this.chaseCamera.addConcussion(base * atten, 6.2 * atten, 0.52 * atten);
       },
       onHit: (evt) => {
         const myId = this.net.sessionId;
@@ -472,8 +484,12 @@ export class MultiplayerArenaScene {
           this.combatAudio.playHitMarker();
         }
         if (evt.targetId === myId && evt.damage > 0) {
-          this.damageFlashTimer = 0.24;
-          this.chaseCamera.addShake(Math.min(0.6, evt.damage / 40));
+          this.damageFlashTimer = 0.28;
+          this.localVisual.triggerHitJolt(Math.min(1.4, 0.45 + evt.damage / 28));
+          this.chaseCamera.addConcussion(Math.min(1.25, 0.25 + evt.damage / 30), Math.min(5.2, evt.damage / 10), 0.34);
+        } else if (evt.damage > 0) {
+          const remote = this.remoteRigs.get(evt.targetId);
+          remote?.visual.triggerHitJolt(Math.min(1.4, 0.45 + evt.damage / 28));
         }
       },
       onElimination: (evt) => {
@@ -508,9 +524,13 @@ export class MultiplayerArenaScene {
         if (loc) {
           this.vfx.spawnPickupClaim(loc.x, loc.y, loc.z, evt.weaponId);
         }
+        const accent = getWeaponVisualAccentHex(evt.weaponId);
         if (evt.playerId === this.net.sessionId) {
           this.combatAudio.playPickup();
-          this.chaseCamera.addShake(0.14);
+          this.localVisual.triggerPowerUpAura(accent, 1.75);
+          this.chaseCamera.addConcussion(0.32, 2.8, 0.14);
+        } else {
+          this.remoteRigs.get(evt.playerId)?.visual.triggerPowerUpAura(accent, 1.45);
         }
       }
     });
@@ -919,6 +939,11 @@ export class MultiplayerArenaScene {
     const localAlive = !this.isSpectator && (this.localServerSnap?.alive ?? true);
     this.localVisual.root.enabled = localAlive;
     if (localAlive) {
+      this.localVisual.setActivePowerColor(
+        this.localServerSnap?.specialWeapon
+          ? getWeaponVisualAccentHex(this.localServerSnap.specialWeapon)
+          : null
+      );
       this.localVisual.sync(
         this.localPredicted,
         canMove && currentInput.brake > 0.1 && this.localPredicted.forwardSpeed > 0.5,

@@ -76,7 +76,7 @@ import {
 } from "../rendering/ProximityLightPool";
 import { VehicleAudio } from "../audio/VehicleAudio";
 import { CombatAudio } from "../audio/CombatAudio";
-import { CombatVfxPool } from "../combat/CombatVfxPool";
+import { CombatVfxPool, getWeaponVisualAccentHex } from "../combat/CombatVfxPool";
 
 export interface TargetStatusSnapshot {
   readonly id: string;
@@ -498,14 +498,23 @@ export class FoundryCombatScene {
     const res = this.weapons.fireSpecial(playerActor, actors, this.simTime);
     if (!res.activated) return;
 
-    if (res.weapon === "homing_rocket") this.combatAudio.playRocketLaunch();
-    else if (res.weapon === "proximity_mine") this.combatAudio.playMineDrop();
-    else if (res.weapon === "emp") this.combatAudio.playEmp();
-    else if (res.weapon === "nano_repair") this.combatAudio.playRepair();
+    if (res.weapon === "homing_rocket") {
+      this.combatAudio.playRocketLaunch();
+      this.chaseCamera.addConcussion(0.45, 3.2, 0.34);
+    } else if (res.weapon === "proximity_mine") {
+      this.combatAudio.playMineDrop();
+      this.chaseCamera.addConcussion(0.28, 1.5, 0.16);
+    } else if (res.weapon === "emp") {
+      this.combatAudio.playEmp();
+      this.chaseCamera.addConcussion(0.92, 6.2, 0.38);
+    } else if (res.weapon === "nano_repair") {
+      this.combatAudio.playRepair();
+      this.playerRig.visual.triggerPowerUpAura("#2CEB7A", 1.35);
+    }
 
     for (const exp of res.explosions) {
       this.vfx.spawnExplosion(exp);
-      this.chaseCamera.addShake(exp.kind === "emp" ? 0.5 : 0.65);
+      this.chaseCamera.addConcussion(exp.kind === "emp" ? 1.05 : 1.15, exp.kind === "emp" ? 6.5 : 5.5, 0.48);
     }
     for (const hit of res.hits) {
       this.handleCombatHit(hit.targetId, hit.attackerId, hit.damage, hit.eliminated);
@@ -621,14 +630,18 @@ export class FoundryCombatScene {
       this.combatAudio.playHitMarker();
     }
     if (targetId === "player" && damage > 0) {
-      this.damageFlashTimer = 0.24;
-      this.chaseCamera.addShake(Math.min(0.6, damage / 45));
+      this.damageFlashTimer = 0.28;
+      this.chaseCamera.addConcussion(Math.min(1.25, 0.25 + damage / 32), Math.min(5.0, damage / 10), 0.32);
+    }
+    if (damage > 0) {
+      const hitRig = this.findRig(targetId);
+      hitRig?.visual.triggerHitJolt(Math.min(1.4, 0.45 + damage / 28));
     }
 
     if (eliminated) {
       this.combatAudio.playExplosion(true);
-      this.chaseCamera.addShake(0.95);
-      this.hitStopTimer = 0.04; // Brief commercial hit-stop punch on kill
+      this.chaseCamera.addConcussion(1.75, 7.8, 0.72);
+      this.hitStopTimer = 0.05; // Brief commercial hit-stop punch on kill
 
       const rig = this.findRig(targetId);
       if (rig) {
@@ -770,14 +783,11 @@ export class FoundryCombatScene {
 
       const picked = this.pickups.tryCollect(this.playerRig.physics, this.playerRig.combat);
       if (picked) {
+        const claimedWeapon = this.playerRig.combat.specialWeapon ?? picked.weaponId;
         this.combatAudio.playPickup();
-        this.vfx.spawnPickupClaim(
-          picked.x,
-          picked.y,
-          picked.z,
-          this.playerRig.combat.specialWeapon ?? picked.weaponId
-        );
-        this.chaseCamera.addShake(0.14);
+        this.vfx.spawnPickupClaim(picked.x, picked.y, picked.z, claimedWeapon);
+        this.playerRig.visual.triggerPowerUpAura(getWeaponVisualAccentHex(claimedWeapon), 1.75);
+        this.chaseCamera.addConcussion(0.32, 2.8, 0.14);
       }
     }
 
@@ -844,7 +854,18 @@ export class FoundryCombatScene {
     for (const exp of weaponResult.explosions) {
       this.vfx.spawnExplosion(exp);
       this.combatAudio.playExplosion(exp.kind === "vehicle_wreck");
-      this.chaseCamera.addShake(exp.kind === "mine" ? 0.72 : 0.45);
+      // Distance-attenuated concussion shockwave vibration for rockets, landmines & EMP
+      const dist = Math.hypot(
+        exp.x - this.playerRig.physics.x,
+        exp.z - this.playerRig.physics.z
+      );
+      const atten = Math.max(0.18, 1 - dist / 64);
+      const baseStrength = exp.kind === "mine" ? 1.55 : exp.kind === "rocket" ? 1.25 : 0.85;
+      this.chaseCamera.addConcussion(
+        baseStrength * atten,
+        (exp.kind === "mine" ? 6.8 : 5.4) * atten,
+        (exp.kind === "mine" ? 0.65 : 0.45) * atten
+      );
     }
     for (const hit of weaponResult.hits) {
       this.handleCombatHit(hit.targetId, hit.attackerId, hit.damage, hit.eliminated);
@@ -909,6 +930,11 @@ export class FoundryCombatScene {
     const currentInput = this.input.sample();
     const isBraking = currentInput.brake > 0.1 && this.playerRig.physics.forwardSpeed > 0.5;
     this.playerRig.visual.root.enabled = this.playerRig.combat.alive;
+    this.playerRig.visual.setActivePowerColor(
+      this.playerRig.combat.specialWeapon
+        ? getWeaponVisualAccentHex(this.playerRig.combat.specialWeapon)
+        : null
+    );
     this.playerRig.visual.sync(this.playerRig.physics, isBraking, dt);
 
     for (const d of this.targetRigs) {

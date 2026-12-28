@@ -28,6 +28,9 @@ export class ChaseCamera {
   private shakeIntensity = 0;
   private shakePhase = 0;
   private rumblePhase = 0;
+  private fovShockPunch = 0;
+  private rollShakeDeg = 0;
+  private zKickOffset = 0;
   private speedFeelEnabled = true;
   private initialized = false;
 
@@ -48,7 +51,15 @@ export class ChaseCamera {
   }
 
   addShake(intensity: number): void {
-    this.shakeIntensity = Math.min(1.4, this.shakeIntensity + intensity);
+    this.shakeIntensity = Math.min(2.15, this.shakeIntensity + intensity);
+  }
+
+  /** Heavy blast concussion vibration with Z kickback, subtle camera roll tilt & FOV shock punch. */
+  addConcussion(intensity: number, fovPunchDeg = 0, zKick = 0.25): void {
+    this.shakeIntensity = Math.min(2.2, this.shakeIntensity + intensity);
+    this.fovShockPunch = Math.min(8.5, Math.max(this.fovShockPunch, fovPunchDeg));
+    this.zKickOffset = Math.min(1.1, Math.max(this.zKickOffset, zKick));
+    this.rollShakeDeg = Math.min(3.2, Math.max(this.rollShakeDeg, intensity * 1.45));
   }
 
   setSpeedFeelEnabled(enabled: boolean): void {
@@ -109,32 +120,49 @@ export class ChaseCamera {
       this.currentLook.lerp(this.currentLook, this.desiredLook, lookAlpha);
     }
 
-    // Dynamic FOV: 60° base -> 72° while boosting
-    const targetFov = state.isBoosting
-      ? PHYSICS_CONSTANTS.BOOST_FOV_DEG
-      : PHYSICS_CONSTANTS.BASE_FOV_DEG + speedRatio * 4.5;
-    const fovAlpha = 1 - Math.exp(-6.5 * dt);
+    // Dynamic FOV: 60° base -> 72° while boosting + blast shockwave FOV kick
+    const targetFov =
+      (state.isBoosting
+        ? PHYSICS_CONSTANTS.BOOST_FOV_DEG
+        : PHYSICS_CONSTANTS.BASE_FOV_DEG + speedRatio * 4.5) + this.fovShockPunch;
+    const fovAlpha = 1 - Math.exp(-8.0 * dt);
     this.currentFov += (targetFov - this.currentFov) * fovAlpha;
     this.cameraComp.fov = this.currentFov;
+    this.fovShockPunch *= Math.exp(-6.2 * dt);
 
-    // Decaying impact shake + subtle LEVEL 9 high-speed chassis rumble
+    // Decaying multi-frequency impact shake + high-speed chassis rumble + roll & Z kickback
     let rx = 0;
     let ry = 0;
     if (this.speedFeelEnabled && speedRatio > 0.65) {
       this.rumblePhase += dt * 56;
-      const rAmp = ((speedRatio - 0.65) / 0.35) * (state.isBoosting ? 0.065 : 0.028);
+      const rAmp = ((speedRatio - 0.65) / 0.35) * (state.isBoosting ? 0.068 : 0.03);
       rx = Math.sin(this.rumblePhase * 1.3) * rAmp;
       ry = Math.cos(this.rumblePhase * 1.9) * rAmp * 0.7;
     }
 
+    let rollAngle = 0;
     if (this.shakeIntensity > 0.005) {
-      this.shakePhase += dt * 48;
-      const sx = Math.sin(this.shakePhase * 1.7) * this.shakeIntensity * 0.35;
-      const sy = Math.cos(this.shakePhase * 2.3) * this.shakeIntensity * 0.28;
-      this.shakeOffset.set(sx + rx, sy + ry, 0);
-      this.shakeIntensity *= Math.exp(-7.5 * dt);
+      this.shakePhase += dt * 64;
+      // Blend heavy bass shock thump with high-frequency chassis vibration
+      const bassX = Math.sin(this.shakePhase * 0.55) * 0.28;
+      const bassY = Math.cos(this.shakePhase * 0.72) * 0.24;
+      const vibX = Math.sin(this.shakePhase * 1.95) * 0.18;
+      const vibY = Math.cos(this.shakePhase * 2.45) * 0.14;
+      const sx = (bassX + vibX) * this.shakeIntensity;
+      const sy = (bassY + vibY) * this.shakeIntensity;
+      this.shakeOffset.set(
+        sx + rx - this.forward.x * this.zKickOffset,
+        sy + ry,
+        -this.forward.z * this.zKickOffset
+      );
+      rollAngle = Math.sin(this.shakePhase * 1.15) * this.rollShakeDeg;
+      this.shakeIntensity *= Math.exp(-5.4 * dt);
+      this.rollShakeDeg *= Math.exp(-6.0 * dt);
+      this.zKickOffset *= Math.exp(-9.5 * dt);
     } else {
       this.shakeIntensity = 0;
+      this.rollShakeDeg = 0;
+      this.zKickOffset = 0;
       this.shakeOffset.set(rx, ry, 0);
     }
 
@@ -144,6 +172,9 @@ export class ChaseCamera {
       this.currentPos.z + this.shakeOffset.z
     );
     this.entity.lookAt(this.currentLook);
+    if (Math.abs(rollAngle) > 0.02) {
+      this.entity.rotateLocal(0, 0, rollAngle);
+    }
   }
 
   private applyCollisionAvoidance(

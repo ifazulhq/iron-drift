@@ -84,6 +84,33 @@ function makeHeadlightFlareTexture(device: pc.GraphicsDevice): pc.Texture {
   return tex;
 }
 
+function makeDamageSmokeTexture(device: pc.GraphicsDevice, isFire: boolean): pc.Texture {
+  const can = document.createElement("canvas");
+  can.width = 96;
+  can.height = 96;
+  const ctx = can.getContext("2d");
+  if (ctx) {
+    const g = ctx.createRadialGradient(48, 48, 4, 48, 48, 44);
+    if (isFire) {
+      g.addColorStop(0.0, "rgba(255,250,200,1)");
+      g.addColorStop(0.32, "rgba(255,142,24,0.88)");
+      g.addColorStop(0.68, "rgba(205,40,8,0.42)");
+      g.addColorStop(1.0, "rgba(0,0,0,0)");
+    } else {
+      g.addColorStop(0.0, "rgba(62,60,58,0.78)");
+      g.addColorStop(0.45, "rgba(38,38,40,0.48)");
+      g.addColorStop(1.0, "rgba(0,0,0,0)");
+    }
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 96, 96);
+  }
+  const tex = new pc.Texture(device, { width: 96, height: 96, format: pc.PIXELFORMAT_RGBA8, mipmaps: true });
+  tex.setSource(can);
+  tex.addressU = pc.ADDRESS_CLAMP_TO_EDGE;
+  tex.addressV = pc.ADDRESS_CLAMP_TO_EDGE;
+  return tex;
+}
+
 /**
  * Pure helper computing feathered ground contact-shadow decal scale from
  * real vehicle dimensions (safe for unit tests without a WebGL context).
@@ -246,6 +273,28 @@ export class VehicleVisual {
   private destroyed = false;
 
   private boostFlamePulse = 0;
+
+  // Live damage presentation (hood steam/smoke, engine fire, hit jolt) & super-attack power-up aura
+  private readonly damageSmokeTex: pc.Texture;
+  private readonly damageFireTex: pc.Texture;
+  private readonly damageSmokeMat: pc.StandardMaterial;
+  private readonly damageFireMat: pc.StandardMaterial;
+  private readonly damageSmokePuffs: Array<{ entity: pc.Entity; phase: number; ox: number; oz: number }> = [];
+  private readonly damageFlameEntity: pc.Entity;
+  private readonly damageFireLight: pc.LightComponent;
+  private readonly powerRingMesh: pc.Mesh;
+  private readonly powerRingEntity: pc.Entity;
+  private readonly powerPulseRingEntity: pc.Entity;
+  private readonly powerRingMat: pc.StandardMaterial;
+  private readonly powerPulseMat: pc.StandardMaterial;
+  private readonly powerLight: pc.LightComponent;
+  private powerAuraTimer = 0;
+  private powerAuraDuration = 1.65;
+  private activePowerColor: string | null = null;
+  private hitJoltIntensity = 0;
+  private hitJoltPhase = 0;
+  private hitFlashTimer = 0;
+  private dmgAnimTime = 0;
 
   constructor(
     app: pc.Application,
@@ -514,6 +563,133 @@ export class VehicleVisual {
     this.exhaustLightEntity.setLocalPosition(0, 0.52, (exL.z + exR.z) * 0.5 + 1.05);
     this.exhaustLightEntity.enabled = false;
     this.chassisPivot.addChild(this.exhaustLightEntity);
+
+    // Realistic hull damage smoke/fire over the engine bay (scales automatically with hp/maxHp)
+    this.damageSmokeTex = makeDamageSmokeTexture(this.graphicsDevice, false);
+    this.damageFireTex = makeDamageSmokeTexture(this.graphicsDevice, true);
+
+    this.damageSmokeMat = new pc.StandardMaterial();
+    this.damageSmokeMat.diffuse = new pc.Color(0.28, 0.27, 0.26);
+    this.damageSmokeMat.opacityMap = this.damageSmokeTex;
+    this.damageSmokeMat.opacityMapChannel = "a";
+    this.damageSmokeMat.opacity = 0.65;
+    this.damageSmokeMat.blendType = pc.BLEND_NORMAL;
+    this.damageSmokeMat.depthWrite = false;
+    this.damageSmokeMat.cull = pc.CULLFACE_NONE;
+    this.damageSmokeMat.update();
+
+    this.damageFireMat = new pc.StandardMaterial();
+    this.damageFireMat.diffuse = new pc.Color(0, 0, 0);
+    this.damageFireMat.emissive = new pc.Color(1.0, 0.52, 0.12);
+    this.damageFireMat.emissiveMap = this.damageFireTex;
+    this.damageFireMat.emissiveIntensity = 5.4;
+    this.damageFireMat.opacityMap = this.damageFireTex;
+    this.damageFireMat.opacityMapChannel = "a";
+    this.damageFireMat.opacity = 0.9;
+    this.damageFireMat.blendType = pc.BLEND_ADDITIVEALPHA;
+    this.damageFireMat.depthWrite = false;
+    this.damageFireMat.cull = pc.CULLFACE_NONE;
+    this.damageFireMat.update();
+    this.materials.push(this.damageSmokeMat, this.damageFireMat);
+
+    const hoodZ = -dim.length * 0.28;
+    const hoodY = dim.height * 0.64;
+    for (let i = 0; i < 4; i++) {
+      const puff = new pc.Entity(`${name}-dmg-smoke-${i}`);
+      puff.addComponent("render", {
+        type: "sphere",
+        material: this.damageSmokeMat,
+        castShadows: false,
+        receiveShadows: false
+      });
+      puff.enabled = false;
+      this.chassisPivot.addChild(puff);
+      this.damageSmokePuffs.push({
+        entity: puff,
+        phase: i * 0.25,
+        ox: (i % 2 === 0 ? -1 : 1) * 0.22,
+        oz: hoodZ + (i - 1.5) * 0.12
+      });
+    }
+
+    this.damageFlameEntity = new pc.Entity(`${name}-dmg-flame`);
+    this.damageFlameEntity.addComponent("render", {
+      type: "cone",
+      material: this.damageFireMat,
+      castShadows: false,
+      receiveShadows: false
+    });
+    this.damageFlameEntity.setLocalPosition(0, hoodY + 0.24, hoodZ);
+    this.damageFlameEntity.setLocalScale(0.68, 0.92, 0.68);
+    this.damageFlameEntity.enabled = false;
+    this.chassisPivot.addChild(this.damageFlameEntity);
+
+    const dmgLightEnt = new pc.Entity(`${name}-dmg-fire-light`);
+    dmgLightEnt.addComponent("light", {
+      type: "point",
+      color: new pc.Color(1.0, 0.42, 0.1),
+      intensity: 0,
+      range: 9.0,
+      castShadows: false
+    });
+    dmgLightEnt.setLocalPosition(0, hoodY + 0.5, hoodZ - 0.15);
+    dmgLightEnt.enabled = false;
+    this.chassisPivot.addChild(dmgLightEnt);
+    this.damageFireLight = dmgLightEnt.light!;
+
+    // Super-attack power-up aura (glowing ring + rising surge shimmer + under-chassis light flash)
+    this.powerRingMesh = pc.createTorus(this.graphicsDevice, {
+      ringRadius: 1.0,
+      tubeRadius: 0.042,
+      segments: 40,
+      sides: 8
+    });
+    this.powerRingMat = makePbrMaterial("#FF9F1C", 0.0, 0.9, "#FF9F1C", 3.6);
+    this.powerRingMat.opacity = 0.0;
+    this.powerRingMat.blendType = pc.BLEND_ADDITIVEALPHA;
+    this.powerRingMat.depthWrite = false;
+    this.powerRingMat.update();
+
+    this.powerPulseMat = makePbrMaterial("#FF9F1C", 0.0, 0.9, "#FF9F1C", 5.8);
+    this.powerPulseMat.opacity = 0.0;
+    this.powerPulseMat.blendType = pc.BLEND_ADDITIVEALPHA;
+    this.powerPulseMat.depthWrite = false;
+    this.powerPulseMat.update();
+    this.materials.push(this.powerRingMat, this.powerPulseMat);
+
+    this.powerRingEntity = new pc.Entity(`${name}-power-ring`);
+    this.powerRingEntity.addComponent("render", {
+      meshInstances: [new pc.MeshInstance(this.powerRingMesh, this.powerRingMat)],
+      castShadows: false,
+      receiveShadows: false
+    });
+    this.powerRingEntity.setLocalPosition(0, 0.18, 0);
+    this.powerRingEntity.setLocalScale(dim.width * 0.85, 0.65, dim.length * 0.62);
+    this.powerRingEntity.enabled = false;
+    this.root.addChild(this.powerRingEntity);
+
+    this.powerPulseRingEntity = new pc.Entity(`${name}-power-pulse`);
+    this.powerPulseRingEntity.addComponent("render", {
+      meshInstances: [new pc.MeshInstance(this.powerRingMesh, this.powerPulseMat)],
+      castShadows: false,
+      receiveShadows: false
+    });
+    this.powerPulseRingEntity.setLocalPosition(0, 0.18, 0);
+    this.powerPulseRingEntity.enabled = false;
+    this.root.addChild(this.powerPulseRingEntity);
+
+    const pLightEnt = new pc.Entity(`${name}-power-light`);
+    pLightEnt.addComponent("light", {
+      type: "point",
+      color: new pc.Color(1.0, 0.62, 0.18),
+      intensity: 0,
+      range: 13.0,
+      castShadows: false
+    });
+    pLightEnt.setLocalPosition(0, 0.72, 0);
+    pLightEnt.enabled = false;
+    this.root.addChild(pLightEnt);
+    this.powerLight = pLightEnt.light!;
 
     // Subtle chassis underglow point light for player vehicle readability
     this.underglowLight = new pc.Entity(`${name}-underglow`);
@@ -1033,20 +1209,164 @@ export class VehicleVisual {
     for (const setter of this.fresnelRimSetters) setter(enabled);
   }
 
+  /** Trigger a vivid rising energy aura & light burst whenever this vehicle claims a super attack. */
+  triggerPowerUpAura(accentHex: string, durationSec = 1.65): void {
+    this.powerAuraDuration = durationSec;
+    this.powerAuraTimer = durationSec;
+    const col = new pc.Color().fromString(accentHex);
+    this.powerRingMat.emissive.copy(col);
+    this.powerRingMat.diffuse.copy(col);
+    this.powerPulseMat.emissive.copy(col);
+    this.powerPulseMat.diffuse.copy(col);
+    this.powerLight.color.copy(col);
+    this.powerLight.enabled = true;
+    this.powerRingEntity.enabled = true;
+    this.powerPulseRingEntity.enabled = true;
+  }
+
+  /** Maintain a sleek subtle glowing armed aura ring while carrying a super-attack pickup. */
+  setActivePowerColor(accentHex: string | null): void {
+    if (this.activePowerColor === accentHex) return;
+    this.activePowerColor = accentHex;
+    if (accentHex && this.powerAuraTimer <= 0) {
+      const col = new pc.Color().fromString(accentHex);
+      this.powerRingMat.emissive.copy(col);
+      this.powerRingMat.diffuse.copy(col);
+      this.powerLight.color.copy(col);
+    }
+  }
+
+  /** Physical chassis recoil/jolt + hot damage spark flash when struck by a rocket, mine, EMP or ram. */
+  triggerHitJolt(intensity = 0.85): void {
+    this.hitJoltIntensity = Math.min(1.6, Math.max(this.hitJoltIntensity, intensity));
+    this.hitFlashTimer = Math.max(this.hitFlashTimer, 0.14);
+  }
+
   sync(state: VehicleSimState, isBraking: boolean, dt: number): void {
+    this.dmgAnimTime += dt;
     this.root.setPosition(state.x, state.y, state.z);
     this.root.setEulerAngles(0, state.yaw * RAD_TO_DEG, 0);
     for (let i = 0; i < this.glbPaintMats.length; i++) {
       this.glbPaintMats[i]?.setParameter("uVehicleBaseY", state.y);
     }
 
-    // Apply suspension bounce, drift rear visual yaw, roll, and pitch to chassis only
+    // Add realistic physical damage jolt on top of suspension pitch/roll
+    let joltPitch = 0;
+    let joltRoll = 0;
+    if (this.hitJoltIntensity > 0.01) {
+      this.hitJoltPhase += dt * 52;
+      joltPitch = Math.sin(this.hitJoltPhase * 1.4) * this.hitJoltIntensity * 5.2;
+      joltRoll = Math.cos(this.hitJoltPhase * 1.9) * this.hitJoltIntensity * 6.5;
+      this.hitJoltIntensity *= Math.exp(-8.5 * dt);
+    } else {
+      this.hitJoltIntensity = 0;
+    }
+
+    // Apply suspension bounce, drift rear visual yaw, roll, pitch & impact jolt to chassis only
     this.chassisPivot.setLocalPosition(0, state.suspensionOffset, 0);
     this.chassisPivot.setLocalEulerAngles(
-      state.visualBodyPitchDeg,
+      state.visualBodyPitchDeg + joltPitch,
       state.visualRearYawDeg,
-      state.visualBodyRollDeg
+      state.visualBodyRollDeg + joltRoll
     );
+
+    if (this.hitFlashTimer > 0) {
+      this.hitFlashTimer = Math.max(0, this.hitFlashTimer - dt);
+      this.powerLight.color.set(1.0, 0.62, 0.22);
+      this.powerLight.intensity = 5.5 * (this.hitFlashTimer / 0.14);
+      this.powerLight.enabled = true;
+    }
+
+    // Progressive realistic hood damage smoke & engine fire driven directly by hull ratio
+    const maxHp = Math.max(1, this.config.maxHp);
+    const hpRatio = Math.max(0, Math.min(1, state.hp / maxHp));
+    const smoking = hpRatio < 0.72 && state.hp > 0;
+    const burning = hpRatio < 0.42 && state.hp > 0;
+    const hoodZ = -this.config.dimensions.length * 0.28;
+    const hoodY = this.config.dimensions.height * 0.62;
+
+    for (let i = 0; i < this.damageSmokePuffs.length; i++) {
+      const p = this.damageSmokePuffs[i]!;
+      p.entity.enabled = smoking;
+      if (!smoking) continue;
+      p.phase = (p.phase + dt * (burning ? 1.55 : 0.95)) % 1;
+      const trailZ = p.oz + p.phase * Math.min(2.4, state.speed * 0.08 + 0.35);
+      const liftY = hoodY + 0.12 + p.phase * (burning ? 1.85 : 1.15);
+      const swayX = p.ox + Math.sin(this.dmgAnimTime * 4.2 + i) * p.phase * 0.32;
+      p.entity.setLocalPosition(swayX, liftY, trailZ);
+      const sc = (burning ? 0.42 : 0.26) + p.phase * (burning ? 1.08 : 0.72);
+      p.entity.setLocalScale(sc, sc * 0.85, sc);
+    }
+    if (smoking) {
+      this.damageSmokeMat.diffuse.set(burning ? 0.14 : 0.42, burning ? 0.12 : 0.42, burning ? 0.12 : 0.44);
+      this.damageSmokeMat.opacity = burning ? 0.68 : 0.36;
+      this.damageSmokeMat.update();
+    }
+
+    if (burning) {
+      const flk = 0.82 + Math.sin(this.dmgAnimTime * 34) * 0.22;
+      this.damageFlameEntity.enabled = true;
+      this.damageFlameEntity.setLocalPosition(0, hoodY + 0.22, hoodZ);
+      this.damageFlameEntity.setLocalScale(0.62 * flk, 0.88 * flk, 0.62 * flk);
+      this.damageFireLight.enabled = true;
+      this.damageFireLight.intensity = 4.2 * flk;
+    } else {
+      this.damageFlameEntity.enabled = false;
+      this.damageFireLight.enabled = false;
+    }
+
+    // Super-attack power-up surge aura + steady armed rim shimmer
+    const dim = this.config.dimensions;
+    if (this.powerAuraTimer > 0) {
+      this.powerAuraTimer = Math.max(0, this.powerAuraTimer - dt);
+      const p = 1 - this.powerAuraTimer / Math.max(0.01, this.powerAuraDuration);
+      const easeOut = 1 - Math.pow(1 - p, 3);
+      const ringScaleX = dim.width * (0.78 + easeOut * 0.72);
+      const ringScaleZ = dim.length * (0.58 + easeOut * 0.56);
+
+      this.powerRingEntity.enabled = true;
+      this.powerRingEntity.setLocalPosition(0, 0.18 + Math.sin(p * Math.PI) * 0.25, 0);
+      this.powerRingEntity.setLocalScale(ringScaleX, 0.75, ringScaleZ);
+      this.powerRingMat.opacity = Math.max(0.18, 0.96 * (1 - p));
+      this.powerRingMat.emissiveIntensity = 4.5 + (1 - p) * 4.5;
+      this.powerRingMat.update();
+
+      // Secondary energy collar sweeping smoothly upward over the body from tires to roof!
+      this.powerPulseRingEntity.enabled = true;
+      this.powerPulseRingEntity.setLocalPosition(0, 0.18 + easeOut * (dim.height + 0.85), 0);
+      this.powerPulseRingEntity.setLocalScale(
+        dim.width * (0.72 + (1 - p) * 0.22),
+        0.55,
+        dim.length * (0.56 + (1 - p) * 0.14)
+      );
+      this.powerPulseMat.opacity = Math.max(0, 0.95 * (1 - p * 1.15));
+      this.powerPulseMat.update();
+
+      if (this.hitFlashTimer <= 0) {
+        this.powerLight.enabled = true;
+        this.powerLight.intensity = 7.8 * Math.pow(1 - p, 1.6);
+      }
+    } else if (this.activePowerColor) {
+      // Subtle crisp "super weapon armed" glow halo orbiting beneath the chassis
+      const pulse = 0.26 + Math.sin(this.dmgAnimTime * 5.2) * 0.1;
+      this.powerRingEntity.enabled = true;
+      this.powerRingEntity.setLocalPosition(0, 0.14, 0);
+      this.powerRingEntity.setLocalScale(dim.width * 0.8, 0.5, dim.length * 0.6);
+      this.powerRingMat.opacity = pulse;
+      this.powerRingMat.emissiveIntensity = 3.2;
+      this.powerRingMat.update();
+      this.powerPulseRingEntity.enabled = false;
+      if (this.hitFlashTimer <= 0) {
+        this.powerLight.enabled = true;
+        this.powerLight.intensity = 1.6 + Math.sin(this.dmgAnimTime * 5.2) * 0.5;
+      }
+    } else {
+      this.powerRingEntity.enabled = false;
+      this.powerPulseRingEntity.enabled = false;
+      if (this.hitFlashTimer <= 0) {
+        this.powerLight.enabled = false;
+      }
+    }
 
     const spinDeg = -state.wheelSpinRad * RAD_TO_DEG;
     for (let i = 0; i < this.wheels.length; i++) {
@@ -1117,6 +1437,9 @@ export class VehicleVisual {
     this.contactShadowTex.destroy();
     this.beamConeTex.destroy();
     this.headlightFlareTex.destroy();
+    this.damageSmokeTex.destroy();
+    this.damageFireTex.destroy();
+    this.powerRingMesh.destroy();
     this.root.destroy();
   }
 }

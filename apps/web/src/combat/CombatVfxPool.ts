@@ -8,17 +8,49 @@ import {
 } from "@iron-drift/shared";
 import type { DynamicLightRequest } from "../rendering/ProximityLightPool";
 
+interface BlastDebris {
+  entity: pc.Entity;
+  vx: number;
+  vy: number;
+  vz: number;
+  rx: number;
+  ry: number;
+  rotSpeedX: number;
+  rotSpeedY: number;
+}
+
+interface BlastScorchDecal {
+  entity: pc.Entity;
+  mat: pc.StandardMaterial;
+  age: number;
+  life: number;
+  active: boolean;
+}
+
 interface ActiveExplosion {
   group: pc.Entity;
+  flashCore: pc.Entity;
   core: pc.Entity;
   ring: pc.Entity;
-  smoke: pc.Entity;
+  dustRing: pc.Entity;
+  dome: pc.Entity;
+  smokeA: pc.Entity;
+  smokeB: pc.Entity;
+  smokeC: pc.Entity;
+  light: pc.LightComponent;
+  debris: BlastDebris[];
+  flashMat: pc.StandardMaterial;
   coreMat: pc.StandardMaterial;
   ringMat: pc.StandardMaterial;
+  dustRingMat: pc.StandardMaterial;
+  domeMat: pc.StandardMaterial;
   smokeMat: pc.StandardMaterial;
+  debrisMat: pc.StandardMaterial;
+  isElectric: boolean;
   age: number;
   duration: number;
   maxScale: number;
+  baseLightIntensity: number;
   active: boolean;
 }
 
@@ -81,6 +113,11 @@ function getWeaponSpec(weaponId: string | null | undefined): WeaponVisualSpec {
   );
 }
 
+/** Shared lookup so vehicle power-up auras always match ordnance crate colors 1:1. */
+export function getWeaponVisualAccentHex(weaponId: string | null | undefined): string {
+  return getWeaponSpec(weaponId).accentHex;
+}
+
 function makeGlowMat(
   colorHex: string,
   emissiveHex: string,
@@ -137,6 +174,121 @@ function makeRadialSoftTex(
   });
   tex.setSource(canvas);
   tex.addressU = pc.ADDRESS_CLAMP_TO_EDGE;
+  tex.addressV = pc.ADDRESS_CLAMP_TO_EDGE;
+  return tex;
+}
+
+/** High-detail turbulent multi-lobe pyro explosion fireball texture. */
+function makeTurbulentBlastTex(device: pc.GraphicsDevice): pc.Texture {
+  const s = 128;
+  const canvas = document.createElement("canvas");
+  canvas.width = s;
+  canvas.height = s;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    ctx.clearRect(0, 0, s, s);
+    // Base turbulent fiery core
+    const lobes: ReadonlyArray<[number, number, number, string, string]> = [
+      [64, 64, 52, "rgba(255,252,225,1)", "rgba(255,112,18,0.68)"],
+      [42, 46, 32, "rgba(255,220,120,0.92)", "rgba(225,60,8,0.45)"],
+      [88, 52, 30, "rgba(255,210,108,0.88)", "rgba(215,52,8,0.42)"],
+      [54, 86, 34, "rgba(255,195,90,0.84)", "rgba(180,38,6,0.38)"],
+      [82, 82, 28, "rgba(255,225,130,0.8)", "rgba(165,30,6,0.36)"]
+    ];
+    for (const [cx, cy, r, c0, c1] of lobes) {
+      const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, r);
+      g.addColorStop(0, c0);
+      g.addColorStop(0.5, c1);
+      g.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, s, s);
+    }
+  }
+  const tex = new pc.Texture(device, { width: s, height: s, format: pc.PIXELFORMAT_RGBA8, mipmaps: true });
+  tex.setSource(canvas);
+  tex.addressU = pc.ADDRESS_CLAMP_TO_EDGE;
+  tex.addressV = pc.ADDRESS_CLAMP_TO_EDGE;
+  return tex;
+}
+
+/** Realistic radial soot & cracked-asphalt blast scorch crater decal burned onto the ground. */
+function makeBlastScorchTex(device: pc.GraphicsDevice): pc.Texture {
+  const s = 256;
+  const canvas = document.createElement("canvas");
+  canvas.width = s;
+  canvas.height = s;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    ctx.clearRect(0, 0, s, s);
+    const g = ctx.createRadialGradient(128, 128, 8, 128, 128, 120);
+    g.addColorStop(0.0, "rgba(6,5,5,0.92)");
+    g.addColorStop(0.32, "rgba(16,12,10,0.74)");
+    g.addColorStop(0.62, "rgba(28,22,18,0.38)");
+    g.addColorStop(1.0, "rgba(0,0,0,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, s, s);
+
+    // Jagged radial soot streaks & fracture rays
+    ctx.strokeStyle = "rgba(8,6,5,0.78)";
+    ctx.lineCap = "round";
+    for (let i = 0; i < 24; i++) {
+      const ang = (i / 24) * Math.PI * 2 + ((i * 37) % 10) * 0.02;
+      const len = 54 + ((i * 53) % 58);
+      ctx.lineWidth = 2 + (i % 3) * 1.6;
+      ctx.beginPath();
+      ctx.moveTo(128 + Math.cos(ang) * 14, 128 + Math.sin(ang) * 14);
+      ctx.lineTo(128 + Math.cos(ang) * len, 128 + Math.sin(ang) * len);
+      ctx.stroke();
+    }
+
+    // Subtle ember-warm inner ash halo
+    const ash = ctx.createRadialGradient(128, 128, 4, 128, 128, 46);
+    ash.addColorStop(0.0, "rgba(95,38,14,0.35)");
+    ash.addColorStop(1.0, "rgba(0,0,0,0)");
+    ctx.fillStyle = ash;
+    ctx.fillRect(0, 0, s, s);
+  }
+  const tex = new pc.Texture(device, { width: s, height: s, format: pc.PIXELFORMAT_RGBA8, mipmaps: true });
+  tex.setSource(canvas);
+  tex.addressU = pc.ADDRESS_CLAMP_TO_EDGE;
+  tex.addressV = pc.ADDRESS_CLAMP_TO_EDGE;
+  return tex;
+}
+
+/** Crackling electric shockwave dome texture for EMP / Tesla / Gravity blasts. */
+function makeElectricDomeTex(device: pc.GraphicsDevice): pc.Texture {
+  const w = 256;
+  const h = 128;
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    ctx.clearRect(0, 0, w, h);
+    // Horizontal energy scan rings
+    for (let y = 10; y < h; y += 16) {
+      ctx.fillStyle = "rgba(210,248,255,0.28)";
+      ctx.fillRect(0, y, w, 3);
+    }
+    // Jagged electric arcs
+    ctx.strokeStyle = "rgba(255,255,255,0.88)";
+    ctx.lineWidth = 2.4;
+    for (let a = 0; a < 9; a++) {
+      let x = (a / 9) * w;
+      let y = 8;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      while (y < h - 8) {
+        x += (((a * 31 + y * 13) % 19) - 9) * 1.4;
+        y += 14;
+        ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+  }
+  const tex = new pc.Texture(device, { width: w, height: h, format: pc.PIXELFORMAT_RGBA8, mipmaps: true });
+  tex.setSource(canvas);
+  tex.addressU = pc.ADDRESS_REPEAT;
   tex.addressV = pc.ADDRESS_CLAMP_TO_EDGE;
   return tex;
 }
@@ -378,6 +530,8 @@ export class CombatVfxPool {
   private readonly pickupRigs: PickupCrateRig[] = [];
   private readonly pickupClaims: ActivePickupClaim[] = [];
   private readonly explosions: ActiveExplosion[] = [];
+  private readonly scorchDecals: BlastScorchDecal[] = [];
+  private scorchCursor = 0;
   private readonly sharedMaterials: pc.StandardMaterial[] = [];
   private readonly ownedMeshes: pc.Mesh[] = [];
   private readonly ownedTextures: pc.Texture[] = [];
@@ -401,11 +555,13 @@ export class CombatVfxPool {
   constructor(app: pc.Application) {
     const dev = app.graphicsDevice;
 
-    const fireTex = makeRadialSoftTex(dev, "rgba(255,245,200,0.95)", "rgba(255,115,28,0.52)");
-    const smokeTex = makeRadialSoftTex(dev, "rgba(85,88,92,0.62)", "rgba(42,44,48,0.28)");
+    const fireTex = makeTurbulentBlastTex(dev);
+    const scorchTex = makeBlastScorchTex(dev);
+    const electricTex = makeElectricDomeTex(dev);
+    const smokeTex = makeRadialSoftTex(dev, "rgba(56,54,52,0.78)", "rgba(28,26,26,0.42)");
     const beamTex = makeBeamGradientTex(dev);
     const muzzleTex = makeMuzzleStarTex(dev);
-    this.ownedTextures.push(fireTex, smokeTex, beamTex, muzzleTex);
+    this.ownedTextures.push(fireTex, scorchTex, electricTex, smokeTex, beamTex, muzzleTex);
 
     this.boltMat = makeGlowMat("#FFB940", "#FF7B1A", 5.2, true);
     this.boltCoreMat = makeGlowMat("#FFFFFF", "#FFF8D8", 9.5, true);
@@ -875,16 +1031,47 @@ export class CombatVfxPool {
       });
     }
 
-    // Preallocate layered explosions (additive fireball + expanding shockwave ring + soft smoke) (18)
+    // Persistent cooling blast scorch crater decal pool (16 — arena shows real battle scars!)
+    for (let i = 0; i < 16; i++) {
+      const mat = new pc.StandardMaterial();
+      mat.diffuse = new pc.Color(1, 1, 1);
+      mat.diffuseMap = scorchTex;
+      mat.opacityMap = scorchTex;
+      mat.opacityMapChannel = "a";
+      mat.opacity = 0.0;
+      mat.blendType = pc.BLEND_NORMAL;
+      mat.depthWrite = false;
+      mat.useLighting = false;
+      mat.useFog = true;
+      mat.update();
+      const e = new pc.Entity(`vfx-scorch-${i}`);
+      e.addComponent("render", { type: "plane", material: mat, castShadows: false, receiveShadows: false });
+      e.enabled = false;
+      app.root.addChild(e);
+      this.scorchDecals.push({ entity: e, mat, age: 0, life: 24, active: false });
+    }
+
+    // Preallocate Hollywood-grade layered explosions (18):
+    // white-hot flash core + turbulent fireball + Mach energy ring + ground dust pressure wave +
+    // electric EMP dome + 3-puff curling dark smoke column + 10 tumbling hot debris shards + real point light
     for (let i = 0; i < 18; i++) {
       const group = new pc.Entity(`vfx-exp-group-${i}`);
       group.enabled = false;
+
+      const flashMat = new pc.StandardMaterial();
+      flashMat.diffuse = new pc.Color(0, 0, 0);
+      flashMat.emissive = new pc.Color(1, 0.96, 0.85);
+      flashMat.emissiveIntensity = 12.0;
+      flashMat.opacity = 1.0;
+      flashMat.blendType = pc.BLEND_ADDITIVEALPHA;
+      flashMat.depthWrite = false;
+      flashMat.update();
 
       const coreMat = new pc.StandardMaterial();
       coreMat.diffuse = new pc.Color(1, 0.52, 0.14);
       coreMat.emissive = new pc.Color(1, 0.45, 0.1);
       coreMat.emissiveMap = fireTex;
-      coreMat.emissiveIntensity = 3.2;
+      coreMat.emissiveIntensity = 5.2;
       coreMat.opacityMap = fireTex;
       coreMat.opacityMapChannel = "a";
       coreMat.blendType = pc.BLEND_ADDITIVEALPHA;
@@ -893,22 +1080,55 @@ export class CombatVfxPool {
 
       const ringMat = new pc.StandardMaterial();
       ringMat.diffuse = new pc.Color(1, 0.65, 0.25);
-      ringMat.emissive = new pc.Color(1, 0.5, 0.12);
-      ringMat.emissiveIntensity = 3.0;
-      ringMat.opacity = 0.85;
+      ringMat.emissive = new pc.Color(1, 0.58, 0.18);
+      ringMat.emissiveIntensity = 5.8;
+      ringMat.opacity = 0.92;
       ringMat.blendType = pc.BLEND_ADDITIVEALPHA;
       ringMat.depthWrite = false;
       ringMat.update();
 
+      const dustRingMat = new pc.StandardMaterial();
+      dustRingMat.diffuse = new pc.Color(0.46, 0.4, 0.34);
+      dustRingMat.opacity = 0.65;
+      dustRingMat.blendType = pc.BLEND_NORMAL;
+      dustRingMat.depthWrite = false;
+      dustRingMat.update();
+
+      const domeMat = new pc.StandardMaterial();
+      domeMat.diffuse = new pc.Color(0, 0, 0);
+      domeMat.emissive = new pc.Color(0.28, 0.84, 1.0);
+      domeMat.emissiveMap = electricTex;
+      domeMat.emissiveIntensity = 6.2;
+      domeMat.opacityMap = electricTex;
+      domeMat.opacityMapChannel = "a";
+      domeMat.opacity = 0.85;
+      domeMat.blendType = pc.BLEND_ADDITIVEALPHA;
+      domeMat.depthWrite = false;
+      domeMat.cull = pc.CULLFACE_NONE;
+      domeMat.update();
+
       const smokeMat = new pc.StandardMaterial();
-      smokeMat.diffuse = new pc.Color(0.28, 0.28, 0.3);
+      smokeMat.diffuse = new pc.Color(0.18, 0.16, 0.15);
       smokeMat.opacityMap = smokeTex;
       smokeMat.opacityMapChannel = "a";
-      smokeMat.opacity = 0.55;
+      smokeMat.opacity = 0.72;
       smokeMat.blendType = pc.BLEND_NORMAL;
       smokeMat.depthWrite = false;
       smokeMat.cull = pc.CULLFACE_NONE;
       smokeMat.update();
+
+      const debrisMat = new pc.StandardMaterial();
+      debrisMat.diffuse = new pc.Color(0.22, 0.16, 0.12);
+      debrisMat.emissive = new pc.Color(1.0, 0.48, 0.12);
+      debrisMat.emissiveIntensity = 6.5;
+      debrisMat.metalness = 0.75;
+      debrisMat.gloss = 0.62;
+      debrisMat.useMetalness = true;
+      debrisMat.update();
+
+      const flashCore = new pc.Entity(`vfx-exp-flash-${i}`);
+      flashCore.addComponent("render", { type: "sphere", material: flashMat, castShadows: false, receiveShadows: false });
+      group.addChild(flashCore);
 
       const core = new pc.Entity(`vfx-exp-core-${i}`);
       core.addComponent("render", { type: "sphere", material: coreMat, castShadows: false, receiveShadows: false });
@@ -920,25 +1140,89 @@ export class CombatVfxPool {
         castShadows: false,
         receiveShadows: false
       });
-      ring.setLocalPosition(0, -0.35, 0);
+      ring.setLocalPosition(0, -0.25, 0);
       group.addChild(ring);
 
-      const smoke = new pc.Entity(`vfx-exp-smoke-${i}`);
-      smoke.addComponent("render", { type: "sphere", material: smokeMat, castShadows: false, receiveShadows: false });
-      group.addChild(smoke);
+      const dustRing = new pc.Entity(`vfx-exp-dustring-${i}`);
+      dustRing.addComponent("render", {
+        meshInstances: [new pc.MeshInstance(shockwaveMesh, dustRingMat)],
+        castShadows: false,
+        receiveShadows: false
+      });
+      dustRing.setLocalPosition(0, -0.38, 0);
+      group.addChild(dustRing);
+
+      const dome = new pc.Entity(`vfx-exp-dome-${i}`);
+      dome.addComponent("render", { type: "sphere", material: domeMat, castShadows: false, receiveShadows: false });
+      dome.enabled = false;
+      group.addChild(dome);
+
+      const smokeA = new pc.Entity(`vfx-exp-smoke-a-${i}`);
+      smokeA.addComponent("render", { type: "sphere", material: smokeMat, castShadows: false, receiveShadows: false });
+      group.addChild(smokeA);
+
+      const smokeB = new pc.Entity(`vfx-exp-smoke-b-${i}`);
+      smokeB.addComponent("render", { type: "sphere", material: smokeMat, castShadows: false, receiveShadows: false });
+      group.addChild(smokeB);
+
+      const smokeC = new pc.Entity(`vfx-exp-smoke-c-${i}`);
+      smokeC.addComponent("render", { type: "sphere", material: smokeMat, castShadows: false, receiveShadows: false });
+      group.addChild(smokeC);
+
+      const lightEntity = new pc.Entity(`vfx-exp-light-${i}`);
+      lightEntity.addComponent("light", {
+        type: "point",
+        color: new pc.Color(1.0, 0.56, 0.16),
+        intensity: 0,
+        range: 34,
+        castShadows: false
+      });
+      lightEntity.setLocalPosition(0, 1.4, 0);
+      group.addChild(lightEntity);
+
+      const debris: BlastDebris[] = [];
+      for (let d = 0; d < 10; d++) {
+        const piece = new pc.Entity(`vfx-exp-debris-${i}-${d}`);
+        piece.addComponent("render", { type: "box", material: debrisMat, castShadows: true, receiveShadows: false });
+        piece.setLocalScale(0.24, 0.12, 0.42);
+        group.addChild(piece);
+        debris.push({
+          entity: piece,
+          vx: 0,
+          vy: 0,
+          vz: 0,
+          rx: 0,
+          ry: 0,
+          rotSpeedX: 0,
+          rotSpeedY: 0
+        });
+      }
 
       app.root.addChild(group);
       this.explosions.push({
         group,
+        flashCore,
         core,
         ring,
-        smoke,
+        dustRing,
+        dome,
+        smokeA,
+        smokeB,
+        smokeC,
+        light: lightEntity.light!,
+        debris,
+        flashMat,
         coreMat,
         ringMat,
+        dustRingMat,
+        domeMat,
         smokeMat,
+        debrisMat,
+        isElectric: false,
         age: 0,
-        duration: 0.5,
+        duration: 0.72,
         maxScale: 6,
+        baseLightIntensity: 22,
         active: false
       });
     }
@@ -1209,7 +1493,8 @@ export class CombatVfxPool {
       slot.sparkMat.update();
 
       slot.light.color.copy(col);
-      slot.light.intensity = 4.6;
+      slot.light.intensity = 10.5;
+      slot.light.range = 20;
 
       for (let s = 0; s < slot.sparks.length; s++) {
         const sp = slot.sparks[s]!;
@@ -1225,15 +1510,45 @@ export class CombatVfxPool {
     }
   }
 
+  private spawnScorchDecal(x: number, y: number, z: number, radius: number): void {
+    const slot = this.scorchDecals[this.scorchCursor];
+    this.scorchCursor = (this.scorchCursor + 1) % this.scorchDecals.length;
+    if (!slot) return;
+    slot.active = true;
+    slot.age = 0;
+    slot.life = 24;
+    const size = Math.max(4.5, Math.min(13.5, radius * 1.48));
+    slot.entity.setPosition(x, Math.max(0.028, y > 1.8 ? 2.53 : 0.028), z);
+    slot.entity.setEulerAngles(0, Math.random() * 360, 0);
+    slot.entity.setLocalScale(size, 1, size);
+    slot.mat.opacity = 0.88;
+    slot.mat.update();
+    slot.entity.enabled = true;
+  }
+
   spawnExplosion(evt: ExplosionEvent): void {
     for (let i = 0; i < this.explosions.length; i++) {
       const slot = this.explosions[i];
       if (!slot || slot.active) continue;
 
+      const isElectric =
+        evt.kind === "emp" || evt.kind === "tesla_arc" || evt.kind === "gravity_pulse";
+      const isHeavyBlast =
+        evt.kind === "rocket" || evt.kind === "mine" || evt.kind === "orbital_strike" || evt.kind === "vehicle_wreck";
+
       slot.active = true;
+      slot.isElectric = isElectric;
       slot.age = 0;
-      slot.duration = evt.kind === "vehicle_wreck" ? 0.85 : evt.kind === "emp" ? 0.58 : 0.48;
-      slot.maxScale = evt.radius * (evt.kind === "emp" ? 1.9 : 1.55);
+      slot.duration =
+        evt.kind === "vehicle_wreck"
+          ? 1.15
+          : evt.kind === "mine" || evt.kind === "rocket" || evt.kind === "orbital_strike"
+            ? 0.96
+            : isElectric
+              ? 0.72
+              : 0.65;
+      slot.maxScale = evt.radius * (isElectric ? 2.05 : isHeavyBlast ? 1.85 : 1.55);
+      slot.baseLightIntensity = evt.kind === "vehicle_wreck" ? 28 : isHeavyBlast ? 24 : 18;
       slot.group.setPosition(evt.x, evt.y, evt.z);
       slot.group.enabled = true;
 
@@ -1241,27 +1556,70 @@ export class CombatVfxPool {
       let g = 0.48;
       let b = 0.1;
       if (evt.kind === "emp" || evt.kind === "tesla_arc") {
-        r = 0.25; g = 0.72; b = 1.0;
+        r = 0.24; g = 0.8; b = 1.0;
       } else if (evt.kind === "gravity_pulse") {
-        r = 0.78; g = 0.22; b = 1.0;
+        r = 0.82; g = 0.26; b = 1.0;
       } else if (evt.kind === "orbital_strike") {
         r = 1.0; g = 0.84; b = 0.24;
       } else if (evt.kind === "vehicle_wreck") {
-        r = 1.0; g = 0.3; b = 0.06;
+        r = 1.0; g = 0.28; b = 0.06;
       }
+
+      slot.flashMat.emissive.set(isElectric ? r * 0.75 + 0.25 : 1.0, isElectric ? g * 0.75 + 0.25 : 0.95, isElectric ? 1.0 : 0.78);
+      slot.flashMat.opacity = 1.0;
+      slot.flashMat.update();
 
       slot.coreMat.diffuse.set(r, g, b);
       slot.coreMat.emissive.set(r, g, b);
-      slot.coreMat.opacity = 0.95;
+      slot.coreMat.emissiveIntensity = this.bloomEmissiveEnabled ? 6.2 : 3.2;
+      slot.coreMat.opacity = 1.0;
       slot.coreMat.update();
 
       slot.ringMat.diffuse.set(r, g, b);
       slot.ringMat.emissive.set(r, g, b);
-      slot.ringMat.opacity = 0.88;
+      slot.ringMat.emissiveIntensity = this.bloomEmissiveEnabled ? 7.2 : 3.2;
+      slot.ringMat.opacity = 0.96;
       slot.ringMat.update();
 
-      slot.smokeMat.opacity = evt.kind === "emp" ? 0.0 : 0.58;
+      slot.dustRingMat.opacity = isElectric ? 0.0 : 0.68;
+      slot.dustRingMat.update();
+
+      slot.dome.enabled = isElectric;
+      slot.domeMat.emissive.set(r, g, b);
+      slot.domeMat.opacity = isElectric ? 0.88 : 0.0;
+      slot.domeMat.update();
+
+      slot.smokeMat.opacity = isElectric ? 0.0 : 0.74;
       slot.smokeMat.update();
+
+      slot.light.color.set(r, g, b);
+      slot.light.intensity = slot.baseLightIntensity;
+      slot.light.range = Math.max(26, evt.radius * 4.5);
+
+      slot.debrisMat.emissive.set(r, g, b);
+      slot.debrisMat.emissiveIntensity = this.bloomEmissiveEnabled ? 7.5 : 3.0;
+      slot.debrisMat.update();
+
+      for (let d = 0; d < slot.debris.length; d++) {
+        const piece = slot.debris[d]!;
+        piece.entity.enabled = isHeavyBlast || !isElectric;
+        const ang = (d / slot.debris.length) * Math.PI * 2 + (Math.random() - 0.5) * 0.45;
+        const spd = (isHeavyBlast ? 9.5 : 6.0) + Math.random() * 8.5;
+        piece.vx = Math.cos(ang) * spd;
+        piece.vy = 6.5 + Math.random() * 10.5;
+        piece.vz = Math.sin(ang) * spd;
+        piece.rx = Math.random() * 180;
+        piece.ry = Math.random() * 180;
+        piece.rotSpeedX = 280 + Math.random() * 380;
+        piece.rotSpeedY = 220 + Math.random() * 340;
+        piece.entity.setLocalPosition(0, 0.2, 0);
+        const sc = 0.7 + Math.random() * 0.85;
+        piece.entity.setLocalScale(0.22 * sc, 0.12 * sc, 0.42 * sc);
+      }
+
+      if (isHeavyBlast) {
+        this.spawnScorchDecal(evt.x, evt.y, evt.z, evt.radius);
+      }
       return;
     }
   }
@@ -1534,34 +1892,108 @@ export class CombatVfxPool {
       }
     }
 
-    // Layered explosions: bright shrinking fireball + wide flat shockwave + rising smoke
+    // Fade persistent ground blast scorch craters gradually over ~24s
+    for (let i = 0; i < this.scorchDecals.length; i++) {
+      const sc = this.scorchDecals[i];
+      if (!sc || !sc.active) continue;
+      sc.age += dt;
+      if (sc.age >= sc.life) {
+        sc.active = false;
+        sc.entity.enabled = false;
+        continue;
+      }
+      const rem = 1 - sc.age / sc.life;
+      sc.mat.opacity = 0.88 * Math.min(1, rem * 2.2);
+      sc.mat.update();
+    }
+
+    // Layered explosions: blinding white flash + turbulent fireball + Mach ring + ground dust wave +
+    // electric EMP dome + 3-puff curling smoke column + tumbling hot shrapnel debris + real blast light
     for (let i = 0; i < this.explosions.length; i++) {
       const slot = this.explosions[i];
       if (!slot || !slot.active) continue;
       slot.age += dt;
       if (slot.age >= slot.duration) {
         slot.active = false;
+        slot.light.intensity = 0;
         slot.group.enabled = false;
         continue;
       }
       const t = slot.age / slot.duration;
       const easeOut = 1 - Math.pow(1 - t, 3);
 
-      const coreScale = 0.5 + slot.maxScale * 0.95 * easeOut;
-      slot.core.setLocalScale(coreScale, coreScale * 0.78, coreScale);
-      slot.coreMat.opacity = Math.max(0, 1.0 - t * 1.35);
+      // Blinding initial flash core (0..0.14s)
+      const fT = Math.min(1, slot.age / 0.14);
+      const fScale = fT < 1 ? 0.6 + slot.maxScale * 0.72 * fT : 0.001;
+      slot.flashCore.setLocalScale(fScale, fScale * 0.88, fScale);
+      slot.flashMat.opacity = fT < 1 ? (1 - fT) * (1 - fT) : 0;
+      slot.flashMat.update();
+
+      const coreScale = 0.55 + slot.maxScale * 1.02 * easeOut;
+      slot.core.setLocalScale(coreScale, coreScale * 0.84, coreScale);
+      slot.core.setLocalEulerAngles(0, slot.age * 95, 0);
+      slot.coreMat.opacity = Math.max(0, 1.0 - t * 1.25);
       slot.coreMat.update();
 
-      const ringScale = 0.4 + slot.maxScale * 1.5 * easeOut;
-      slot.ring.setLocalScale(ringScale, 0.55, ringScale);
-      slot.ringMat.opacity = Math.max(0, 0.9 * (1 - t));
+      // Supersonic energy shockwave ring
+      const ringScale = 0.5 + slot.maxScale * 1.72 * easeOut;
+      slot.ring.setLocalScale(ringScale, 0.72, ringScale);
+      slot.ringMat.opacity = Math.max(0, 0.96 * Math.pow(1 - t, 1.15));
       slot.ringMat.update();
 
-      const smokeScale = 0.8 + slot.maxScale * 1.15 * easeOut;
-      slot.smoke.setLocalPosition(0, t * 2.2, 0);
-      slot.smoke.setLocalScale(smokeScale, smokeScale * 0.72, smokeScale);
-      slot.smokeMat.opacity = Math.max(0, 0.55 * (1 - t * 1.1));
-      slot.smokeMat.update();
+      // Heavy ground sand/ash pressure wave ring sweeping outward
+      if (!slot.isElectric) {
+        const dRingScale = 0.6 + slot.maxScale * 1.95 * easeOut;
+        slot.dustRing.setLocalScale(dRingScale, 1.1, dRingScale);
+        slot.dustRingMat.opacity = Math.max(0, 0.68 * (1 - t));
+        slot.dustRingMat.update();
+      }
+
+      // Expanding crackling EMP / electric plasma dome
+      if (slot.isElectric) {
+        const domeScale = 0.7 + slot.maxScale * 1.2 * easeOut;
+        slot.dome.setLocalScale(domeScale, domeScale * 0.72, domeScale);
+        slot.dome.setLocalEulerAngles(0, slot.age * 140, 0);
+        slot.domeMat.opacity = Math.max(0, 0.88 * Math.pow(1 - t, 1.25));
+        slot.domeMat.update();
+      }
+
+      // Staggered 3-puff curling dark soot smoke mushroom column
+      if (!slot.isElectric) {
+        const sA = 0.9 + slot.maxScale * 1.05 * easeOut;
+        const sB = 0.7 + slot.maxScale * 0.92 * easeOut;
+        const sC = 0.65 + slot.maxScale * 0.88 * easeOut;
+        slot.smokeA.setLocalPosition(0, t * 3.8, 0);
+        slot.smokeA.setLocalScale(sA, sA * 0.76, sA);
+        slot.smokeB.setLocalPosition(t * 2.1, 0.5 + t * 2.6, t * 1.2);
+        slot.smokeB.setLocalScale(sB, sB * 0.72, sB);
+        slot.smokeC.setLocalPosition(-t * 1.8, 0.8 + t * 3.2, -t * 1.4);
+        slot.smokeC.setLocalScale(sC, sC * 0.78, sC);
+        slot.smokeMat.opacity = Math.max(0, 0.74 * (1 - t * 0.95));
+        slot.smokeMat.update();
+      }
+
+      // Dynamic blast point light painting surrounding walls, bunkers & cars
+      slot.light.intensity = Math.max(0, slot.baseLightIntensity * Math.pow(1 - t, 2.2));
+
+      // Tumbling ballistic fiery shrapnel debris chunks with gravity & bounce
+      for (let d = 0; d < slot.debris.length; d++) {
+        const piece = slot.debris[d]!;
+        if (!piece.entity.enabled) continue;
+        piece.vy -= 22.0 * dt;
+        const pos = piece.entity.getLocalPosition();
+        let nextY = pos.y + piece.vy * dt;
+        if (nextY < -0.25 && piece.vy < 0) {
+          nextY = -0.25;
+          piece.vy = -piece.vy * 0.34;
+          piece.vx *= 0.72;
+          piece.vz *= 0.72;
+        }
+        piece.entity.setLocalPosition(pos.x + piece.vx * dt, nextY, pos.z + piece.vz * dt);
+        piece.rx += piece.rotSpeedX * dt;
+        piece.ry += piece.rotSpeedY * dt;
+        piece.entity.setLocalEulerAngles(piece.rx, piece.ry, 0);
+      }
     }
   }
 
@@ -1589,11 +2021,19 @@ export class CombatVfxPool {
       slot.pillarMat.destroy();
       slot.sparkMat.destroy();
     }
+    for (const sc of this.scorchDecals) {
+      sc.entity.destroy();
+      sc.mat.destroy();
+    }
     for (const slot of this.explosions) {
       slot.group.destroy();
+      slot.flashMat.destroy();
       slot.coreMat.destroy();
       slot.ringMat.destroy();
+      slot.dustRingMat.destroy();
+      slot.domeMat.destroy();
       slot.smokeMat.destroy();
+      slot.debrisMat.destroy();
     }
     for (const m of this.sharedMaterials) m.destroy();
     for (const mesh of this.ownedMeshes) mesh.destroy();
