@@ -4077,3 +4077,168 @@ kbd {
     grid-template-columns: 1fr;
   }
 }
+
+/* ---------- 3D Floating Match-Finish Banner (1st / 2nd / 3rd / Game Over) ---------- */
+
+.lt-finish-scrim {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 48%, rgba(5, 7, 12, 0.56) 0%, rgba(3, 5, 9, 0.86) 100%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 420ms ease;
+  z-index: 1;
+}
+
+.lt-finish-scrim.visible {
+  opacity: 1;
+}
+
+.lt-impact-flash.theme-gold {
+  background: radial-gradient(circle, rgba(255, 198, 42, 0.44) 0%, rgba(255, 138, 18, 0.16) 38%, transparent 68%);
+}
+
+.lt-impact-flash.theme-silver {
+  background: radial-gradient(circle, rgba(210, 224, 245, 0.38) 0%, rgba(128, 152, 184, 0.14) 38%, transparent 68%);
+}
+
+.lt-impact-flash.theme-bronze {
+  background: radial-gradient(circle, rgba(240, 146, 72, 0.4) 0%, rgba(182, 82, 24, 0.15) 38%, transparent 68%);
+}
+
+.lt-3d-front.theme-gold {
+  background: linear-gradient(180deg, #ffffff 0%, #ffe68c 22%, #ffaa1d 58%, #b86500 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.lt-3d-front.theme-silver {
+  background: linear-gradient(180deg, #ffffff 0%, #e8eef6 26%, #9fb0c7 62%, #506075 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.lt-3d-front.theme-bronze {
+  background: linear-gradient(180deg, #fff5eb 0%, #ffc999 24%, #df7a32 60%, #7d3610 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.lt-3d-front.theme-crimson {
+  background: linear-gradient(180deg, #ffffff 0%, #ff5a69 20%, #e6192e 60%, #a40b1a 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.lt-3d-finish {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 4px;
+  padding: 0 24px;
+  transform-style: preserve-3d;
+  will-change: transform, opacity;
+  animation: ltFinishFloat var(--finish-duration, 6500ms) cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.lt-finish-badge {
+  display: inline-block;
+  margin-bottom: 10px;
+  padding: 6px 18px;
+  transform: skewX(-14deg);
+  font-family: "Barlow Condensed", "Oswald", sans-serif;
+  font-size: clamp(13px, 1.8vw, 18px);
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: 0.16em;
+  color: #f7f9fc;
+  background: rgba(10, 13, 19, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+}
+
+.lt-3d-finish.theme-gold .lt-finish-badge {
+  border-color: rgba(255, 212, 74, 0.9);
+  color: #ffe89e;
+  box-shadow: 0 0 22px rgba(255, 178, 28, 0.45);
+}
+
+.lt-3d-finish.theme-silver .lt-finish-badge {
+  border-color: rgba(210, 224, 244, 0.88);
+  color: #e9f1fb;
+  box-shadow: 0 0 18px rgba(176, 196, 224, 0.35);
+}
+
+.lt-3d-finish.theme-bronze .lt-finish-badge {
+  border-color: rgba(235, 146, 78, 0.88);
+  color: #ffd6b2;
+  box-shadow: 0 0 18px rgba(224, 122, 50, 0.38);
+}
+
+.lt-3d-finish.theme-crimson .lt-finish-badge {
+  border-color: rgba(255, 58, 76, 0.88);
+  color: #ffc2c8;
+  box-shadow: 0 0 20px rgba(230, 25, 46, 0.45);
+}
+
+.lt-finish-headline {
+  font-size: clamp(54px, 10.5vw, 142px);
+  letter-spacing: 0.06em;
+  line-height: 0.94;
+}
+
+.lt-finish-subline {
+  font-size: clamp(32px, 5.8vw, 76px);
+  letter-spacing: 0.08em;
+  line-height: 0.96;
+}
+
+@keyframes ltFinishFloat {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, -40vh, -520px) rotateX(22deg) scale(0.46);
+  }
+  10% {
+    opacity: 1;
+    transform: translate3d(0, 0, 38px) rotateX(-3deg) scale(1.04);
+  }
+  18% {
+    opacity: 1;
+    transform: translate3d(0, -4px, 68px) rotateX(1deg) scale(1.01);
+  }
+  42% {
+    opacity: 1;
+    transform: translate3d(0, 5px, 92px) rotateX(-1.2deg) scale(1.04);
+  }
+  66% {
+    opacity: 1;
+    transform: translate3d(0, -6px, 114px) rotateX(1.2deg) scale(1.07);
+  }
+  88% {
+    opacity: 1;
+    transform: translate3d(0, 0, 145px) rotateX(0deg) scale(1.11);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 8px, 470px) rotateX(-3deg) scale(1.9);
+  }
+}
+
+.result-row.local-row {
+  border-left: 3px solid var(--id-primary-bright);
+  background: rgba(230, 25, 46, 0.16);
+  color: #ffffff;
+  font-weight: 700;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lt-3d-finish {
+    animation-duration: 2200ms !important;
+  }
+}

@@ -28,7 +28,7 @@ import { AuthService } from "./services/AuthService";
 import { SocialService } from "./services/SocialService";
 import { SettingsModal } from "./ui/SettingsModal";
 import { MainMenu } from "./ui/MainMenu";
-import { LaunchTransition } from "./ui/LaunchTransition";
+import { LaunchTransition, getFinishBannerSpec } from "./ui/LaunchTransition";
 import { TouchControls } from "./controls/TouchControls";
 
 type AppScreen = "menu" | "multiplayer" | "solo" | "vs_ai";
@@ -184,6 +184,42 @@ function bootstrap(): void {
   const launchTransition = new LaunchTransition(document.body);
   let lastMpPhase = "";
   let lastMpDigit = -1;
+  let resultsSequenceState: "idle" | "playing" | "done" = "idle";
+
+  const triggerFinishBannerIfNeeded = (
+    results: NonNullable<MultiplayerTelemetry["results"]>,
+    localSessionId: string | null,
+    localDisplayName: string,
+    context: "vs_ai" | "multiplayer"
+  ): void => {
+    if (resultsSequenceState !== "idle") return;
+    resultsSequenceState = "playing";
+
+    let idx = -1;
+    if (localSessionId) {
+      idx = results.standings.findIndex((s) => s.sessionId === localSessionId);
+    }
+    if (idx < 0) {
+      idx = results.standings.findIndex((s) => s.displayName === localDisplayName);
+    }
+    const placement = idx >= 0 ? idx + 1 : results.standings.length + 1;
+    const localStanding = idx >= 0 ? results.standings[idx] : undefined;
+    const teamOutcome: "won" | "lost" | null =
+      (results.mode === "tdm" || results.mode === "core_control") &&
+      results.winnerTeam !== "none" &&
+      localStanding &&
+      localStanding.team !== "none"
+        ? localStanding.team === results.winnerTeam
+          ? "won"
+          : "lost"
+        : null;
+
+    const spec = getFinishBannerSpec(placement, context, teamOutcome);
+    launchTransition.playFinishSequence(spec, () => {
+      resultsSequenceState = "done";
+      resultsOverlay?.classList.remove("hidden");
+    });
+  };
 
   const touchControls = new TouchControls(document.body, settingsService.settings, {
     onDriveInput: (input) => {
@@ -511,9 +547,17 @@ function bootstrap(): void {
       lastMpPhase = t.phase;
     }
 
-    const showResults = t.phase === "RESULTS";
+    const inResults = t.phase === "RESULTS" && t.results !== null;
+    if (!inResults) {
+      resultsSequenceState = "idle";
+    } else if (t.isSpectator) {
+      resultsSequenceState = "done";
+    } else if (t.results) {
+      triggerFinishBannerIfNeeded(t.results, t.localSessionId, t.displayName, "multiplayer");
+    }
+    const showResults = inResults && resultsSequenceState === "done";
     if (resultsOverlay) resultsOverlay.classList.toggle("hidden", !showResults);
-    if (showResults && t.results) {
+    if (inResults && t.results) {
       if (resultsWinner) {
         const ot = t.results.endedInOvertime ? " · OVERTIME" : "";
         resultsWinner.textContent = `WINNER: ${t.results.winnerName}${ot}`;
@@ -531,11 +575,14 @@ function bootstrap(): void {
       if (resultsTable) {
         resultsTable.innerHTML = t.results.standings
           .map((s, idx) => {
+            const isLocal = t.localSessionId
+              ? s.sessionId === t.localSessionId
+              : s.displayName === t.displayName;
             const teamBadge =
               s.team === "alpha" || s.team === "bravo"
                 ? `<span class="team-tag ${s.team}">${s.team.toUpperCase()}</span>`
                 : "";
-            return `<div class="result-row"><span>#${idx + 1} ${teamBadge}${s.displayName}</span><span>${s.score} pts · ${s.kills}/${s.deaths}/${s.assists} · ${s.damageDealt} dmg</span></div>`;
+            return `<div class="result-row${isLocal ? " local-row" : ""}"><span>#${idx + 1} ${teamBadge}${s.displayName}${isLocal ? " (YOU)" : ""}</span><span>${s.score} pts · ${s.kills}/${s.deaths}/${s.assists} · ${s.damageDealt} dmg</span></div>`;
           })
           .join("");
       }
@@ -634,9 +681,15 @@ function bootstrap(): void {
     applyArenaHudTheme(t.arenaId);
     if (lobbyOverlay) lobbyOverlay.classList.add("hidden");
     if (countdownBanner) countdownBanner.classList.add("hidden");
-    const showResults = t.isVsAi && t.phase === "RESULTS" && t.results !== null;
+    const inResults = t.isVsAi && t.phase === "RESULTS" && t.results !== null;
+    if (!inResults) {
+      resultsSequenceState = "idle";
+    } else if (t.results) {
+      triggerFinishBannerIfNeeded(t.results, "player", t.displayName, "vs_ai");
+    }
+    const showResults = inResults && resultsSequenceState === "done";
     if (resultsOverlay) resultsOverlay.classList.toggle("hidden", !showResults);
-    if (showResults && t.results) {
+    if (inResults && t.results) {
       if (resultsWinner) {
         const ot = t.results.endedInOvertime ? " · OVERTIME" : "";
         resultsWinner.textContent = `WINNER: ${t.results.winnerName}${ot} (OFFLINE VS AI)`;
@@ -654,11 +707,12 @@ function bootstrap(): void {
       if (resultsTable) {
         resultsTable.innerHTML = t.results.standings
           .map((s, idx) => {
+            const isLocal = s.sessionId === "player";
             const teamBadge =
               s.team === "alpha" || s.team === "bravo"
                 ? `<span class="team-tag ${s.team}">${s.team.toUpperCase()}</span>`
                 : "";
-            return `<div class="result-row"><span>#${idx + 1} ${teamBadge}${s.displayName}</span><span>${s.score} pts · ${s.kills}/${s.deaths}/${s.assists} · ${s.damageDealt} dmg</span></div>`;
+            return `<div class="result-row${isLocal ? " local-row" : ""}"><span>#${idx + 1} ${teamBadge}${s.displayName}${isLocal ? " (YOU)" : ""}</span><span>${s.score} pts · ${s.kills}/${s.deaths}/${s.assists} · ${s.damageDealt} dmg</span></div>`;
           })
           .join("");
       }
@@ -789,6 +843,7 @@ function bootstrap(): void {
       screen = next;
       lastMpPhase = "";
       lastMpDigit = -1;
+      resultsSequenceState = "idle";
       setPaused(false);
 
       const inMenu = screen === "menu";
@@ -921,6 +976,8 @@ function bootstrap(): void {
   btnReady?.addEventListener("click", () => mpScene?.toggleReady());
   btnHostStart?.addEventListener("click", () => mpScene?.startMatchAsHost());
   btnRematch?.addEventListener("click", () => {
+    resultsSequenceState = "idle";
+    launchTransition.cancel();
     if (mpScene) mpScene.requestRematch();
     else if (soloScene) soloScene.requestRematch();
   });

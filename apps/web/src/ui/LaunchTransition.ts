@@ -25,6 +25,77 @@ interface SparkParticle {
 const MAX_SPARKS = 150;
 const EXTRUSION_DEPTH = 10;
 
+export type FinishTheme = "gold" | "silver" | "bronze" | "crimson";
+
+export interface FinishBannerSpec {
+  readonly headline: string;
+  readonly subline: string;
+  readonly badge: string;
+  readonly theme: FinishTheme;
+  readonly durationMs: number;
+  readonly celebratory: boolean;
+}
+
+export const MATCH_FINISH_HOLD_MS = 6500;
+
+/**
+ * Pure resolver mapping a player's exact match placement into the 3D floating
+ * match-finish banner specification (used identically for VS AI & Multiplayer).
+ */
+export function getFinishBannerSpec(
+  placement: number,
+  context: "vs_ai" | "multiplayer",
+  teamOutcome: "won" | "lost" | null = null
+): FinishBannerSpec {
+  const rank = Math.max(1, Math.floor(placement || 4));
+  const modeLabel = context === "vs_ai" ? "VS AI" : "MULTIPLAYER";
+  const teamSuffix =
+    teamOutcome === "won"
+      ? " · TEAM VICTORY"
+      : teamOutcome === "lost"
+        ? " · TEAM DEFEAT"
+        : "";
+
+  if (rank === 1) {
+    return {
+      headline: "CONGRATULATIONS",
+      subline: "YOU ARE THE CHAMPION",
+      badge: `#1 PLACE · ${modeLabel}${teamSuffix}`,
+      theme: "gold",
+      durationMs: MATCH_FINISH_HOLD_MS,
+      celebratory: true
+    };
+  }
+  if (rank === 2) {
+    return {
+      headline: "CONGRATULATIONS",
+      subline: "FOR THE 2ND POSITION",
+      badge: `#2 PLACE · ${modeLabel}${teamSuffix}`,
+      theme: "silver",
+      durationMs: MATCH_FINISH_HOLD_MS,
+      celebratory: true
+    };
+  }
+  if (rank === 3) {
+    return {
+      headline: "CONGRATULATIONS",
+      subline: "FOR THE 3RD POSITION",
+      badge: `#3 PLACE · ${modeLabel}${teamSuffix}`,
+      theme: "bronze",
+      durationMs: MATCH_FINISH_HOLD_MS,
+      celebratory: true
+    };
+  }
+  return {
+    headline: "GAME OVER",
+    subline: "BETTER LUCK NEXT TIME",
+    badge: `#${rank} PLACE · ${modeLabel}${teamSuffix}`,
+    theme: "crimson",
+    durationMs: MATCH_FINISH_HOLD_MS,
+    celebratory: false
+  };
+}
+
 /** Generate a photorealistic corrugated steel roll-up shutter slat texture once. */
 function makeShutterDoorDataUrl(): string {
   const w = 512;
@@ -112,18 +183,45 @@ function makeShutterDoorDataUrl(): string {
   return canvas.toDataURL("image/png");
 }
 
-function buildExtruded3dMarkup(text: string): string {
+function getThemeExtrusionRgb(theme: FinishTheme, shadeT: number): [number, number, number] {
+  if (theme === "gold") {
+    return [
+      Math.round(186 - shadeT * 110),
+      Math.round(118 - shadeT * 82),
+      Math.round(18 - shadeT * 14)
+    ];
+  }
+  if (theme === "silver") {
+    return [
+      Math.round(138 - shadeT * 92),
+      Math.round(152 - shadeT * 96),
+      Math.round(172 - shadeT * 102)
+    ];
+  }
+  if (theme === "bronze") {
+    return [
+      Math.round(168 - shadeT * 104),
+      Math.round(86 - shadeT * 58),
+      Math.round(36 - shadeT * 26)
+    ];
+  }
+  return [
+    Math.round(168 - shadeT * 118),
+    Math.round(14 - shadeT * 11),
+    Math.round(28 - shadeT * 22)
+  ];
+}
+
+function buildExtruded3dMarkup(text: string, theme: FinishTheme = "crimson"): string {
   const layers: string[] = [];
   for (let d = EXTRUSION_DEPTH; d >= 1; d--) {
     const shadeT = d / EXTRUSION_DEPTH;
-    const r = Math.round(168 - shadeT * 118);
-    const g = Math.round(14 - shadeT * 11);
-    const b = Math.round(28 - shadeT * 22);
+    const [r, g, b] = getThemeExtrusionRgb(theme, shadeT);
     layers.push(
       `<span class="lt-3d-slice" style="transform:translate3d(0,${(d * 0.45).toFixed(2)}px,${(-d * 4.5).toFixed(1)}px);color:rgb(${r},${g},${b})">${text}</span>`
     );
   }
-  layers.push(`<span class="lt-3d-front">${text}</span>`);
+  layers.push(`<span class="lt-3d-front theme-${theme}">${text}</span>`);
   return layers.join("");
 }
 
@@ -134,6 +232,7 @@ export class LaunchTransition {
   private readonly sparkCtx: CanvasRenderingContext2D | null;
   private readonly stageEl: HTMLDivElement;
   private readonly flashEl: HTMLDivElement;
+  private readonly finishScrimEl: HTMLDivElement;
   private readonly pool: SparkParticle[] = [];
 
   private timers: number[] = [];
@@ -171,6 +270,7 @@ export class LaunchTransition {
           <span class="lt-shutter-heat"></span>
         </div>
       </div>
+      <div class="lt-finish-scrim" id="lt-finish-scrim"></div>
       <canvas class="lt-spark-canvas" id="lt-spark-canvas"></canvas>
       <div class="lt-impact-flash" id="lt-impact-flash"></div>
       <div class="lt-3d-stage" id="lt-3d-stage"></div>
@@ -182,6 +282,7 @@ export class LaunchTransition {
     this.sparkCtx = this.sparkCanvas.getContext("2d", { alpha: true });
     this.stageEl = this.root.querySelector("#lt-3d-stage") as HTMLDivElement;
     this.flashEl = this.root.querySelector("#lt-impact-flash") as HTMLDivElement;
+    this.finishScrimEl = this.root.querySelector("#lt-finish-scrim") as HTMLDivElement;
 
     for (let i = 0; i < MAX_SPARKS; i++) {
       this.pool.push({
@@ -495,6 +596,57 @@ export class LaunchTransition {
     });
   }
 
+  /**
+   * Plays the full-screen 3D floating match-finish banner in the exact same
+   * extruded `Barlow Condensed` ExtraBold Italic format as 3 → 2 → 1 → BEGIN,
+   * holding for 6.5s before calling `onComplete()` to reveal the leaderboard.
+   */
+  playFinishSequence(spec: FinishBannerSpec, onComplete: () => void): void {
+    this.cancel();
+    this.resizeCanvas();
+    this.runId++;
+
+    const durationMs = this.reducedMotion ? 2200 : spec.durationMs;
+    this.root.classList.remove("hidden", "is-pass-through");
+    this.shutterEl.classList.add("hidden");
+    this.finishScrimEl.classList.add("visible");
+
+    const wrap = document.createElement("div");
+    wrap.className = `lt-3d-finish theme-${spec.theme}`;
+    wrap.style.setProperty("--finish-duration", `${durationMs}ms`);
+    wrap.innerHTML = `
+      <div class="lt-finish-badge">${spec.badge}</div>
+      <div class="lt-3d-word lt-finish-headline">${buildExtruded3dMarkup(spec.headline, spec.theme)}</div>
+      <div class="lt-3d-word lt-finish-subline">${buildExtruded3dMarkup(spec.subline, spec.theme)}</div>
+    `;
+    this.stageEl.innerHTML = "";
+    this.stageEl.appendChild(wrap);
+
+    this.flashEl.classList.remove("pulse", "theme-gold", "theme-silver", "theme-bronze", "theme-crimson");
+    this.flashEl.classList.add(`theme-${spec.theme}`);
+    void this.flashEl.offsetWidth;
+    this.flashEl.classList.add("pulse");
+
+    // Initial spark burst + celebratory volley waves for podium finishers (#1, #2, #3)
+    const cx = this.viewW * 0.5;
+    const cy = this.viewH * 0.5;
+    this.spawnBurst(cx, cy, spec.celebratory ? 38 : 18, spec.celebratory ? 1.25 : 0.8);
+    if (spec.celebratory && !this.reducedMotion) {
+      this.later(950, () => this.spawnBurst(this.viewW * 0.25, this.viewH * 0.34, 24, 1.05));
+      this.later(1700, () => this.spawnBurst(this.viewW * 0.75, this.viewH * 0.32, 24, 1.05));
+      this.later(2800, () => this.spawnBurst(cx, this.viewH * 0.28, 30, 1.15));
+      this.later(4100, () => this.spawnBurst(this.viewW * 0.32, this.viewH * 0.42, 22, 1.0));
+      this.later(4950, () => this.spawnBurst(this.viewW * 0.68, this.viewH * 0.4, 22, 1.0));
+    }
+
+    this.later(durationMs, () => {
+      this.stageEl.innerHTML = "";
+      this.finishScrimEl.classList.remove("visible");
+      this.finishIfIdle();
+      onComplete();
+    });
+  }
+
   private finishIfIdle(): void {
     if (this.stageEl.childElementCount === 0 && !this.sparkEmitActive && this.rafId === null) {
       this.root.classList.add("hidden");
@@ -517,7 +669,8 @@ export class LaunchTransition {
       this.sparkCtx.clearRect(0, 0, this.viewW, this.viewH);
     }
     this.stageEl.innerHTML = "";
-    this.flashEl.classList.remove("pulse");
+    this.finishScrimEl.classList.remove("visible");
+    this.flashEl.classList.remove("pulse", "theme-gold", "theme-silver", "theme-bronze", "theme-crimson");
     this.shutterEl.classList.remove("is-closed", "is-opening", "hidden");
     this.root.classList.add("hidden");
     this.root.classList.remove("is-pass-through");

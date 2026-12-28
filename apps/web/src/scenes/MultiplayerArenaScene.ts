@@ -105,6 +105,7 @@ export interface MultiplayerTelemetry {
   readonly playerCount: number;
   readonly maxPlayers: number;
   readonly roomId: string | null;
+  readonly localSessionId: string | null;
   readonly vehicleId: VehicleId;
   readonly displayName: string;
   readonly speedMs: number;
@@ -1091,6 +1092,7 @@ export class MultiplayerArenaScene {
         playerCount: this.latestPlayers.length,
         maxPlayers: MATCH_CONSTANTS.MAX_PLAYERS,
         roomId: this.net.roomId,
+        localSessionId: this.net.sessionId,
         vehicleId: this.localConfig.id,
         displayName: this.displayName,
         arenaId: this.arenaId,
