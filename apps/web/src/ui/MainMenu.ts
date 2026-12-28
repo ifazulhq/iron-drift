@@ -50,16 +50,20 @@ export type MenuTab =
 
 export type GarageViewPreset = "hero" | "front" | "side" | "rear" | "interior" | "top";
 
+export interface LaunchMatchOptions {
+  mode: GameMode;
+  arenaId?: ArenaId;
+  isPrivate?: boolean;
+  isRanked?: boolean;
+  roomCode?: string;
+  offlineAi?: boolean;
+}
+
 export interface MainMenuCallbacks {
-  onLaunchMatch: (opts: {
-    mode: GameMode;
-    arenaId?: ArenaId;
-    isPrivate?: boolean;
-    isRanked?: boolean;
-    roomCode?: string;
-  }) => void;
+  onLaunchMatch: (opts: LaunchMatchOptions) => void;
   onLaunchSpectate: (roomId: string, mode: GameMode) => void;
   onLaunchSolo: (arenaId?: ArenaId) => void;
+  onCheckServerStatus?: () => Promise<boolean>;
   onUpdateLoadout: (patch: Partial<VehicleLoadout>) => void;
   onSelectGarageCamera?: (preset: GarageViewPreset) => void;
   onToggleExhaustPreview: (active: boolean) => void;
@@ -129,6 +133,10 @@ export class MainMenu {
   private replayTimeSec = 0;
   private socialFeedback = "";
   private selectedArena: ArenaId = "foundry_pit";
+  private playModeScope: "ai" | "online" = "ai";
+  private privateMatchMode: GameMode = "ffa";
+  private serverOnline: boolean | null = null;
+  private offlineFallbackNotice: { mode: GameMode; arenaId: ArenaId; isRanked?: boolean; isPrivate?: boolean; roomCode?: string; message: string } | null = null;
   private exhaustPreview = false;
   private nameFeedback = "";
   private unsubscribeMenuSettings: (() => void) | null = null;
@@ -265,6 +273,7 @@ export class MainMenu {
       this.playPopupCloseTimer = null;
     }
     this.callbacks.onCloseSettings?.();
+    this.offlineFallbackNotice = null;
     this.renderPlayPopupContent();
     this.playPopupEl.classList.remove("hidden", "is-closing");
     // Reset & restart CSS entrance keyframes smoothly every time the popup opens.
@@ -274,6 +283,12 @@ export class MainMenu {
     window.requestAnimationFrame(() => {
       this.playPopupEl.classList.add("is-open");
     });
+    if (this.callbacks.onCheckServerStatus) {
+      void this.callbacks.onCheckServerStatus().then((online) => {
+        this.serverOnline = online;
+        this.updateServerStatusIndicators();
+      });
+    }
   }
 
   private closePlayPopup(immediate = false): void {
@@ -297,21 +312,97 @@ export class MainMenu {
     }, 280);
   }
 
+  /**
+   * Surfaces an inline server-offline fallback banner inside the Deploy popup
+   * (e.g. when a player tries an online mode or invite link while port 2567 is down).
+   */
+  showOfflineFallback(notice: {
+    mode: GameMode;
+    arenaId: ArenaId;
+    isRanked?: boolean;
+    isPrivate?: boolean;
+    roomCode?: string;
+    message: string;
+  }): void {
+    this.serverOnline = false;
+    this.selectedArena = notice.arenaId;
+    this.offlineFallbackNotice = notice;
+    this.playModeScope = "online";
+    if (this.playPopupEl.classList.contains("hidden")) {
+      this.callbacks.onCloseSettings?.();
+      this.renderPlayPopupContent();
+      this.playPopupEl.classList.remove("hidden", "is-closing");
+      this.playPopupEl.classList.add("is-open");
+      this.root.classList.add("play-popup-active");
+    } else {
+      this.renderPlayPopupContent();
+    }
+  }
+
+  private updateServerStatusIndicators(): void {
+    const badge = this.playPopupEl.querySelector("#deploy-server-status");
+    if (!badge) return;
+    if (this.serverOnline === true) {
+      badge.className = "deploy-server-pill online";
+      badge.innerHTML = `<span class="profile-dot"></span>SERVER ONLINE`;
+    } else if (this.serverOnline === false) {
+      badge.className = "deploy-server-pill offline";
+      badge.innerHTML = `<span class="profile-dot"></span>SERVER OFFLINE`;
+    } else {
+      badge.className = "deploy-server-pill checking";
+      badge.innerHTML = `<span class="profile-dot"></span>CHECKING...`;
+    }
+  }
+
   private renderPlayPopupContent(): void {
     const lte = LIMITED_TIME_EVENTS[0];
+    const isAi = this.playModeScope === "ai";
+    const statusCls =
+      this.serverOnline === true ? "online" : this.serverOnline === false ? "offline" : "checking";
+    const statusTxt =
+      this.serverOnline === true ? "SERVER ONLINE" : this.serverOnline === false ? "SERVER OFFLINE" : "CHECKING...";
+    const fb = this.offlineFallbackNotice;
+    const fbHtml = fb
+      ? `
+        <div class="offline-fallback-banner popup-stagger" style="--stagger:0">
+          <div>
+            <strong>${fb.message}</strong>
+            <span>Start the local server with <code>corepack pnpm dev</code> or deploy instantly offline against 5 AI drivers.</span>
+          </div>
+          <div class="inline-actions">
+            <button type="button" id="fallback-retry" class="secondary-btn mini-btn">RETRY SERVER</button>
+            <button type="button" id="fallback-play-ai" class="primary-btn mini-btn">PLAY VS AI OFFLINE</button>
+          </div>
+        </div>`
+      : "";
+
     this.playPopupEl.innerHTML = `
       <div class="play-popup-card">
         <div class="play-popup-sheen" aria-hidden="true"></div>
         <div class="play-popup-header">
           <div>
             <div class="panel-title">DEPLOY TO ARENA</div>
-            <div class="panel-sub">REAL-TIME 6-PLAYER MULTIPLAYER · 4 ARENAS · 5 MODES</div>
+            <div class="panel-sub">FULL 6-CAR COMBAT · 4 ARENAS · 5 MODES · VS AI OR ONLINE</div>
           </div>
-          <button type="button" id="play-popup-close" class="play-popup-close" aria-label="Close Deploy Popup" title="Close (Esc)">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+          <div class="play-header-right">
+            <span class="deploy-server-pill ${statusCls}" id="deploy-server-status"><span class="profile-dot"></span>${statusTxt}</span>
+            <button type="button" id="play-popup-close" class="play-popup-close" aria-label="Close Deploy Popup" title="Close (Esc)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+            </button>
+          </div>
+        </div>
+        ${fbHtml}
+        <div class="play-scope-toggle popup-stagger" style="--stagger:0" role="tablist" aria-label="Match type">
+          <button type="button" class="scope-btn${isAi ? " active ai" : ""}" id="scope-ai">
+            <strong>VS AI (OFFLINE)</strong>
+            <span>INSTANT 6-CAR BATTLE · NO SERVER NEEDED</span>
+          </button>
+          <button type="button" class="scope-btn${!isAi ? " active online" : ""}" id="scope-online">
+            <strong>ONLINE MULTIPLAYER</strong>
+            <span>REAL PLAYERS · RANKED · PRIVATE CODES</span>
           </button>
         </div>
-        ${lte ? `<div class="lte-banner popup-stagger" style="--stagger:0"><div class="lte-row"><div><strong>EVENT: ${lte.name}</strong><div>${lte.tagline} · ${lte.xpMultiplier}× XP</div></div><button type="button" id="play-lte-btn" class="secondary-btn mini-btn">PLAY EVENT</button></div></div>` : ""}
+        ${lte ? `<div class="lte-banner popup-stagger" style="--stagger:0"><div class="lte-row"><div><strong>EVENT: ${lte.name}</strong><div>${lte.tagline} · ${lte.xpMultiplier}× XP · <span class="mode-badge ${isAi ? "ai" : "online"}">${isAi ? "OFFLINE AI" : "ONLINE"}</span></div></div><button type="button" id="play-lte-btn" class="secondary-btn mini-btn">PLAY EVENT</button></div></div>` : ""}
         <div class="play-popup-section popup-stagger" style="--stagger:1">
           <div class="panel-label">SELECT ARENA MAP</div>
           <div class="play-arena-grid">
@@ -322,43 +413,50 @@ export class MainMenu {
           </div>
         </div>
         <div class="play-popup-section popup-stagger" style="--stagger:2">
-          <div class="panel-label">GAME MODE</div>
+          <div class="panel-label">GAME MODE (${isAi ? "YOU + 5 AI BOTS" : "UP TO 6 REAL PLAYERS"})</div>
           <div class="play-mode-grid">
             <button type="button" class="mode-card ranked" id="play-ranked">
-              <div class="mode-name">RANKED FFA</div>
+              <div class="mode-name-row"><span class="mode-name">RANKED FFA</span><span class="mode-badge online">ONLINE ONLY</span></div>
               <div class="mode-desc">Competitive Elo/MMR · Iron to Apex tiers · Min 2 players · Season 0</div>
             </button>
             <button type="button" class="mode-card" id="play-ffa">
-              <div class="mode-name">${MODE_RULESETS.ffa.displayName}</div>
+              <div class="mode-name-row"><span class="mode-name">${MODE_RULESETS.ffa.displayName}</span><span class="mode-badge ${isAi ? "ai" : "online"}">${isAi ? "OFFLINE AI" : "ONLINE"}</span></div>
               <div class="mode-desc">${MODE_RULESETS.ffa.description}</div>
             </button>
             <button type="button" class="mode-card" id="play-tdm">
-              <div class="mode-name">${MODE_RULESETS.tdm.displayName}</div>
+              <div class="mode-name-row"><span class="mode-name">${MODE_RULESETS.tdm.displayName}</span><span class="mode-badge ${isAi ? "ai" : "online"}">${isAi ? "OFFLINE AI" : "ONLINE"}</span></div>
               <div class="mode-desc">${MODE_RULESETS.tdm.description}</div>
             </button>
             <button type="button" class="mode-card" id="play-core">
-              <div class="mode-name">${MODE_RULESETS.core_control.displayName}</div>
+              <div class="mode-name-row"><span class="mode-name">${MODE_RULESETS.core_control.displayName}</span><span class="mode-badge ${isAi ? "ai" : "online"}">${isAi ? "OFFLINE AI" : "ONLINE"}</span></div>
               <div class="mode-desc">${MODE_RULESETS.core_control.description}</div>
             </button>
             <button type="button" class="mode-card" id="play-lcs">
-              <div class="mode-name">${MODE_RULESETS.last_car_standing.displayName}</div>
+              <div class="mode-name-row"><span class="mode-name">${MODE_RULESETS.last_car_standing.displayName}</span><span class="mode-badge ${isAi ? "ai" : "online"}">${isAi ? "OFFLINE AI" : "ONLINE"}</span></div>
               <div class="mode-desc">${MODE_RULESETS.last_car_standing.description}</div>
             </button>
             <button type="button" class="mode-card" id="play-chaos">
-              <div class="mode-name">${MODE_RULESETS.chaos_rush.displayName}</div>
+              <div class="mode-name-row"><span class="mode-name">${MODE_RULESETS.chaos_rush.displayName}</span><span class="mode-badge ${isAi ? "ai" : "online"}">${isAi ? "OFFLINE AI" : "ONLINE"}</span></div>
               <div class="mode-desc">${MODE_RULESETS.chaos_rush.description}</div>
             </button>
             <button type="button" class="mode-card solo play-mode-wide" id="play-solo">
-              <div class="mode-name">SOLO PRACTICE</div>
-              <div class="mode-desc">Offline arena sandbox · Test driving, drift, weapons &amp; hazards on your selected map</div>
+              <div class="mode-name-row"><span class="mode-name">SOLO PRACTICE SANDBOX</span><span class="mode-badge ai">OFFLINE</span></div>
+              <div class="mode-desc">Free-roam arena range · 2 stationary test rigs · Press F to trigger central hazard</div>
             </button>
           </div>
         </div>
         <div class="private-box popup-stagger" style="--stagger:3">
-          <div class="panel-label">PRIVATE MATCH</div>
+          <div class="panel-label">PRIVATE MATCH <span class="mode-badge online" style="margin-left:6px">ONLINE</span></div>
           <div class="private-row">
+            <select id="private-mode-select" class="private-mode-select" aria-label="Private room mode">
+              <option value="ffa"${this.privateMatchMode === "ffa" ? " selected" : ""}>FREE FOR ALL</option>
+              <option value="tdm"${this.privateMatchMode === "tdm" ? " selected" : ""}>3V3 TDM</option>
+              <option value="core_control"${this.privateMatchMode === "core_control" ? " selected" : ""}>CORE CONTROL</option>
+              <option value="last_car_standing"${this.privateMatchMode === "last_car_standing" ? " selected" : ""}>LAST CAR STANDING</option>
+              <option value="chaos_rush"${this.privateMatchMode === "chaos_rush" ? " selected" : ""}>CHAOS RUSH</option>
+            </select>
             <button type="button" id="play-create-private" class="secondary-btn">CREATE ROOM</button>
-            <input type="text" id="menu-join-code" maxlength="6" placeholder="ROOM CODE" />
+            <input type="text" id="menu-join-code" maxlength="8" placeholder="ROOM CODE" />
             <button type="button" id="play-join-code" class="primary-btn">JOIN</button>
           </div>
         </div>
@@ -368,6 +466,59 @@ export class MainMenu {
     this.playPopupEl.querySelector("#play-popup-close")?.addEventListener("click", () => {
       this.closePlayPopup(false);
     });
+    this.playPopupEl.querySelector("#scope-ai")?.addEventListener("click", () => {
+      this.playModeScope = "ai";
+      this.offlineFallbackNotice = null;
+      this.renderPlayPopupContent();
+    });
+    this.playPopupEl.querySelector("#scope-online")?.addEventListener("click", () => {
+      this.playModeScope = "online";
+      this.renderPlayPopupContent();
+      if (this.callbacks.onCheckServerStatus) {
+        void this.callbacks.onCheckServerStatus().then((online) => {
+          this.serverOnline = online;
+          this.updateServerStatusIndicators();
+        });
+      }
+    });
+    this.playPopupEl.querySelector("#fallback-retry")?.addEventListener("click", () => {
+      if (!fb || !this.callbacks.onCheckServerStatus) return;
+      this.serverOnline = null;
+      this.updateServerStatusIndicators();
+      void this.callbacks.onCheckServerStatus().then((online) => {
+        this.serverOnline = online;
+        if (online) {
+          this.offlineFallbackNotice = null;
+          this.closePlayPopup(true);
+          this.callbacks.onLaunchMatch({
+            mode: fb.mode,
+            arenaId: fb.arenaId,
+            isRanked: fb.isRanked,
+            isPrivate: fb.isPrivate,
+            roomCode: fb.roomCode,
+            offlineAi: false
+          });
+        } else {
+          this.updateServerStatusIndicators();
+        }
+      });
+    });
+    this.playPopupEl.querySelector("#fallback-play-ai")?.addEventListener("click", () => {
+      if (!fb) return;
+      this.offlineFallbackNotice = null;
+      this.closePlayPopup(true);
+      this.callbacks.onLaunchMatch({
+        mode: fb.mode,
+        arenaId: fb.arenaId,
+        offlineAi: true
+      });
+    });
+
+    const modeSelect = this.playPopupEl.querySelector("#private-mode-select") as HTMLSelectElement | null;
+    modeSelect?.addEventListener("change", () => {
+      this.privateMatchMode = modeSelect.value as GameMode;
+    });
+
     const arenaBtns = Array.from(
       this.playPopupEl.querySelectorAll<HTMLButtonElement>("[data-select-arena]")
     );
@@ -376,7 +527,6 @@ export class MainMenu {
         const aid = b.dataset.selectArena as ArenaId | undefined;
         if (!aid) return;
         this.selectedArena = aid;
-        // Toggle active class in-place so the popup stays silky smooth without re-animating.
         for (const other of arenaBtns) {
           other.classList.toggle("active", other.dataset.selectArena === aid);
         }
@@ -385,29 +535,35 @@ export class MainMenu {
     this.playPopupEl.querySelector("#play-lte-btn")?.addEventListener("click", () => {
       if (lte) {
         this.closePlayPopup(true);
-        this.callbacks.onLaunchMatch({ mode: lte.mode, arenaId: lte.arenaId });
+        this.callbacks.onLaunchMatch({
+          mode: lte.mode,
+          arenaId: lte.arenaId,
+          offlineAi: this.playModeScope === "ai"
+        });
       }
     });
-    const launch = (opts: Parameters<MainMenuCallbacks["onLaunchMatch"]>[0]): void => {
+    const launch = (opts: LaunchMatchOptions): void => {
+      this.offlineFallbackNotice = null;
       this.closePlayPopup(true);
       this.callbacks.onLaunchMatch(opts);
     };
-    this.playPopupEl.querySelector("#play-ranked")?.addEventListener("click", () => launch({ mode: "ffa", arenaId: this.selectedArena, isRanked: true }));
-    this.playPopupEl.querySelector("#play-ffa")?.addEventListener("click", () => launch({ mode: "ffa", arenaId: this.selectedArena }));
-    this.playPopupEl.querySelector("#play-tdm")?.addEventListener("click", () => launch({ mode: "tdm", arenaId: this.selectedArena }));
-    this.playPopupEl.querySelector("#play-core")?.addEventListener("click", () => launch({ mode: "core_control", arenaId: this.selectedArena }));
-    this.playPopupEl.querySelector("#play-lcs")?.addEventListener("click", () => launch({ mode: "last_car_standing", arenaId: this.selectedArena }));
-    this.playPopupEl.querySelector("#play-chaos")?.addEventListener("click", () => launch({ mode: "chaos_rush", arenaId: this.selectedArena }));
+    const aiFlag = this.playModeScope === "ai";
+    this.playPopupEl.querySelector("#play-ranked")?.addEventListener("click", () => launch({ mode: "ffa", arenaId: this.selectedArena, isRanked: true, offlineAi: false }));
+    this.playPopupEl.querySelector("#play-ffa")?.addEventListener("click", () => launch({ mode: "ffa", arenaId: this.selectedArena, offlineAi: aiFlag }));
+    this.playPopupEl.querySelector("#play-tdm")?.addEventListener("click", () => launch({ mode: "tdm", arenaId: this.selectedArena, offlineAi: aiFlag }));
+    this.playPopupEl.querySelector("#play-core")?.addEventListener("click", () => launch({ mode: "core_control", arenaId: this.selectedArena, offlineAi: aiFlag }));
+    this.playPopupEl.querySelector("#play-lcs")?.addEventListener("click", () => launch({ mode: "last_car_standing", arenaId: this.selectedArena, offlineAi: aiFlag }));
+    this.playPopupEl.querySelector("#play-chaos")?.addEventListener("click", () => launch({ mode: "chaos_rush", arenaId: this.selectedArena, offlineAi: aiFlag }));
     this.playPopupEl.querySelector("#play-solo")?.addEventListener("click", () => {
       this.closePlayPopup(true);
       this.callbacks.onLaunchSolo(this.selectedArena);
     });
-    this.playPopupEl.querySelector("#play-create-private")?.addEventListener("click", () => launch({ mode: "ffa", arenaId: this.selectedArena, isPrivate: true }));
+    this.playPopupEl.querySelector("#play-create-private")?.addEventListener("click", () => launch({ mode: this.privateMatchMode, arenaId: this.selectedArena, isPrivate: true, offlineAi: false }));
     this.playPopupEl.querySelector("#play-join-code")?.addEventListener("click", () => {
       const input = this.playPopupEl.querySelector("#menu-join-code") as HTMLInputElement | null;
       const code = input?.value.trim().toUpperCase() ?? "";
       if (code.length >= 4) {
-        launch({ mode: "ffa", arenaId: this.selectedArena, isPrivate: true, roomCode: code });
+        launch({ mode: this.privateMatchMode, arenaId: this.selectedArena, isPrivate: true, roomCode: code, offlineAi: false });
       }
     });
   }
@@ -601,13 +757,30 @@ export class MainMenu {
           <div class="panel-sub">EVERYTHING A NEW DRIVER NEEDS TO KNOW · SURVIVE. DESTROY. DOMINATE.</div>
 
           <div class="howto-grid">
-            <div class="howto-card">
-              <div class="panel-label">1. OBJECTIVE &amp; QUICK START</div>
-              <p class="howto-text"><strong>IRON DRIFT</strong> is a fast-paced 3D multiplayer vehicular combat game. Pick a vehicle in <strong>GARAGE</strong>, deploy to one of 4 arenas via <strong>PLAY</strong> (or test offline in <strong>SOLO PRACTICE</strong>), drift to charge your boost, collect weapon pickups, ram or shoot enemies, and avoid the central arena hazard. <strong>Kills = +${MATCH_CONSTANTS.KILL_SCORE} pts</strong>, <strong>Assists = +${MATCH_CONSTANTS.ASSIST_SCORE} pts</strong> (6s window).</p>
+            <div class="howto-card howto-wide">
+              <div class="panel-label">1. QUICK START — VS AI (OFFLINE) VS ONLINE MULTIPLAYER</div>
+              <p class="howto-text"><strong>IRON DRIFT</strong> is a high-speed 3D vehicular combat game across <strong>4 arenas</strong>, <strong>5 game modes</strong>, and <strong>7 vehicles</strong>. Click <strong>PLAY NOW</strong> on the Home screen to open the <strong>DEPLOY TO ARENA</strong> popup:</p>
+              <ul class="howto-list" style="margin-top:6px">
+                <li><strong>VS AI (OFFLINE) — Default, Works Anytime:</strong> Battle <strong>5 smart AI drivers</strong> in a full 6-car match across <em>Free For All</em>, <em>3v3 Team Deathmatch</em>, <em>Core Control</em>, <em>Last Car Standing</em>, <em>Chaos Rush</em>, and <em>Events</em> — <strong>no server required!</strong> AI drivers drift, boost, dodge walls/bunkers/furnace, grab pickups, shoot autocannons, fire rockets/mines/EMP, and trigger signature abilities.</li>
+                <li><strong>ONLINE MULTIPLAYER:</strong> Switch the toggle at the top of the Deploy popup to <strong>ONLINE MULTIPLAYER</strong> for real-player matches, <strong>Ranked FFA</strong> (Elo/MMR — always online), and <strong>Private Rooms</strong>. A live badge shows <strong>SERVER ONLINE</strong> / <strong>SERVER OFFLINE</strong>.</li>
+                <li><strong>Server Offline Protection:</strong> If you click an online mode while the multiplayer server is offline, the game never drops you onto a frozen car — instead an inline notice appears with <strong>PLAY VS AI OFFLINE</strong> (launches that exact mode &amp; map instantly against AI) or <strong>RETRY SERVER</strong>.</li>
+                <li><strong>Solo Practice Sandbox:</strong> Free-roam arena firing range with 2 stationary test rigs, instant weapon testing, and <kbd>F</kbd> to trigger the central hazard immediately.</li>
+                <li><strong>Launch Sequence:</strong> Every match starts with a rolling corrugated garage shutter emitting grinding sparks, followed by a floating 3D <strong>3 → 2 → 1 → BEGIN</strong> countdown.</li>
+              </ul>
+            </div>
+
+            <div class="howto-card howto-wide">
+              <div class="panel-label">2. PRIVATE ROOMS, ROOM CODES &amp; INVITE LINKS (PLAY WITH FRIENDS)</div>
+              <ul class="howto-list">
+                <li><strong>Host a Private Match:</strong> Open <strong>PLAY NOW</strong>, pick your <strong>Arena Map</strong>, pick your <strong>Mode</strong> in the <em>Private Match</em> dropdown (FFA, 3v3 TDM, Core Control, Last Car Standing, or Chaos Rush), and click <strong>CREATE ROOM</strong>.</li>
+                <li><strong>Share Code or One-Click Link:</strong> Inside the waiting lobby you will see your 6-character <strong>Room Code</strong> (example: <code>IRON42</code>) plus <strong>COPY CODE</strong> and <strong>COPY INVITE LINK</strong> (<code>?join=CODE</code>).</li>
+                <li><strong>Join From Any Map or Mode:</strong> Friends can either paste the code into <strong>ROOM CODE → JOIN</strong> or open the invite link directly in their browser — the server resolves the exact room automatically so everyone lands in the <strong>same arena &amp; mode</strong> (never an empty duplicate room!).</li>
+                <li><strong>Start &amp; Hosting Note:</strong> Players click <strong>READY</strong> (auto-starts when all connected players are ready) or the host clicks <strong>START MATCH</strong>. When running locally, start both web and server with <code>corepack pnpm dev</code> (port <code>5173</code> + port <code>2567</code>). To invite friends over the open internet, deploy <code>apps/server</code> (via <code>Dockerfile.server</code>) and point <code>VITE_SERVER_WS_URL</code> / <code>VITE_SERVER_HTTP_URL</code> to it.</li>
+              </ul>
             </div>
 
             <div class="howto-card">
-              <div class="panel-label">2. CONTROLS — DESKTOP</div>
+              <div class="panel-label">3. CONTROLS — DESKTOP</div>
               <div class="howto-kv">
                 <span><kbd>W</kbd>/<kbd>A</kbd>/<kbd>S</kbd>/<kbd>D</kbd></span><span>Accelerate / Steer / Brake &amp; Reverse</span>
                 <span><kbd>SPACE</kbd></span><span>Drift (sharper turn + builds Boost)</span>
@@ -616,25 +789,19 @@ export class MainMenu {
                 <span><kbd>RMB</kbd> or <kbd>E</kbd></span><span>Use Equipped Special Pickup Weapon</span>
                 <span><kbd>Q</kbd></span><span>Activate Vehicle Signature Ability</span>
                 <span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></span><span>Quick-swap Viper / Bruiser / Titan</span>
-                <span><kbd>F</kbd></span><span>Trigger Furnace Hazard immediately (Solo)</span>
-                <span><kbd>M</kbd> / <kbd>ESC</kbd></span><span>Mute Audio / Pause Menu</span>
+                <span><kbd>F</kbd></span><span>Trigger Furnace Hazard immediately (Solo Practice)</span>
+                <span><kbd>M</kbd> / <kbd>ESC</kbd></span><span>Mute Audio / Pause Menu (Close Popups)</span>
                 <span><kbd>TAB</kbd> / <kbd>←</kbd><kbd>→</kbd></span><span>Cycle target (Spectator Mode)</span>
               </div>
             </div>
 
             <div class="howto-card">
-              <div class="panel-label">3. CONTROLS — MOBILE &amp; TABLET</div>
-              <p class="howto-text">Hold your device in <strong>landscape</strong>. Touch anywhere on the left half for the <strong>floating thumb joystick</strong> (push up = gas, pull down = brake/reverse, left/right = steer). Use independent multi-touch buttons on the right for <strong>FIRE</strong>, <strong>SPEC</strong> (pickup), <strong>ABIL</strong> (signature), <strong>BST</strong> (boost), and <strong>DRFT</strong> (drift). Open <strong>SETTINGS</strong> to enable <em>Auto-Accelerate</em>, <em>Left-Handed Mirror</em>, sensitivity, button size, and opacity.</p>
-            </div>
-
-            <div class="howto-card">
-              <div class="panel-label">4. DRIVING, DRIFT, BOOST &amp; RAMMING</div>
+              <div class="panel-label">4. CONTROLS — MOBILE, AUDIO &amp; DRIVING</div>
               <ul class="howto-list">
-                <li><strong>Drift to Charge Boost:</strong> Hold <kbd>SPACE</kbd> while driving above <strong>${PHYSICS_CONSTANTS.DRIFT_BOOST_MIN_SPEED} m/s</strong> to slide sideways and generate <strong>+${PHYSICS_CONSTANTS.DRIFT_BOOST_GEN_PER_SEC} boost/sec</strong>.</li>
-                <li><strong>Boost:</strong> Hold <kbd>SHIFT</kbd> to consume <strong>${PHYSICS_CONSTANTS.BOOST_CONSUMPTION_PER_SEC} boost/sec</strong> for <strong>${PHYSICS_CONSTANTS.BOOST_ACCEL_MULTIPLIER}×</strong> acceleration and top boost speed.</li>
-                <li><strong>Boost Pads:</strong> East &amp; West glowing cyan floor strips refill <strong>+32 boost</strong> and launch you forward.</li>
-                <li><strong>Ramming Damage:</strong> Closing speed above <strong>${PHYSICS_CONSTANTS.RAM_MIN_CLOSING_SPEED} m/s</strong> triggers heavy bumper damage: <code>(speed - 10) × 1.8 × Ram Multiplier</code>. Heavier rigs shove lighter cars farther!</li>
-                <li><strong>Every Obstacle Is Solid:</strong> Perimeter walls, bunkers, raised deck curbs, ramp guardrails, concrete Jersey barriers, oil drums, beacon posts, floodlights, and boulders all collide solidly.</li>
+                <li><strong>Mobile / Tablet (Landscape):</strong> Left half = <strong>floating thumb joystick</strong>; right half = multi-touch <strong>FIRE</strong>, <strong>SPEC</strong>, <strong>ABIL</strong>, <strong>BST</strong>, and <strong>DRFT</strong> buttons. Configure <em>Auto-Accelerate</em>, <em>Left-Handed Mirror</em>, sensitivity &amp; size in <strong>SETTINGS</strong>.</li>
+                <li><strong>Menu Rock Music:</strong> Toggle the original looping hard-rock soundtrack with <strong>ROCK ON / MUSIC OFF</strong> in the top bar — it pauses automatically inside arenas and resumes in the menu.</li>
+                <li><strong>Drift &amp; Boost:</strong> Hold <kbd>SPACE</kbd> above <strong>${PHYSICS_CONSTANTS.DRIFT_BOOST_MIN_SPEED} m/s</strong> to build <strong>+${PHYSICS_CONSTANTS.DRIFT_BOOST_GEN_PER_SEC} boost/sec</strong>. Hold <kbd>SHIFT</kbd> for <strong>${PHYSICS_CONSTANTS.BOOST_ACCEL_MULTIPLIER}×</strong> acceleration. East &amp; West glowing cyan pads grant <strong>+32 boost</strong> and a speed surge.</li>
+                <li><strong>Ramming &amp; Solid Obstacles:</strong> Closing speed above <strong>${PHYSICS_CONSTANTS.RAM_MIN_CLOSING_SPEED} m/s</strong> deals bumper damage: <code>(speed - 10) × 1.8 × Ram Multiplier</code>. Walls, bunkers, ramp guardrails, Jersey barriers, oil drums, beacon posts, floodlights &amp; boulders all collide solidly.</li>
               </ul>
             </div>
 
@@ -680,7 +847,7 @@ export class MainMenu {
                   </tbody>
                 </table>
               </div>
-              <p class="howto-note">You can carry <strong>one special weapon</strong> at a time. Picking up a new glowing pad replaces your current slot. Pads respawn every <strong>${ARENA_CONSTANTS.PICKUP_RESPAWN_SECONDS}s</strong>.</p>
+              <p class="howto-note">Carry <strong>one special weapon</strong> at a time — grabbing a new pad replaces your slot and wraps your chassis in a color-matched <strong>power-up aura</strong>. Rockets &amp; landmines trigger multi-layer blasts, persistent scorch craters, concussion vibration, shrapnel, and progressive hood smoke (&lt;72% HP) / engine fire (&lt;42% HP). Pads respawn every <strong>${ARENA_CONSTANTS.PICKUP_RESPAWN_SECONDS}s</strong> (<strong>6s</strong> in Chaos Rush).</p>
             </div>
 
             <div class="howto-card howto-wide">
@@ -708,12 +875,12 @@ export class MainMenu {
             </div>
 
             <div class="howto-card">
-              <div class="panel-label">9. GARAGE, SOCIAL, PROGRESSION &amp; TIPS</div>
+              <div class="panel-label">9. GARAGE, PROGRESSION, SOCIAL &amp; SETTINGS</div>
               <ul class="howto-list">
-                <li><strong>Zero Pay-to-Win:</strong> Paint, wheels, decals, body kits, underglow &amp; exhaust flames are 100% visual cosmetics.</li>
-                <li><strong>Guest-First Persistence:</strong> No signup needed — edit your driver name in <strong>CAREER</strong> to track XP, account level, vehicle mastery, achievements, and match history.</li>
-                <li><strong>Play With Friends:</strong> Create a <strong>Private Room Code</strong>, form a 3-player <strong>Party</strong>, add friends, <strong>Spectate</strong> live games, or scrub match <strong>Replays</strong> in <strong>SOCIAL</strong>.</li>
-                <li><strong>Performance Tip:</strong> Switch between <strong>Low / Medium / High / Ultra</strong> graphics presets inside <strong>SETTINGS</strong> anytime for smooth 60 FPS on both desktop and mobile.</li>
+                <li><strong>100% Fair Cosmetics:</strong> Paint, wheels, decals, body kits, underglow &amp; exhaust flames in <strong>GARAGE</strong> provide zero competitive advantage.</li>
+                <li><strong>Guest-First Career &amp; Leaderboards:</strong> Edit your driver name in <strong>CAREER</strong> to track XP, level, mastery, achievements &amp; history. Ranked MMR climbs from <em>Iron</em> to <em>Apex</em> on <strong>LEADERBOARD</strong> (server + PostgreSQL required).</li>
+                <li><strong>Social Hub:</strong> Form 3-player <strong>Parties</strong>, manage friends, <strong>Spectate</strong> live public matches, and scrub match <strong>Replays</strong> in <strong>SOCIAL</strong>.</li>
+                <li><strong>Graphics Presets:</strong> Switch between <strong>Low / Medium / High / Ultra</strong> inside <strong>SETTINGS</strong> anytime for smooth 60 FPS on desktop &amp; mobile.</li>
               </ul>
             </div>
           </div>

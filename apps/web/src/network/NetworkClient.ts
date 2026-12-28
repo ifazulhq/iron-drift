@@ -182,7 +182,94 @@ export interface ConnectOptions {
 }
 
 const DEFAULT_WS_URL = `ws://localhost:${NETWORK_CONSTANTS.DEFAULT_SERVER_PORT}`;
+const DEFAULT_HTTP_URL = `http://localhost:${NETWORK_CONSTANTS.DEFAULT_SERVER_PORT}`;
 const RECONNECT_STORAGE_KEY = "iron_drift_reconnect_token";
+
+export interface RoomLookupDto {
+  readonly roomId: string;
+  readonly mode: GameMode;
+  readonly arenaId: ArenaId;
+  readonly isPrivate: boolean;
+  readonly isRanked: boolean;
+  readonly phase: string;
+  readonly playerCount: number;
+  readonly maxPlayers: number;
+  readonly spectatorCount: number;
+  readonly locked: boolean;
+}
+
+export function resolveServerHttpUrl(wsUrl?: string): string {
+  const explicit = import.meta.env.VITE_SERVER_HTTP_URL as string | undefined;
+  if (explicit && explicit.trim().length > 0) {
+    return explicit.trim().replace(/\/$/, "");
+  }
+  const targetWs = wsUrl ?? (import.meta.env.VITE_SERVER_WS_URL as string | undefined) ?? DEFAULT_WS_URL;
+  if (targetWs.startsWith("wss://")) return `https://${targetWs.slice(6)}`.replace(/\/$/, "");
+  if (targetWs.startsWith("ws://")) return `http://${targetWs.slice(5)}`.replace(/\/$/, "");
+  return DEFAULT_HTTP_URL;
+}
+
+/**
+ * Lightweight pre-flight health probe so the UI never dumps players onto a frozen
+ * Multiplayer scene when the local/remote Colyseus server is offline.
+ */
+export async function checkServerHealth(timeoutMs = 1500, httpUrl?: string): Promise<boolean> {
+  const base = (httpUrl ?? resolveServerHttpUrl()).replace(/\/$/, "");
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(`${base}/health`, {
+      method: "GET",
+      signal: controller.signal,
+      cache: "no-store"
+    });
+    return res.ok;
+  } catch {
+    return false;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+/**
+ * Resolves an exact private room code into its Colyseus roomId across any mode/arena
+ * so join-by-code never silently spawns a mismatched empty room.
+ */
+export async function lookupRoomByCode(
+  code: string,
+  httpUrl?: string
+): Promise<{ ok: true; room: RoomLookupDto } | { ok: false; error: string; offline?: boolean }> {
+  const normalized = code.trim().toUpperCase();
+  if (!/^[A-Z0-9]{4,8}$/.test(normalized)) {
+    return { ok: false, error: "Enter a valid 4–8 character room code." };
+  }
+  const base = (httpUrl ?? resolveServerHttpUrl()).replace(/\/$/, "");
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 3000);
+  try {
+    const res = await fetch(`${base}/api/rooms/by-code/${encodeURIComponent(normalized)}`, {
+      method: "GET",
+      signal: controller.signal,
+      cache: "no-store"
+    });
+    if (res.status === 404) {
+      return { ok: false, error: `Room code ${normalized} was not found or has ended.` };
+    }
+    if (!res.ok) {
+      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      return { ok: false, error: body.error ?? `Unable to look up room ${normalized}.` };
+    }
+    const body = (await res.json()) as { ok?: boolean; room?: RoomLookupDto };
+    if (!body.ok || !body.room) {
+      return { ok: false, error: `Room code ${normalized} was not found.` };
+    }
+    return { ok: true, room: body.room };
+  } catch {
+    return { ok: false, error: "Game server is offline or unreachable.", offline: true };
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
 
 export class NetworkClient {
   private readonly wsUrl: string;
@@ -244,6 +331,7 @@ export class NetworkClient {
           playerId: opts.playerId ?? ""
         });
       } else {
+        const normalizedCode = opts.roomCode?.trim().toUpperCase() ?? "";
         const payload = {
           displayName: opts.displayName,
           vehicleId: opts.vehicleId,
@@ -251,12 +339,33 @@ export class NetworkClient {
           arenaId: opts.arenaId ?? "foundry_pit",
           isPrivate: Boolean(opts.isPrivate),
           isRanked: Boolean(opts.isRanked),
-          roomCode: opts.roomCode?.trim().toUpperCase() ?? "",
+          roomCode: normalizedCode,
           playerId: opts.playerId ?? ""
         };
-        room = opts.isPrivate && !opts.roomCode
-          ? await this.client.create<RawArenaState>("arena", payload)
-          : await this.client.joinOrCreate<RawArenaState>("arena", payload);
+        if (normalizedCode && !opts.roomId) {
+          const lookup = await lookupRoomByCode(normalizedCode, resolveServerHttpUrl(this.wsUrl));
+          if (!lookup.ok) {
+            this.setStatus("ERROR", lookup.error);
+            return false;
+          }
+          if (lookup.room.locked || lookup.room.playerCount >= lookup.room.maxPlayers) {
+            this.setStatus("ERROR", `Room ${normalizedCode} is full.`);
+            return false;
+          }
+          room = await this.client.joinById<RawArenaState>(lookup.room.roomId, {
+            ...payload,
+            mode: lookup.room.mode,
+            arenaId: lookup.room.arenaId,
+            isPrivate: lookup.room.isPrivate,
+            isRanked: lookup.room.isRanked
+          });
+        } else if (opts.roomId) {
+          room = await this.client.joinById<RawArenaState>(opts.roomId, payload);
+        } else {
+          room = opts.isPrivate
+            ? await this.client.create<RawArenaState>("arena", payload)
+            : await this.client.joinOrCreate<RawArenaState>("arena", payload);
+        }
       }
       this.attachRoom(room);
       return true;

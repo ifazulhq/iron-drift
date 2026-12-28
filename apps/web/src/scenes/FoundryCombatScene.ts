@@ -4,11 +4,13 @@ import {
   ABILITY_CONFIGS,
   BoostPadTracker,
   CollisionCooldownTracker,
+  CoreControlTracker,
   DynamicEventController,
   FOUNDRY_CAMERA_OBSTACLES,
   FOUNDRY_PIT_LAYOUT,
   FurnaceStateMachine,
   MATCH_CONSTANTS,
+  MatchLifecycleController,
   PickupManager,
   SHOCK_RAM_DAMAGE_MULTIPLIER,
   VEHICLE_IDS,
@@ -16,12 +18,17 @@ import {
   WeaponSystem,
   activateSignatureAbility,
   applyDamage,
+  assignBalancedTeam,
+  buildMatchResults,
   calculateRamDamage,
+  computeAiInput,
+  computeTeamScores,
   createCombatState,
   createEmptyInput,
   createSimulationScratch,
   createVehicleState,
   getArenaConfig,
+  getModeRuleset,
   getVehicleConfig,
   resetCombatState,
   resetVehicleState,
@@ -32,10 +39,16 @@ import {
   selectFarthestSafeSpawn,
   stepCombatTimers,
   stepVehicleSimulation,
+  type AiActorSnapshot,
   type ArenaBounds,
   type ArenaId,
   type CombatActor,
   type FurnacePhase,
+  type GameMode,
+  type MatchPhase,
+  type MatchParticipantSummary,
+  type MatchResultsSummary,
+  type TeamId,
   type VehicleCombatState,
   type VehicleDefinition,
   type VehicleId,
@@ -81,14 +94,33 @@ import { CombatVfxPool, getWeaponVisualAccentHex } from "../combat/CombatVfxPool
 export interface TargetStatusSnapshot {
   readonly id: string;
   readonly label: string;
+  readonly team: TeamId;
   readonly hp: number;
   readonly maxHp: number;
   readonly alive: boolean;
   readonly slowed: boolean;
+  readonly score: number;
+  readonly kills: number;
+  readonly deaths: number;
+  readonly isLocal: boolean;
+}
+
+export interface FoundrySceneOptions {
+  readonly mode?: GameMode;
+  readonly isVsAi?: boolean;
+  readonly displayName?: string;
+  readonly onTogglePause?: () => void;
 }
 
 export interface CombatTelemetry {
   readonly arenaId: ArenaId;
+  readonly isVsAi: boolean;
+  readonly mode: GameMode;
+  readonly phase: MatchPhase;
+  readonly matchTimeRemaining: number;
+  readonly teamAlphaScore: number;
+  readonly teamBravoScore: number;
+  readonly results: MatchResultsSummary | null;
   readonly vehicleId: VehicleId;
   readonly displayName: string;
   readonly role: string;
@@ -101,6 +133,8 @@ export interface CombatTelemetry {
   readonly alive: boolean;
   readonly score: number;
   readonly kills: number;
+  readonly deaths: number;
+  readonly assists: number;
   readonly specialWeapon: WeaponId | null;
   readonly specialWeaponName: string;
   readonly abilityName: string;
@@ -134,14 +168,28 @@ const CAMERA_BOUNDS: ArenaBounds = {
   halfDepth: FOUNDRY_PIT_LAYOUT.apothem - 0.5
 };
 
+const AI_ROSTER: ReadonlyArray<{ id: string; label: string; vehicleId: VehicleId }> = [
+  { id: "bot-viper", label: "VIPER AI", vehicleId: "viper" },
+  { id: "bot-titan", label: "TITAN AI", vehicleId: "titan" },
+  { id: "bot-raptor", label: "RAPTOR AI", vehicleId: "raptor" },
+  { id: "bot-phantom", label: "PHANTOM AI", vehicleId: "phantom" },
+  { id: "bot-havoc", label: "HAVOC AI", vehicleId: "havoc" }
+];
+
 interface CombatEntityRig {
   id: string;
   label: string;
+  team: TeamId;
   config: VehicleDefinition;
   physics: VehicleSimState;
   combat: VehicleCombatState;
   visual: VehicleVisual;
   isPlayer: boolean;
+  score: number;
+  kills: number;
+  deaths: number;
+  assists: number;
+  damageDealt: number;
   respawnTimer: number;
   spawnX: number;
   spawnZ: number;
@@ -158,6 +206,10 @@ export class FoundryCombatScene {
   private readonly app: pc.Application;
   private readonly assetLoader: AssetLoader;
   private readonly arenaId: ArenaId;
+  private readonly mode: GameMode;
+  private readonly isVsAi: boolean;
+  private readonly playerDisplayName: string;
+  private readonly onTogglePause?: () => void;
   private readonly rendererType: string;
   private envAtlasTex: pc.Texture | null = null;
   private skyboxTex: pc.Texture | null = null;
@@ -184,6 +236,9 @@ export class FoundryCombatScene {
   private readonly boostPads = new BoostPadTracker();
   private readonly furnace = new FurnaceStateMachine();
   private readonly dynamicEvents: DynamicEventController;
+  private lifecycle: MatchLifecycleController;
+  private readonly coreControl = new CoreControlTracker();
+  private matchResults: MatchResultsSummary | null = null;
   private readonly adaptiveQuality = new AdaptiveQualityScaler(
     typeof window !== "undefined" ? Math.min(2.0, Math.max(1.0, window.devicePixelRatio || 1)) : 1.0
   );
@@ -198,6 +253,8 @@ export class FoundryCombatScene {
   private hitStopTimer = 0;
   private score = 0;
   private kills = 0;
+  private deaths = 0;
+  private assists = 0;
   private lastImpactSpeed = 0;
   private impactFlashTimer = 0;
   private hitMarkerTimer = 0;
@@ -218,10 +275,20 @@ export class FoundryCombatScene {
   constructor(
     canvas: HTMLCanvasElement,
     onTelemetry: (telemetry: CombatTelemetry) => void,
-    arenaId: ArenaId = "foundry_pit"
+    arenaId: ArenaId = "foundry_pit",
+    options: FoundrySceneOptions = {}
   ) {
     this.onTelemetry = onTelemetry;
     this.arenaId = arenaId;
+    this.mode = options.mode ?? "ffa";
+    this.isVsAi = Boolean(options.isVsAi);
+    this.playerDisplayName = options.displayName?.trim() || "PLAYER";
+    this.onTogglePause = options.onTogglePause;
+    this.lifecycle = new MatchLifecycleController(this.mode);
+    if (this.isVsAi) {
+      this.lifecycle.transitionTo("COUNTDOWN");
+      this.lifecycle.transitionTo("ACTIVE");
+    }
 
     const app = new pc.Application(canvas, {
       graphicsDeviceOptions: {
@@ -244,8 +311,10 @@ export class FoundryCombatScene {
     window.addEventListener("resize", this.onResize);
 
     this.onFurnaceKey = (event: KeyboardEvent) => {
-      if (event.code === "KeyF" && !event.repeat) {
+      if (event.code === "KeyF" && !event.repeat && !this.isVsAi) {
         this.triggerFurnaceWarning();
+      } else if (event.code === "Escape" && !event.repeat) {
+        this.onTogglePause?.();
       }
     };
     window.addEventListener("keydown", this.onFurnaceKey);
@@ -362,23 +431,41 @@ export class FoundryCombatScene {
     });
 
     const spawn = FOUNDRY_PIT_LAYOUT.spawnPoints[0];
+    const existingTeams: TeamId[] = [];
+    const playerTeam = this.isVsAi ? assignBalancedTeam(this.mode, existingTeams) : "none";
+    existingTeams.push(playerTeam);
     this.playerRig = this.createRig(
       "player",
-      "PLAYER",
+      this.playerDisplayName,
       "bruiser",
       spawn?.x ?? 0,
       spawn?.z ?? 52,
       spawn?.yaw ?? 0,
-      true
+      true,
+      playerTeam
     );
     // Equip a starter homing rocket so special weapons are testable right away
     this.playerRig.combat.specialWeapon = "homing_rocket";
 
-    // Park 2 target hulls at visible mid-arena combat lanes
-    this.targetRigs.push(
-      this.createRig("target-viper", "VIPER BOT", "viper", -14, 24, Math.PI * 0.15, false),
-      this.createRig("target-titan", "TITAN BOT", "titan", 16, 18, -Math.PI * 0.25, false)
-    );
+    if (this.isVsAi) {
+      // Fill the remaining 5 slots of a full 6-car match with AI drivers from shared AiDriver
+      for (let i = 0; i < AI_ROSTER.length; i++) {
+        const entry = AI_ROSTER[i];
+        const sp = FOUNDRY_PIT_LAYOUT.spawnPoints[(i + 1) % FOUNDRY_PIT_LAYOUT.spawnPoints.length];
+        if (!entry || !sp) continue;
+        const botTeam = assignBalancedTeam(this.mode, existingTeams);
+        existingTeams.push(botTeam);
+        this.targetRigs.push(
+          this.createRig(entry.id, entry.label, entry.vehicleId, sp.x, sp.z, sp.yaw, false, botTeam)
+        );
+      }
+    } else {
+      // Solo Practice sandbox: 2 parked target hulls at visible mid-arena combat lanes
+      this.targetRigs.push(
+        this.createRig("target-viper", "VIPER BOT", "viper", -14, 24, Math.PI * 0.15, false, "none"),
+        this.createRig("target-titan", "TITAN BOT", "titan", 16, 18, -Math.PI * 0.25, false, "none")
+      );
+    }
 
     this.chaseCamera.snapTo(this.playerRig.physics, this.playerRig.config);
     const arenaHdriId = getArenaHdriAssetId(this.arenaId);
@@ -410,7 +497,8 @@ export class FoundryCombatScene {
     x: number,
     z: number,
     yaw: number,
-    isPlayer: boolean
+    isPlayer: boolean,
+    team: TeamId = "none"
   ): CombatEntityRig {
     const config = getVehicleConfig(vehicleId);
     const y = sampleFoundryElevation(x, z);
@@ -426,16 +514,61 @@ export class FoundryCombatScene {
     return {
       id,
       label,
+      team,
       config,
       physics,
       combat,
       visual,
       isPlayer,
+      score: 0,
+      kills: 0,
+      deaths: 0,
+      assists: 0,
+      damageDealt: 0,
       respawnTimer: 0,
       spawnX: x,
       spawnZ: z,
       spawnYaw: yaw
     };
+  }
+
+  private areFriendly(idA: string | null, idB: string | null): boolean {
+    if (!this.isVsAi || !getModeRuleset(this.mode).teamBased || !idA || !idB || idA === idB) {
+      return false;
+    }
+    const a = this.findRig(idA);
+    const b = this.findRig(idB);
+    if (!a || !b) return false;
+    return a.team !== "none" && a.team === b.team;
+  }
+
+  private buildParticipants(): MatchParticipantSummary[] {
+    const allRigs = [this.playerRig, ...this.targetRigs];
+    return allRigs.map((r) => ({
+      sessionId: r.id,
+      displayName: r.label,
+      vehicleId: r.config.id,
+      team: r.team,
+      score: r.score,
+      kills: r.kills,
+      deaths: r.deaths,
+      assists: r.assists,
+      damageDealt: Math.round(r.damageDealt),
+      alive: r.combat.alive,
+      hp: Math.round(r.combat.hp)
+    }));
+  }
+
+  private buildAiSnapshots(): AiActorSnapshot[] {
+    const allRigs = [this.playerRig, ...this.targetRigs];
+    return allRigs.map((r) => ({
+      id: r.id,
+      team: r.team,
+      physics: r.physics,
+      combat: r.combat,
+      config: r.config,
+      collisionRadius: r.config.dimensions.collisionRadius
+    }));
   }
 
   private getActors(): CombatActor[] {
@@ -517,7 +650,8 @@ export class FoundryCombatScene {
       this.chaseCamera.addConcussion(exp.kind === "emp" ? 1.05 : 1.15, exp.kind === "emp" ? 6.5 : 5.5, 0.48);
     }
     for (const hit of res.hits) {
-      this.handleCombatHit(hit.targetId, hit.attackerId, hit.damage, hit.eliminated);
+      if (this.areFriendly(hit.attackerId, hit.targetId)) continue;
+      this.handleCombatHit(hit.targetId, hit.attackerId, hit.damage, hit.eliminated, hit.assistIds);
     }
   }
 
@@ -547,11 +681,21 @@ export class FoundryCombatScene {
     resetCombatState(this.playerRig.combat, this.playerRig.config.maxHp, 0);
     this.playerRig.combat.specialWeapon = "homing_rocket";
     this.playerRig.respawnTimer = 0;
+    this.playerRig.score = 0;
+    this.playerRig.kills = 0;
+    this.playerRig.deaths = 0;
+    this.playerRig.assists = 0;
+    this.playerRig.damageDealt = 0;
 
     for (const t of this.targetRigs) {
       resetVehicleState(t.physics, t.config, t.spawnX, 0, t.spawnZ, t.spawnYaw);
       resetCombatState(t.combat, t.config.maxHp, 0);
       t.respawnTimer = 0;
+      t.score = 0;
+      t.kills = 0;
+      t.deaths = 0;
+      t.assists = 0;
+      t.damageDealt = 0;
       t.visual.sync(t.physics, false, 0);
     }
 
@@ -559,15 +703,29 @@ export class FoundryCombatScene {
     this.pickups.reset();
     this.furnace.reset();
     this.dynamicEvents.reset();
+    this.coreControl.reset();
     this.boostPads.clear();
     this.skidMarks.clear();
     this.cooldowns.clear();
+    this.matchResults = null;
+    if (this.isVsAi) {
+      const fresh = new MatchLifecycleController(this.mode);
+      fresh.transitionTo("COUNTDOWN");
+      fresh.transitionTo("ACTIVE");
+      this.lifecycle = fresh;
+    }
     this.score = 0;
     this.kills = 0;
+    this.deaths = 0;
+    this.assists = 0;
     this.killFeedText = null;
     this.killFeedTimer = 0;
     this.hitStopTimer = 0;
     this.chaseCamera.snapTo(this.playerRig.physics, this.playerRig.config);
+  }
+
+  requestRematch(): void {
+    this.resetScene();
   }
 
   toggleMute(): boolean {
@@ -623,8 +781,16 @@ export class FoundryCombatScene {
     targetId: string,
     attackerId: string | null,
     damage: number,
-    eliminated: boolean
+    eliminated: boolean,
+    assistIds: readonly string[] = []
   ): void {
+    const attackerRig = attackerId ? this.findRig(attackerId) : undefined;
+    const victimRig = this.findRig(targetId);
+
+    if (attackerRig && attackerId !== targetId && damage > 0) {
+      attackerRig.damageDealt += damage;
+    }
+
     if (attackerId === "player" && targetId !== "player" && damage > 0) {
       this.hitMarkerTimer = 0.16;
       this.combatAudio.playHitMarker();
@@ -634,38 +800,71 @@ export class FoundryCombatScene {
       this.chaseCamera.addConcussion(Math.min(1.25, 0.25 + damage / 32), Math.min(5.0, damage / 10), 0.32);
     }
     if (damage > 0) {
-      const hitRig = this.findRig(targetId);
-      hitRig?.visual.triggerHitJolt(Math.min(1.4, 0.45 + damage / 28));
+      victimRig?.visual.triggerHitJolt(Math.min(1.4, 0.45 + damage / 28));
     }
 
-    if (eliminated) {
+    if (!eliminated) return;
+
+    const scoreMult = this.isVsAi ? getModeRuleset(this.mode).killScoreMultiplier : 1.0;
+    if (victimRig) {
+      victimRig.deaths++;
+      victimRig.respawnTimer =
+        !this.isVsAi || this.lifecycle.respawnsAllowed ? MATCH_CONSTANTS.RESPAWN_DELAY_SECONDS : 9999;
+      if (victimRig.isPlayer) this.deaths++;
+      this.vfx.spawnExplosion({
+        kind: "vehicle_wreck",
+        x: victimRig.physics.x,
+        y: victimRig.physics.y + 1,
+        z: victimRig.physics.z,
+        radius: 6.5,
+        ownerId: attackerId
+      });
+    }
+
+    if (attackerRig && attackerId !== targetId) {
+      attackerRig.kills++;
+      attackerRig.score += Math.round(MATCH_CONSTANTS.KILL_SCORE * scoreMult);
+      if (attackerRig.isPlayer) {
+        this.kills = attackerRig.kills;
+        this.score = attackerRig.score;
+      }
+    }
+
+    for (const aId of assistIds) {
+      const helper = this.findRig(aId);
+      if (helper) {
+        helper.assists++;
+        helper.score += Math.round(MATCH_CONSTANTS.ASSIST_SCORE * scoreMult);
+        if (helper.isPlayer) {
+          this.assists = helper.assists;
+          this.score = helper.score;
+        }
+      }
+    }
+
+    const wreckDist = victimRig
+      ? Math.hypot(victimRig.physics.x - this.playerRig.physics.x, victimRig.physics.z - this.playerRig.physics.z)
+      : 0;
+    const wreckAtten = Math.max(0.2, 1 - wreckDist / 68);
+    if (attackerId === "player" || targetId === "player" || wreckDist < 42) {
       this.combatAudio.playExplosion(true);
-      this.chaseCamera.addConcussion(1.75, 7.8, 0.72);
-      this.hitStopTimer = 0.05; // Brief commercial hit-stop punch on kill
+      this.chaseCamera.addConcussion(1.65 * wreckAtten, 7.2 * wreckAtten, 0.65 * wreckAtten);
+    }
 
-      const rig = this.findRig(targetId);
-      if (rig) {
-        rig.respawnTimer = MATCH_CONSTANTS.RESPAWN_DELAY_SECONDS;
-        this.vfx.spawnExplosion({
-          kind: "vehicle_wreck",
-          x: rig.physics.x,
-          y: rig.physics.y + 1,
-          z: rig.physics.z,
-          radius: 6.5,
-          ownerId: attackerId
-        });
-      }
-
-      if (attackerId === "player" && targetId !== "player") {
-        this.kills++;
-        this.score += MATCH_CONSTANTS.KILL_SCORE;
-        this.combatAudio.playKillConfirm();
-        this.killFeedText = `ELIMINATED ${rig?.label ?? targetId.toUpperCase()} +${MATCH_CONSTANTS.KILL_SCORE}`;
-        this.killFeedTimer = 3.0;
-      } else if (targetId === "player") {
-        this.killFeedText = "VEHICLE DESTROYED — RESPAWNING";
-        this.killFeedTimer = 3.0;
-      }
+    if (attackerId === "player" && targetId !== "player") {
+      this.hitStopTimer = 0.05;
+      this.combatAudio.playKillConfirm();
+      this.killFeedText = `ELIMINATED ${victimRig?.label ?? targetId.toUpperCase()} +${Math.round(MATCH_CONSTANTS.KILL_SCORE * scoreMult)}`;
+      this.killFeedTimer = 3.0;
+    } else if (targetId === "player") {
+      this.killFeedText =
+        this.isVsAi && !this.lifecycle.respawnsAllowed
+          ? "ELIMINATED — NO RESPAWN"
+          : `${attackerRig?.label ?? "ARENA"} KO'D YOU — RESPAWNING`;
+      this.killFeedTimer = 3.0;
+    } else if (this.isVsAi && victimRig) {
+      this.killFeedText = `${attackerRig?.label ?? "ARENA"} → ${victimRig.label}`;
+      this.killFeedTimer = 2.6;
     }
   }
 
@@ -695,19 +894,37 @@ export class FoundryCombatScene {
   }
 
   private stepFixedPhysics(dt: number): void {
+    if (this.isVsAi && this.lifecycle.phase === "RESULTS") {
+      return;
+    }
+
     this.simTime += dt;
     const allRigs = [this.playerRig, ...this.targetRigs];
+    const modeRules = getModeRuleset(this.mode);
+    const respawnsAllowed = !this.isVsAi || this.lifecycle.respawnsAllowed;
+    const pickupRespawnSec = this.isVsAi ? modeRules.pickupRespawnSec : 12;
+
+    if (this.isVsAi) {
+      const lcRes = this.lifecycle.step(dt, this.buildParticipants());
+      if (lcRes.transitioned && lcRes.to === "RESULTS" && lcRes.results) {
+        this.matchResults = lcRes.results;
+        return;
+      }
+    }
 
     // Step combat timers & auto-respawn
     for (const rig of allRigs) {
       stepCombatTimers(rig.combat, dt, this.simTime);
       rig.physics.hp = rig.combat.hp;
+      if (this.isVsAi && modeRules.boostRegenMultiplier > 1 && rig.combat.alive && !rig.physics.isBoosting) {
+        rig.physics.boost = Math.min(100, rig.physics.boost + 3.2 * (modeRules.boostRegenMultiplier - 1) * dt);
+      }
 
-      if (!rig.combat.alive) {
+      if (!rig.combat.alive && respawnsAllowed) {
         rig.respawnTimer -= dt;
         if (rig.respawnTimer <= 0) {
           const enemies = allRigs
-            .filter((o) => o.id !== rig.id && o.combat.alive)
+            .filter((o) => o.id !== rig.id && o.combat.alive && !this.areFriendly(rig.id, o.id))
             .map((o) => ({ x: o.physics.x, z: o.physics.z }));
           const sp = selectFarthestSafeSpawn(enemies);
           resetVehicleState(rig.physics, rig.config, sp.x, sp.y, sp.z, sp.yaw);
@@ -726,8 +943,8 @@ export class FoundryCombatScene {
 
     // Player movement & primary firing
     const currentInput = this.input.sample();
-    // Step dynamic patrolling blast-shield barriers (1:1 parity with authoritative server)
     const dynamicSnap = this.dynamicEvents.step(dt);
+    const fStatusNow = this.furnace.getStatus();
 
     if (this.playerRig.combat.alive) {
       const slowMult = this.playerRig.combat.slowFactor;
@@ -781,7 +998,12 @@ export class FoundryCombatScene {
         this.chaseCamera.addShake(0.22);
       }
 
-      const picked = this.pickups.tryCollect(this.playerRig.physics, this.playerRig.combat);
+      const picked = this.pickups.tryCollect(
+        this.playerRig.physics,
+        this.playerRig.combat,
+        undefined,
+        pickupRespawnSec
+      );
       if (picked) {
         const claimedWeapon = this.playerRig.combat.specialWeapon ?? picked.weaponId;
         this.combatAudio.playPickup();
@@ -791,49 +1013,147 @@ export class FoundryCombatScene {
       }
     }
 
-    // Target vehicles & ramming combat
-    for (const dummy of this.targetRigs) {
-      if (dummy.combat.alive) {
-        stepVehicleSimulation(dummy.physics, this.dummyInput, dummy.config, dt, this.scratch);
-        this.stepVerticalKnockup(dummy, dt);
+    // AI / Target vehicles driven by shared AiDriver in VS AI mode
+    const aiSnapshots = this.isVsAi ? this.buildAiSnapshots() : [];
+    const combatActors = this.getActors();
 
-        if (this.playerRig.combat.alive) {
-          const vHit = resolveVehicleCollision(
-            this.playerRig.physics,
-            this.playerRig.config,
-            dummy.physics,
-            dummy.config,
-            this.simTime,
-            this.cooldowns
-          );
-          if (vHit) {
-            this.recordImpact(vHit.closingSpeed);
-            const shockBonus = this.playerRig.combat.shockRamActive
-              ? SHOCK_RAM_DAMAGE_MULTIPLIER
-              : 1.0;
-            const ramDmg =
-              calculateRamDamage(vHit.closingSpeed, this.playerRig.config.ramMultiplier) *
-              shockBonus;
-            if (ramDmg > 0) {
-              const dmgRes = applyDamage(dummy.combat, ramDmg, "ram", "player", this.simTime);
-              dummy.physics.hp = dummy.combat.hp;
-              this.handleCombatHit(dummy.id, "player", dmgRes.applied, dmgRes.eliminated);
+    for (let ti = 0; ti < this.targetRigs.length; ti++) {
+      const bot = this.targetRigs[ti];
+      if (!bot || !bot.combat.alive) continue;
+
+      let botInput = this.dummyInput;
+      if (this.isVsAi) {
+        const snap = aiSnapshots[ti + 1];
+        if (snap) {
+          const decision = computeAiInput({
+            actor: snap,
+            allActors: aiSnapshots,
+            pickups: this.pickups.pickups,
+            furnaceActive: fStatusNow.phase === "ACTIVE",
+            furnaceWarning: fStatusNow.phase === "WARNING",
+            mode: this.mode,
+            arenaId: this.arenaId,
+            simTime: this.simTime,
+            difficulty: "normal"
+          });
+          botInput = decision.input;
+
+          const botActor = combatActors[ti + 1];
+          if (botActor && decision.firePrimary) {
+            this.weapons.fireAutocannon(botActor);
+          }
+          if (botActor && decision.fireSpecial) {
+            const spRes = this.weapons.fireSpecial(botActor, combatActors, this.simTime);
+            if (spRes.activated) {
+              if (spRes.weapon === "nano_repair") {
+                bot.visual.triggerPowerUpAura("#2CEB7A", 1.25);
+              }
+              for (const exp of spRes.explosions) {
+                this.vfx.spawnExplosion(exp);
+              }
+              for (const hit of spRes.hits) {
+                if (this.areFriendly(hit.attackerId, hit.targetId)) continue;
+                this.handleCombatHit(hit.targetId, hit.attackerId, hit.damage, hit.eliminated, hit.assistIds);
+              }
             }
           }
+          if (decision.useAbility) {
+            activateSignatureAbility(
+              bot.config.signatureAbility,
+              bot.physics,
+              bot.combat,
+              bot.config.boostSpeed
+            );
+          }
         }
+      }
 
-        resolveFoundryCollisions(
-          dummy.physics,
-          dummy.config.dimensions.collisionRadius,
+      const slowMult = bot.combat.slowFactor;
+      const botDt = dt * (slowMult < 1 ? slowMult : 1);
+      stepVehicleSimulation(bot.physics, botInput, bot.config, botDt, this.scratch);
+      this.stepVerticalKnockup(bot, dt);
+
+      resolveFoundryCollisions(
+        bot.physics,
+        bot.config.dimensions.collisionRadius,
+        this.simTime,
+        dt,
+        this.arenaId
+      );
+      resolveMovingObstacleCollisions(
+        bot.physics,
+        bot.config.dimensions.collisionRadius,
+        dynamicSnap.movingObstacles
+      );
+
+      if (this.isVsAi) {
+        this.boostPads.tryActivate(bot.physics, bot.config.boostSpeed, this.simTime);
+        const botPicked = this.pickups.tryCollect(bot.physics, bot.combat, undefined, pickupRespawnSec);
+        if (botPicked) {
+          const cw = bot.combat.specialWeapon ?? botPicked.weaponId;
+          this.vfx.spawnPickupClaim(botPicked.x, botPicked.y, botPicked.z, cw);
+          bot.visual.triggerPowerUpAura(getWeaponVisualAccentHex(cw), 1.45);
+        }
+      }
+    }
+
+    // All-pair vehicle collisions & ramming damage (respects teams in TDM/Core Control)
+    for (let i = 0; i < allRigs.length; i++) {
+      const a = allRigs[i];
+      if (!a || !a.combat.alive) continue;
+      for (let j = i + 1; j < allRigs.length; j++) {
+        const b = allRigs[j];
+        if (!b || !b.combat.alive) continue;
+        const vHit = resolveVehicleCollision(
+          a.physics,
+          a.config,
+          b.physics,
+          b.config,
           this.simTime,
-          dt,
-          this.arenaId
+          this.cooldowns
         );
-        resolveMovingObstacleCollisions(
-          dummy.physics,
-          dummy.config.dimensions.collisionRadius,
-          dynamicSnap.movingObstacles
-        );
+        if (!vHit) continue;
+        if (a.isPlayer || b.isPlayer) this.recordImpact(vHit.closingSpeed);
+        if (this.areFriendly(a.id, b.id)) continue;
+
+        const dmgToB =
+          calculateRamDamage(vHit.closingSpeed, a.config.ramMultiplier) *
+          (a.combat.shockRamActive ? SHOCK_RAM_DAMAGE_MULTIPLIER : 1.0);
+        if (dmgToB > 0) {
+          const rB = applyDamage(b.combat, dmgToB, "ram", a.id, this.simTime);
+          b.physics.hp = b.combat.hp;
+          this.handleCombatHit(b.id, a.id, rB.applied, rB.eliminated, rB.assistIds);
+        }
+        if (this.isVsAi) {
+          const dmgToA =
+            calculateRamDamage(vHit.closingSpeed, b.config.ramMultiplier) *
+            (b.combat.shockRamActive ? SHOCK_RAM_DAMAGE_MULTIPLIER : 1.0);
+          if (dmgToA > 0) {
+            const rA = applyDamage(a.combat, dmgToA, "ram", b.id, this.simTime);
+            a.physics.hp = a.combat.hp;
+            this.handleCombatHit(a.id, b.id, rA.applied, rA.eliminated, rA.assistIds);
+          }
+        }
+      }
+    }
+
+    // Core Control capture-zone scoring in VS AI mode
+    if (this.isVsAi && this.mode === "core_control") {
+      const core = this.coreControl.step(
+        dt,
+        allRigs.map((r) => ({ x: r.physics.x, z: r.physics.z, alive: r.combat.alive, team: r.team }))
+      );
+      if (core.reachedLimit && this.lifecycle.transitionTo("RESULTS")) {
+        const winTeam: TeamId = core.alphaScore >= core.bravoScore ? "alpha" : "bravo";
+        const base = buildMatchResults(this.mode, this.buildParticipants(), false, this.lifecycle.elapsedActiveSeconds);
+        this.matchResults = {
+          ...base,
+          winnerTeam: winTeam,
+          winnerName: winTeam === "alpha" ? "TEAM ALPHA" : "TEAM BRAVO",
+          teamAlphaScore: Math.max(base.teamAlphaScore, core.alphaScore),
+          teamBravoScore: Math.max(base.teamBravoScore, core.bravoScore)
+        };
+        return;
       }
     }
 
@@ -845,7 +1165,7 @@ export class FoundryCombatScene {
       if (hazardDmg > 0 && rig.combat.alive) {
         const res = applyDamage(rig.combat, hazardDmg, "furnace", null, this.simTime);
         rig.physics.hp = rig.combat.hp;
-        this.handleCombatHit(rig.id, null, res.applied, res.eliminated);
+        this.handleCombatHit(rig.id, null, res.applied, res.eliminated, res.assistIds);
       }
     }
 
@@ -853,13 +1173,14 @@ export class FoundryCombatScene {
     const weaponResult = this.weapons.step(dt, this.getActors(), this.simTime);
     for (const exp of weaponResult.explosions) {
       this.vfx.spawnExplosion(exp);
-      this.combatAudio.playExplosion(exp.kind === "vehicle_wreck");
-      // Distance-attenuated concussion shockwave vibration for rockets, landmines & EMP
       const dist = Math.hypot(
         exp.x - this.playerRig.physics.x,
         exp.z - this.playerRig.physics.z
       );
       const atten = Math.max(0.18, 1 - dist / 64);
+      if (dist < 56) {
+        this.combatAudio.playExplosion(exp.kind === "vehicle_wreck");
+      }
       const baseStrength = exp.kind === "mine" ? 1.55 : exp.kind === "rocket" ? 1.25 : 0.85;
       this.chaseCamera.addConcussion(
         baseStrength * atten,
@@ -868,7 +1189,8 @@ export class FoundryCombatScene {
       );
     }
     for (const hit of weaponResult.hits) {
-      this.handleCombatHit(hit.targetId, hit.attackerId, hit.damage, hit.eliminated);
+      if (this.areFriendly(hit.attackerId, hit.targetId)) continue;
+      this.handleCombatHit(hit.targetId, hit.attackerId, hit.damage, hit.eliminated, hit.assistIds);
     }
 
     // Skid marks on drift / hard brake
@@ -939,6 +1261,9 @@ export class FoundryCombatScene {
 
     for (const d of this.targetRigs) {
       d.visual.root.enabled = d.combat.alive;
+      d.visual.setActivePowerColor(
+        d.combat.specialWeapon ? getWeaponVisualAccentHex(d.combat.specialWeapon) : null
+      );
       d.visual.sync(d.physics, false, dt);
     }
 
@@ -989,12 +1314,35 @@ export class FoundryCombatScene {
       this.hudEmitAccum = 0;
       const ability = ABILITY_CONFIGS[this.playerRig.config.signatureAbility];
       const spWeapon = this.playerRig.combat.specialWeapon;
+      const participants = this.buildParticipants();
+      const teamScores = computeTeamScores(participants);
+      const coreStatus = this.isVsAi && this.mode === "core_control" ? this.coreControl.getStatus() : null;
+      const targetsList = (this.isVsAi ? [this.playerRig, ...this.targetRigs] : this.targetRigs).map((t) => ({
+        id: t.id,
+        label: t.label,
+        team: t.team,
+        hp: t.combat.hp,
+        maxHp: t.combat.maxHp,
+        alive: t.combat.alive,
+        slowed: t.combat.slowTimer > 0,
+        score: t.score,
+        kills: t.kills,
+        deaths: t.deaths,
+        isLocal: t.isPlayer
+      }));
       this.onTelemetry({
+        arenaId: this.arenaId,
+        isVsAi: this.isVsAi,
+        mode: this.mode,
+        phase: this.isVsAi ? this.lifecycle.phase : "ACTIVE",
+        matchTimeRemaining: this.isVsAi ? this.lifecycle.timeRemaining : 0,
+        teamAlphaScore: coreStatus ? coreStatus.alphaScore : teamScores.alpha,
+        teamBravoScore: coreStatus ? coreStatus.bravoScore : teamScores.bravo,
+        results: this.matchResults,
         vehicleId: this.playerRig.config.id,
         displayName: this.playerRig.config.displayName,
         role: this.playerRig.config.role,
         speedMs: this.playerRig.physics.speed,
-        arenaId: this.arenaId,
         speedKmh: Math.round(this.playerRig.physics.speed * 3.6),
         elevationM: this.playerRig.physics.y,
         boost: this.playerRig.physics.boost,
@@ -1003,6 +1351,8 @@ export class FoundryCombatScene {
         alive: this.playerRig.combat.alive,
         score: this.score,
         kills: this.kills,
+        deaths: this.deaths,
+        assists: this.assists,
         specialWeapon: spWeapon,
         specialWeaponName: spWeapon ? WEAPON_CONFIGS[spWeapon].displayName : "EMPTY",
         abilityName: ability.displayName,
@@ -1024,14 +1374,7 @@ export class FoundryCombatScene {
           fStatus.phase === "ACTIVE" ? fStatus.timeRemainingInPhase : fStatus.timeUntilActive,
         inFurnaceHazard:
           fStatus.phase === "ACTIVE" && this.furnace.isVehicleInsideHazard(this.playerRig.physics),
-        targets: this.targetRigs.map((t) => ({
-          id: t.id,
-          label: t.label,
-          hp: t.combat.hp,
-          maxHp: t.combat.maxHp,
-          alive: t.combat.alive,
-          slowed: t.combat.slowTimer > 0
-        })),
+        targets: targetsList,
         muted: this.vehicleAudio.isMuted,
         fps: this.currentFps,
         rendererType: this.rendererType,

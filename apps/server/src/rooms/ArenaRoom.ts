@@ -110,8 +110,10 @@ interface ServerPlayerRuntime {
 export interface ActiveRoomSummary {
   readonly roomId: string;
   readonly mode: GameMode;
+  readonly arenaId: ArenaId;
   readonly isPrivate: boolean;
   readonly isRanked: boolean;
+  readonly roomCode: string;
   readonly phase: string;
   readonly playerCount: number;
   readonly maxPlayers: number;
@@ -125,6 +127,20 @@ const MAX_STORED_REPLAYS = 20;
 
 export function getActiveRoomSummaries(): ActiveRoomSummary[] {
   return Array.from(activeRooms.values());
+}
+
+/**
+ * Exact internal lookup for private room join codes (never exposed in public /api/rooms listings).
+ */
+export function findActiveRoomByCode(code: string): ActiveRoomSummary | null {
+  const normalized = code.trim().toUpperCase();
+  if (normalized.length < 4 || normalized.length > 8) return null;
+  for (const room of activeRooms.values()) {
+    if (room.roomCode && room.roomCode === normalized) {
+      return room;
+    }
+  }
+  return null;
 }
 
 export function getStoredReplaySummaries() {
@@ -454,8 +470,10 @@ export class ArenaRoom extends Room<ArenaState> {
     activeRooms.set(this.roomId, {
       roomId: this.roomId,
       mode: this.mode,
+      arenaId: this.arenaId,
       isPrivate: this.isPrivate,
       isRanked: this.isRanked,
+      roomCode: this.roomCode,
       phase: this.lifecycle.phase,
       playerCount: this.playersRuntime.size,
       maxPlayers: MATCH_CONSTANTS.MAX_PLAYERS,

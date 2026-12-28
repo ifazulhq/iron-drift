@@ -17,6 +17,7 @@ import {
   MultiplayerArenaScene,
   type MultiplayerTelemetry
 } from "./scenes/MultiplayerArenaScene";
+import { checkServerHealth, lookupRoomByCode } from "./network/NetworkClient";
 import {
   FoundryCombatScene,
   type CombatTelemetry
@@ -30,7 +31,7 @@ import { MainMenu } from "./ui/MainMenu";
 import { LaunchTransition } from "./ui/LaunchTransition";
 import { TouchControls } from "./controls/TouchControls";
 
-type AppScreen = "menu" | "multiplayer" | "solo";
+type AppScreen = "menu" | "multiplayer" | "solo" | "vs_ai";
 
 function formatClock(totalSeconds: number): string {
   const s = Math.max(0, Math.ceil(totalSeconds));
@@ -109,6 +110,10 @@ function bootstrap(): void {
   const lobbyOverlay = document.getElementById("lobby-overlay");
   const lobbyTitle = document.getElementById("lobby-title");
   const lobbySubtitle = document.getElementById("lobby-subtitle");
+  const lobbyShareRow = document.getElementById("lobby-share-row");
+  const lobbyCodeVal = document.getElementById("lobby-code-val");
+  const btnCopyCode = document.getElementById("btn-copy-code");
+  const btnCopyInvite = document.getElementById("btn-copy-invite");
   const lobbyPlayers = document.getElementById("lobby-players");
   const btnQueueFfa = document.getElementById("btn-queue-ffa");
   const btnQueueTdm = document.getElementById("btn-queue-tdm");
@@ -149,6 +154,27 @@ function bootstrap(): void {
   let garageScene: GarageScene | null = null;
   let mpScene: MultiplayerArenaScene | null = null;
   let soloScene: FoundryCombatScene | null = null;
+  let currentRoomCode = "";
+  let copyTimer: number | null = null;
+
+  const flashCopied = (btn: HTMLElement | null, label: string, restore: string): void => {
+    if (!btn) return;
+    btn.textContent = label;
+    if (copyTimer !== null) window.clearTimeout(copyTimer);
+    copyTimer = window.setTimeout(() => {
+      copyTimer = null;
+      btn.textContent = restore;
+    }, 1500);
+  };
+
+  const copyText = async (value: string): Promise<boolean> => {
+    try {
+      await navigator.clipboard.writeText(value);
+      return true;
+    } catch {
+      return false;
+    }
+  };
 
   const setPaused = (open: boolean): void => {
     pauseOverlay?.classList.toggle("hidden", !open);
@@ -188,19 +214,85 @@ function bootstrap(): void {
     mainMenu.updateSocialState(friends, party, rooms, replays);
   };
 
-  const mainMenu = new MainMenu(document.body, loadoutService.loadout, settingsService, {
-    onLaunchMatch: (opts) => {
+  const tryLaunchOnline = async (opts: {
+    mode: GameMode;
+    arenaId?: ArenaId;
+    isPrivate?: boolean;
+    isRanked?: boolean;
+    roomCode?: string;
+    offlineAi?: boolean;
+  }): Promise<void> => {
+    const chosenArena: ArenaId = opts.arenaId ?? "foundry_pit";
+    if (opts.offlineAi) {
+      switchScreen("vs_ai", opts.mode, false, "", false, false, "", chosenArena);
+      return;
+    }
+
+    const healthy = await checkServerHealth(1600);
+    if (!healthy) {
+      mainMenu.showOfflineFallback({
+        mode: opts.mode,
+        arenaId: chosenArena,
+        isRanked: opts.isRanked,
+        isPrivate: opts.isPrivate,
+        roomCode: opts.roomCode,
+        message: "MULTIPLAYER SERVER OFFLINE"
+      });
+      return;
+    }
+
+    if (opts.roomCode && opts.roomCode.trim().length >= 4) {
+      const code = opts.roomCode.trim().toUpperCase();
+      const lookup = await lookupRoomByCode(code);
+      if (!lookup.ok) {
+        mainMenu.showOfflineFallback({
+          mode: opts.mode,
+          arenaId: chosenArena,
+          isPrivate: true,
+          roomCode: code,
+          message: lookup.error.toUpperCase()
+        });
+        return;
+      }
+      if (lookup.room.locked || lookup.room.playerCount >= lookup.room.maxPlayers) {
+        mainMenu.showOfflineFallback({
+          mode: lookup.room.mode,
+          arenaId: lookup.room.arenaId,
+          isPrivate: lookup.room.isPrivate,
+          message: `ROOM ${code} IS FULL`
+        });
+        return;
+      }
       switchScreen(
         "multiplayer",
-        opts.mode,
-        opts.isPrivate,
-        opts.roomCode,
-        opts.isRanked,
+        lookup.room.mode,
+        lookup.room.isPrivate,
+        code,
+        lookup.room.isRanked,
         false,
         "",
-        opts.arenaId ?? "foundry_pit"
+        lookup.room.arenaId
       );
+      return;
+    }
+
+    switchScreen(
+      "multiplayer",
+      opts.mode,
+      opts.isPrivate,
+      "",
+      opts.isRanked,
+      false,
+      "",
+      chosenArena
+    );
+  };
+
+  const mainMenu = new MainMenu(document.body, loadoutService.loadout, settingsService, {
+    onLaunchMatch: (opts) => {
+      void tryLaunchOnline(opts);
     },
+    onCheckServerStatus: () => checkServerHealth(1400),
     onLaunchSpectate: (roomId, mode) => {
       switchScreen("multiplayer", mode, false, "", false, true, roomId);
     },
@@ -368,12 +460,20 @@ function bootstrap(): void {
 
     const showLobby = !t.isSpectator && t.phase === "WAITING" && t.connectionStatus === "CONNECTED";
     if (lobbyOverlay) lobbyOverlay.classList.toggle("hidden", !showLobby);
+    currentRoomCode = t.isPrivate && t.roomCode ? t.roomCode : "";
     if (showLobby) {
       if (lobbyTitle) {
         lobbyTitle.textContent = t.isPrivate ? `PRIVATE ROOM · ${t.roomCode}` : "MATCHMAKING LOBBY";
       }
       if (lobbySubtitle) {
-        lobbySubtitle.textContent = `${t.mode === "tdm" ? "3V3 TEAM DEATHMATCH" : "FREE FOR ALL"} · ${t.playerCount}/${t.maxPlayers} PLAYERS`;
+        const modeLabel = t.mode.toUpperCase().replace(/_/g, " ");
+        lobbySubtitle.textContent = `${modeLabel} · ${getArenaConfig(t.arenaId).name} · ${t.playerCount}/${t.maxPlayers} PLAYERS`;
+      }
+      if (lobbyShareRow) {
+        lobbyShareRow.classList.toggle("hidden", !currentRoomCode);
+      }
+      if (lobbyCodeVal && currentRoomCode) {
+        lobbyCodeVal.textContent = currentRoomCode;
       }
       if (btnQueueFfa) btnQueueFfa.classList.toggle("active", t.mode === "ffa" && !t.isPrivate);
       if (btnQueueTdm) btnQueueTdm.classList.toggle("active", t.mode === "tdm" && !t.isPrivate);
@@ -534,16 +634,62 @@ function bootstrap(): void {
     applyArenaHudTheme(t.arenaId);
     if (lobbyOverlay) lobbyOverlay.classList.add("hidden");
     if (countdownBanner) countdownBanner.classList.add("hidden");
-    if (resultsOverlay) resultsOverlay.classList.add("hidden");
-    if (teamScoreEl) teamScoreEl.classList.add("hidden");
-    if (timerEl) {
-      timerEl.classList.remove("overtime");
-      timerEl.innerHTML = `<span>SOLO</span>`;
+    const showResults = t.isVsAi && t.phase === "RESULTS" && t.results !== null;
+    if (resultsOverlay) resultsOverlay.classList.toggle("hidden", !showResults);
+    if (showResults && t.results) {
+      if (resultsWinner) {
+        const ot = t.results.endedInOvertime ? " · OVERTIME" : "";
+        resultsWinner.textContent = `WINNER: ${t.results.winnerName}${ot} (OFFLINE VS AI)`;
+      }
+      if (resultsPodium) {
+        const order = [1, 0, 2];
+        resultsPodium.innerHTML = order
+          .map((idx) => {
+            const s = t.results?.standings[idx];
+            if (!s) return `<div class="podium-slot"></div>`;
+            return `<div class="podium-slot rank-${idx + 1}"><div class="podium-rank">#${idx + 1}</div><div class="podium-name">${s.displayName}</div><div class="podium-score">${s.score} pts</div></div>`;
+          })
+          .join("");
+      }
+      if (resultsTable) {
+        resultsTable.innerHTML = t.results.standings
+          .map((s, idx) => {
+            const teamBadge =
+              s.team === "alpha" || s.team === "bravo"
+                ? `<span class="team-tag ${s.team}">${s.team.toUpperCase()}</span>`
+                : "";
+            return `<div class="result-row"><span>#${idx + 1} ${teamBadge}${s.displayName}</span><span>${s.score} pts · ${s.kills}/${s.deaths}/${s.assists} · ${s.damageDealt} dmg</span></div>`;
+          })
+          .join("");
+      }
+      if (resultsXp) {
+        resultsXp.textContent = `OFFLINE VS AI MATCH COMPLETE · Play ONLINE MULTIPLAYER to earn persistent Ranked MMR & XP.`;
+      }
     }
-    if (scoreEl) scoreEl.textContent = `SOLO · SCORE ${t.score} · KILLS ${t.kills}`;
+    if (teamScoreEl) {
+      const showTeam = t.isVsAi && (t.mode === "tdm" || t.mode === "core_control");
+      teamScoreEl.classList.toggle("hidden", !showTeam);
+      if (showTeam) {
+        teamScoreEl.textContent =
+          t.mode === "core_control"
+            ? `CORE · ALPHA ${t.teamAlphaScore} : ${t.teamBravoScore} BRAVO / 300`
+            : `ALPHA ${t.teamAlphaScore} : ${t.teamBravoScore} BRAVO`;
+      }
+    }
+    if (timerEl) {
+      timerEl.classList.toggle("overtime", t.phase === "OVERTIME");
+      timerEl.innerHTML = t.isVsAi
+        ? `<span>${t.phase === "OVERTIME" ? `OT ${formatClock(t.matchTimeRemaining)} · NO RESPAWN` : t.phase === "RESULTS" ? "RESULTS" : formatClock(t.matchTimeRemaining)}</span>`
+        : `<span>SOLO</span>`;
+    }
+    if (scoreEl) {
+      scoreEl.textContent = t.isVsAi
+        ? `${t.mode.toUpperCase().replace(/_/g, " ")} · SCORE ${t.score} · K ${t.kills} / D ${t.deaths} / A ${t.assists}`
+        : `SOLO · SCORE ${t.score} · KILLS ${t.kills}`;
+    }
     if (netEl) {
       netEl.className = "net-pill solo";
-      netEl.textContent = "LOCAL PRACTICE";
+      netEl.textContent = t.isVsAi ? "OFFLINE VS AI · 6 CARS" : "LOCAL PRACTICE";
     }
     if (reconnectBtn) reconnectBtn.style.display = "none";
     if (speedEl) speedEl.textContent = String(t.speedKmh);
@@ -574,13 +720,25 @@ function bootstrap(): void {
       abilityEl.classList.toggle("cooldown", cd > 0);
     }
     if (targetsEl) {
-      targetsEl.innerHTML = t.targets
-        .map((tg) => {
-          const pct = tg.maxHp > 0 && tg.alive ? Math.max(0, Math.min(100, (tg.hp / tg.maxHp) * 100)) : 0;
-          const hpState = pct <= 30 ? " crit" : pct <= 60 ? " warn" : "";
-          return `<div class="target-row${tg.alive ? "" : " dead"}"><div class="target-row-head"><span>${tg.label}</span><span>${tg.alive ? `${Math.round(tg.hp)}/${tg.maxHp}` : "KO"}</span></div><div class="target-mini-track"><div class="target-mini-fill hp${hpState}" style="width:${pct}%"></div></div></div>`;
-        })
-        .join("");
+      if (t.isVsAi) {
+        const sorted = [...t.targets].sort((a, b) => b.score - a.score || b.kills - a.kills);
+        const topScore = Math.max(100, ...sorted.map((p) => p.score));
+        targetsEl.innerHTML = sorted
+          .map((tg) => {
+            const pct = Math.max(6, Math.min(100, (tg.score / topScore) * 100));
+            const teamClass = tg.team === "alpha" ? " alpha" : tg.team === "bravo" ? " bravo" : "";
+            return `<div class="target-row${tg.alive ? "" : " dead"}${tg.isLocal ? " local" : ""}"><div class="target-row-head"><span>${tg.isLocal ? "▸ " : ""}${tg.label}</span><span>${tg.score} pts (${tg.kills}/${tg.deaths})</span></div><div class="target-mini-track"><div class="target-mini-fill${teamClass}" style="width:${pct}%"></div></div></div>`;
+          })
+          .join("");
+      } else {
+        targetsEl.innerHTML = t.targets
+          .map((tg) => {
+            const pct = tg.maxHp > 0 && tg.alive ? Math.max(0, Math.min(100, (tg.hp / tg.maxHp) * 100)) : 0;
+            const hpState = pct <= 30 ? " crit" : pct <= 60 ? " warn" : "";
+            return `<div class="target-row${tg.alive ? "" : " dead"}"><div class="target-row-head"><span>${tg.label}</span><span>${tg.alive ? `${Math.round(tg.hp)}/${tg.maxHp}` : "KO"}</span></div><div class="target-mini-track"><div class="target-mini-fill hp${hpState}" style="width:${pct}%"></div></div></div>`;
+          })
+          .join("");
+      }
     }
     if (arenaMetaEl) {
       const s = t.arenaStats;
@@ -676,8 +834,13 @@ function bootstrap(): void {
         );
         mpScene.applySettings(settingsService.settings);
       } else {
-        if (modeBtn) modeBtn.innerHTML = `<span>JOIN LIVE ARENA</span>`;
-        soloScene = new FoundryCombatScene(canvas, renderSoloHud, arenaId);
+        if (modeBtn) modeBtn.innerHTML = `<span>MAIN MENU</span>`;
+        soloScene = new FoundryCombatScene(canvas, renderSoloHud, arenaId, {
+          mode,
+          isVsAi: screen === "vs_ai",
+          displayName: profile?.displayName ?? "YOU",
+          onTogglePause: togglePauseMenu
+        });
         soloScene.selectVehicle(loadout.vehicleId);
         soloScene.applySettings(settingsService.settings);
       }
@@ -690,19 +853,29 @@ function bootstrap(): void {
     }
 
     // Play realistic corrugated garage shutter + fiery sparks + 3D countdown/BEGIN!
-    // Solo Practice runs the full 3→2→1→BEGIN sequence; Multiplayer runs shutter + sparks
-    // cleanly and syncs the 3D 3→2→1→BEGIN directly to the server COUNTDOWN→ACTIVE clock.
+    // Solo Practice & VS AI run full 3→2→1→BEGIN; Multiplayer syncs digits to server clock.
     launchTransition.playLaunchSequence(mountTarget, {
-      includeCountdown: next === "solo"
+      includeCountdown: next === "solo" || next === "vs_ai"
     });
   };
 
   switchScreen("menu");
   registerServiceWorker();
 
+  // Auto-join private room invite links (`/?join=CODE`)
+  const inviteCode = new URLSearchParams(window.location.search).get("join")?.trim().toUpperCase() ?? "";
+  if (inviteCode.length >= 4 && inviteCode.length <= 8) {
+    window.history.replaceState({}, document.title, window.location.pathname);
+    void tryLaunchOnline({ mode: "ffa", isPrivate: true, roomCode: inviteCode });
+  }
+
   homeBtn?.addEventListener("click", () => switchScreen("menu"));
   modeBtn?.addEventListener("click", () => {
-    switchScreen(screen === "multiplayer" ? "solo" : "multiplayer");
+    if (screen === "multiplayer") {
+      switchScreen("vs_ai", "ffa");
+    } else {
+      switchScreen("menu");
+    }
   });
   settingsBtn?.addEventListener("click", () => {
     setPaused(false);
@@ -728,11 +901,29 @@ function bootstrap(): void {
   btnCreatePrivate?.addEventListener("click", () => mpScene?.joinQueue("ffa", true));
   btnJoinCode?.addEventListener("click", () => {
     const code = inputRoomCode?.value.trim().toUpperCase() ?? "";
-    if (code.length >= 4) mpScene?.joinQueue("ffa", true, code);
+    if (code.length >= 4) {
+      void tryLaunchOnline({ mode: "ffa", isPrivate: true, roomCode: code });
+    }
+  });
+  btnCopyCode?.addEventListener("click", () => {
+    if (!currentRoomCode) return;
+    void copyText(currentRoomCode).then((ok) => {
+      if (ok) flashCopied(btnCopyCode, "COPIED!", "COPY CODE");
+    });
+  });
+  btnCopyInvite?.addEventListener("click", () => {
+    if (!currentRoomCode) return;
+    const url = `${window.location.origin}${window.location.pathname}?join=${encodeURIComponent(currentRoomCode)}`;
+    void copyText(url).then((ok) => {
+      if (ok) flashCopied(btnCopyInvite, "LINK COPIED!", "COPY INVITE LINK");
+    });
   });
   btnReady?.addEventListener("click", () => mpScene?.toggleReady());
   btnHostStart?.addEventListener("click", () => mpScene?.startMatchAsHost());
-  btnRematch?.addEventListener("click", () => mpScene?.requestRematch());
+  btnRematch?.addEventListener("click", () => {
+    if (mpScene) mpScene.requestRematch();
+    else if (soloScene) soloScene.requestRematch();
+  });
 
   for (const btn of classButtons) {
     btn.addEventListener("click", () => {

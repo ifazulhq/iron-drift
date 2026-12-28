@@ -11,3 +11,4 @@ export * from "./competitive/index.js";
 export * from "./replay/index.js";
 export * from "./validation/index.js";
 export * from "./vehicles/index.js";
+export * from "./ai/index.js";

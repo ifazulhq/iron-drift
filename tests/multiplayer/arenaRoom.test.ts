@@ -316,4 +316,72 @@ describe("Phase 4 & 5 — Authoritative 6-Player ArenaRoom Multiplayer & Lifecyc
     await p1Room.leave(true);
     await wait(150);
   }, 15000);
+
+  it("resolves private room codes via /api/rooms/by-code/:code across mismatched mode/arena without leaking private rooms", async () => {
+    const hostClient = new ColyseusClient(wsUrl);
+    const hostRoom = await hostClient.create("arena", {
+      displayName: "HOST-DUST",
+      vehicleId: "bruiser",
+      mode: "tdm",
+      arenaId: "dust_devil",
+      isPrivate: true,
+      roomCode: "DUST77"
+    });
+    await wait(200);
+
+    // Private room and its code must NEVER appear in public /api/rooms
+    const publicRes = await fetch(`${httpUrl}/api/rooms`);
+    expect(publicRes.ok).toBe(true);
+    const publicJson = (await publicRes.json()) as {
+      rooms: Array<Record<string, unknown>>;
+    };
+    expect(publicJson.rooms.find((r) => r.roomId === hostRoom.roomId)).toBeUndefined();
+    for (const room of publicJson.rooms) {
+      expect(room.roomCode).toBeUndefined();
+    }
+
+    // Invalid & missing codes fail cleanly
+    const badRes = await fetch(`${httpUrl}/api/rooms/by-code/X`);
+    expect(badRes.status).toBe(400);
+    const missRes = await fetch(`${httpUrl}/api/rooms/by-code/NOPE99`);
+    expect(missRes.status).toBe(404);
+
+    // Lookup returns exact host room metadata so joiner connects to dust_devil + tdm
+    const lookupRes = await fetch(`${httpUrl}/api/rooms/by-code/dust77`);
+    expect(lookupRes.ok).toBe(true);
+    const lookupJson = (await lookupRes.json()) as {
+      ok: boolean;
+      room: { roomId: string; mode: string; arenaId: string; isPrivate: boolean };
+    };
+    expect(lookupJson.ok).toBe(true);
+    expect(lookupJson.room.roomId).toBe(hostRoom.roomId);
+    expect(lookupJson.room.mode).toBe("tdm");
+    expect(lookupJson.room.arenaId).toBe("dust_devil");
+    expect(lookupJson.room.isPrivate).toBe(true);
+
+    const friendClient = new ColyseusClient(wsUrl);
+    const friendRoom = await friendClient.joinById(lookupJson.room.roomId, {
+      displayName: "FRIEND-JOIN",
+      vehicleId: "viper",
+      mode: lookupJson.room.mode,
+      arenaId: lookupJson.room.arenaId,
+      isPrivate: true,
+      roomCode: "DUST77"
+    });
+    await wait(200);
+    expect(friendRoom.roomId).toBe(hostRoom.roomId);
+
+    const hostState = hostRoom.state as {
+      mode: string;
+      arenaId: string;
+      players: Map<string, { displayName: string }>;
+    };
+    expect(hostState.mode).toBe("tdm");
+    expect(hostState.arenaId).toBe("dust_devil");
+    expect(hostState.players.size).toBe(2);
+
+    await friendRoom.leave(true);
+    await hostRoom.leave(true);
+    await wait(150);
+  }, 15000);
 });

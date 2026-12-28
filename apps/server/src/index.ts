@@ -18,6 +18,7 @@ import { loadServerConfig } from "./config.js";
 import { FoundationRoom } from "./rooms/FoundationRoom.js";
 import {
   ArenaRoom,
+  findActiveRoomByCode,
   getActiveRoomSummaries,
   getStoredReplayById,
   getStoredReplaySummaries,
@@ -277,10 +278,52 @@ app.get("/api/leaderboard", async (req, res) => {
   }
 });
 
-// Phase 10.1 & 10.7 — Live public & active room browser (private room codes never exposed)
+// Phase 10.1 & 10.7 — Live public & active room browser (private rooms & room codes never exposed)
 app.get("/api/rooms", (_req, res) => {
-  const rooms = getActiveRoomSummaries().filter((r) => !r.isPrivate);
+  const rooms = getActiveRoomSummaries()
+    .filter((r) => !r.isPrivate)
+    .map((r) => ({
+      roomId: r.roomId,
+      mode: r.mode,
+      arenaId: r.arenaId,
+      isPrivate: false,
+      isRanked: r.isRanked,
+      phase: r.phase,
+      playerCount: r.playerCount,
+      maxPlayers: r.maxPlayers,
+      spectatorCount: r.spectatorCount,
+      locked: r.locked
+    }));
   res.status(200).json({ rooms });
+});
+
+// Exact room-code lookup so friends join the host's exact room across any mode or arena
+app.get("/api/rooms/by-code/:code", (req, res) => {
+  const code = typeof req.params.code === "string" ? req.params.code.trim().toUpperCase() : "";
+  if (!/^[A-Z0-9]{4,8}$/.test(code)) {
+    res.status(400).json({ ok: false, error: "Invalid room code format" });
+    return;
+  }
+  const found = findActiveRoomByCode(code);
+  if (!found) {
+    res.status(404).json({ ok: false, error: "Room code not found or match has ended" });
+    return;
+  }
+  res.status(200).json({
+    ok: true,
+    room: {
+      roomId: found.roomId,
+      mode: found.mode,
+      arenaId: found.arenaId,
+      isPrivate: found.isPrivate,
+      isRanked: found.isRanked,
+      phase: found.phase,
+      playerCount: found.playerCount,
+      maxPlayers: found.maxPlayers,
+      spectatorCount: found.spectatorCount,
+      locked: found.locked
+    }
+  });
 });
 
 // Phase 10.4 — Friends & online presence API

@@ -53,6 +53,7 @@ export interface LeaderboardDataDto {
 export interface ActiveRoomDto {
   readonly roomId: string;
   readonly mode: string;
+  readonly arenaId?: string;
   readonly isPrivate: boolean;
   readonly isRanked: boolean;
   readonly phase: string;
