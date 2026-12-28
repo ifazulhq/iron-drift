@@ -240,9 +240,13 @@ export class MainMenu {
     this.root.appendChild(this.playPopupEl);
 
     this.escHandler = (e: KeyboardEvent): void => {
-      if (e.key === "Escape" && !this.playPopupEl.classList.contains("hidden")) {
+      if (e.key !== "Escape" || this.root.classList.contains("hidden")) return;
+      if (!this.playPopupEl.classList.contains("hidden")) {
         e.stopPropagation();
         this.closePlayPopup(false);
+      } else if (this.activeTab !== "home") {
+        e.stopPropagation();
+        this.setTab("home");
       }
     };
     window.addEventListener("keydown", this.escHandler);
@@ -793,7 +797,25 @@ export class MainMenu {
     }
   }
 
+  private attachPanelCloseButton(): void {
+    const panel = this.bodyEl.querySelector<HTMLElement>(".menu-panel");
+    if (!panel || panel.querySelector(".menu-panel-close")) return;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "play-popup-close menu-panel-close";
+    btn.setAttribute("aria-label", "Close panel");
+    btn.title = "Close (Esc)";
+    btn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>`;
+    btn.addEventListener("click", () => this.setTab("home"));
+    panel.prepend(btn);
+  }
+
   private render(): void {
+    this.renderPanelBody();
+    this.attachPanelCloseButton();
+  }
+
+  private renderPanelBody(): void {
     // Clean up any active settings subscription before replacing body markup.
     this.unsubscribeMenuSettings?.();
     this.unsubscribeMenuSettings = null;

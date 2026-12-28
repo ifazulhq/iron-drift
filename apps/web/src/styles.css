@@ -1378,6 +1378,7 @@ button.active {
 }
 
 .menu-panel {
+  position: relative;
   pointer-events: auto;
   width: min(470px, 92vw);
   max-height: 78vh;
@@ -1388,6 +1389,21 @@ button.active {
   border-left: 3px solid var(--id-primary-bright);
   box-shadow: 0 20px 52px rgba(0, 0, 0, 0.72), 0 0 26px rgba(230, 25, 46, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.08);
   padding: 18px 20px;
+}
+
+.menu-panel-close {
+  position: sticky;
+  top: 0;
+  float: right;
+  margin: -2px -2px 8px 12px;
+  width: 34px;
+  height: 32px;
+  z-index: 8;
+}
+
+.menu-panel-close svg {
+  width: 16px;
+  height: 16px;
 }
 
 @media (max-width: 1180px) {
