@@ -75,7 +75,10 @@ export interface ProgressionData {
 
 export interface PlayerProfile {
   readonly id: string;
+  readonly publicPlayerId?: string | null;
   readonly displayName: string;
+  readonly avatarUrl?: string | null;
+  readonly needsUsernameSetup?: boolean;
   readonly isGuest: boolean;
   readonly accountLevel: number;
   readonly xp: number;
@@ -187,6 +190,68 @@ export class AuthService {
       return data.progression ?? null;
     } catch {
       return null;
+    }
+  }
+
+  async signInWithGoogle(
+    credential: string
+  ): Promise<{ ok: boolean; error?: string; profile?: PlayerProfile; isNewAccount?: boolean }> {
+    try {
+      const res = await fetch(`${this.httpUrl}/api/auth/google`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ credential })
+      });
+      const data = (await res.json()) as {
+        profile?: Omit<PlayerProfile, "persistent">;
+        isNewAccount?: boolean;
+        error?: string;
+      };
+      if (!res.ok || !data.profile) {
+        return { ok: false, error: data.error ?? "Google sign-in failed" };
+      }
+      this.profile = { ...data.profile, persistent: true };
+      return { ok: true, profile: this.profile, isNewAccount: Boolean(data.isNewAccount) };
+    } catch {
+      return { ok: false, error: "Server unavailable" };
+    }
+  }
+
+  async fetchMetaGoogleEnabled(): Promise<boolean> {
+    try {
+      const res = await fetch(`${this.httpUrl}/api/meta`, { method: "GET" });
+      if (!res.ok) return false;
+      const data = (await res.json()) as { googleAuthEnabled?: boolean };
+      return Boolean(data.googleAuthEnabled);
+    } catch {
+      return false;
+    }
+  }
+
+  async sendPresenceHeartbeat(activity: "menu" | "in_match" | "spectating"): Promise<void> {
+    if (!this.profile?.persistent) return;
+    try {
+      await fetch(`${this.httpUrl}/api/presence/heartbeat`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ activity })
+      });
+    } catch {
+      // ignore transient heartbeat drop
+    }
+  }
+
+  sendOfflineBeacon(): void {
+    if (!this.profile?.persistent || typeof navigator === "undefined" || !navigator.sendBeacon) {
+      return;
+    }
+    try {
+      const blob = new Blob(["{}"], { type: "application/json" });
+      navigator.sendBeacon(`${this.httpUrl}/api/presence/offline`, blob);
+    } catch {
+      // ignore beacon failure
     }
   }
 

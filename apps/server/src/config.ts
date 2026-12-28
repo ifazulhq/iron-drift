@@ -13,6 +13,7 @@ export interface ServerConfig {
   readonly port: number;
   readonly corsOrigins: readonly string[];
   readonly databaseUrl: string | undefined;
+  readonly googleClientId: string | undefined;
 }
 
 export function loadServerConfig(): ServerConfig {
@@ -27,12 +28,14 @@ export function loadServerConfig(): ServerConfig {
     .map((origin) => origin.trim())
     .filter((origin) => origin.length > 0);
 
+  const rawGoogleId = (process.env.GOOGLE_CLIENT_ID ?? "").trim();
   const config: ServerConfig = {
     nodeEnv: process.env.NODE_ENV ?? "development",
     host: process.env.SERVER_HOST ?? "0.0.0.0",
     port,
     corsOrigins,
-    databaseUrl: process.env.DATABASE_URL
+    databaseUrl: process.env.DATABASE_URL,
+    googleClientId: rawGoogleId.length > 0 ? rawGoogleId : undefined
   };
 
   if (config.nodeEnv === "production") {

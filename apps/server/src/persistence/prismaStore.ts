@@ -1,5 +1,6 @@
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { generatePublicPlayerId, normalizeDisplayName } from "../auth/sessionCrypto.js";
 import {
   computeWinRate,
   type MatchResultWriteInput,
@@ -37,9 +38,10 @@ interface PrismaClientLike {
   player: {
     create(args: { data: Record<string, unknown> }): Promise<PlayerRecord>;
     update(args: { where: { id: string }; data: Record<string, unknown> }): Promise<PlayerRecord>;
+    findFirst(args: { where: Record<string, unknown> }): Promise<PlayerRecord | null>;
     findUnique(args: {
-      where: { id: string };
-      include: Record<string, unknown>;
+      where: Record<string, unknown>;
+      include?: Record<string, unknown>;
     }): Promise<
       | (PlayerRecord & {
           stats: {
@@ -100,17 +102,116 @@ export class PrismaPersistenceStore implements PersistenceStore {
     return this.client;
   }
 
+  private async allocatePublicPlayerId(db: PrismaClientLike): Promise<string> {
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const candidate = generatePublicPlayerId();
+      const hit = await db.player.findUnique({ where: { publicPlayerId: candidate } });
+      if (!hit) return candidate;
+    }
+    return generatePublicPlayerId();
+  }
+
   async createGuestPlayer(displayName: string): Promise<PlayerRecord> {
     const db = await this.getClient();
+    const publicPlayerId = await this.allocatePublicPlayerId(db);
     return db.player.create({
       data: {
         displayName,
+        publicPlayerId,
         isGuest: true,
         stats: {
           create: {}
         }
       }
     });
+  }
+
+  async findPlayerByGoogleSub(googleSub: string): Promise<PlayerRecord | null> {
+    const db = await this.getClient();
+    return db.player.findUnique({ where: { googleSub } });
+  }
+
+  async createGooglePlayer(input: {
+    googleSub: string;
+    email: string;
+    displayName: string;
+    avatarUrl: string | null;
+  }): Promise<PlayerRecord> {
+    const db = await this.getClient();
+    const publicPlayerId = await this.allocatePublicPlayerId(db);
+    return db.player.create({
+      data: {
+        publicPlayerId,
+        displayName: input.displayName,
+        googleSub: input.googleSub,
+        email: input.email,
+        avatarUrl: input.avatarUrl,
+        needsUsernameSetup: true,
+        isGuest: false,
+        stats: {
+          create: {}
+        }
+      }
+    });
+  }
+
+  async linkGoogleAccount(
+    playerId: string,
+    input: { googleSub: string; email: string; avatarUrl: string | null }
+  ): Promise<PlayerRecord | null> {
+    const db = await this.getClient();
+    try {
+      const existing = await db.player.findUnique({ where: { id: playerId } });
+      const publicPlayerId = existing?.publicPlayerId || (await this.allocatePublicPlayerId(db));
+      return await db.player.update({
+        where: { id: playerId },
+        data: {
+          publicPlayerId,
+          googleSub: input.googleSub,
+          email: input.email,
+          avatarUrl: input.avatarUrl,
+          isGuest: false,
+          needsUsernameSetup: true
+        }
+      });
+    } catch {
+      return null;
+    }
+  }
+
+  async isDisplayNameTaken(displayName: string, excludePlayerId?: string): Promise<boolean> {
+    const db = await this.getClient();
+    const normalized = normalizeDisplayName(displayName);
+    const hit = await db.player.findFirst({
+      where: {
+        AND: [
+          excludePlayerId ? { id: { not: excludePlayerId } } : {},
+          {
+            OR: [
+              { displayNameNormalized: normalized },
+              { displayName: { equals: displayName, mode: "insensitive" } }
+            ]
+          }
+        ]
+      }
+    });
+    return Boolean(hit);
+  }
+
+  async completeUsernameSetup(playerId: string, displayName: string): Promise<PlayerRecord | null> {
+    const db = await this.getClient();
+    try {
+      return await db.player.update({
+        where: { id: playerId },
+        data: {
+          displayName,
+          displayNameNormalized: normalizeDisplayName(displayName),
+          needsUsernameSetup: false
+        }
+      });
+    } catch {
+      return null;
+    }
   }
 
   async createSession(
@@ -151,7 +252,11 @@ export class PrismaPersistenceStore implements PersistenceStore {
     try {
       return await db.player.update({
         where: { id: playerId },
-        data: { displayName }
+        data: {
+          displayName,
+          displayNameNormalized: normalizeDisplayName(displayName),
+          needsUsernameSetup: false
+        }
       });
     } catch {
       return null;
@@ -195,7 +300,10 @@ export class PrismaPersistenceStore implements PersistenceStore {
 
     return {
       id: player.id,
+      publicPlayerId: player.publicPlayerId ?? null,
       displayName: player.displayName,
+      avatarUrl: player.avatarUrl ?? null,
+      needsUsernameSetup: Boolean(player.needsUsernameSetup),
       isGuest: player.isGuest,
       accountLevel: player.accountLevel,
       xp: player.xp,

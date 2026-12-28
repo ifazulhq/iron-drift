@@ -11,13 +11,22 @@ datasource db {
 }
 
 model Player {
-  id           String              @id @default(cuid())
-  displayName  String              @db.VarChar(24)
-  isGuest      Boolean             @default(true)
-  accountLevel Int                 @default(1)
-  xp           Int                 @default(0)
-  createdAt    DateTime            @default(now())
-  updatedAt    DateTime            @updatedAt
+  id                    String              @id @default(cuid())
+  /// Friendly shareable Player ID (e.g. ID-482913) used for friend search & invites.
+  publicPlayerId        String?             @unique @db.VarChar(16)
+  displayName           String              @db.VarChar(24)
+  /// Lowercased username key enforcing case-insensitive uniqueness when claimed.
+  displayNameNormalized String?             @unique @db.VarChar(24)
+  /// Google OAuth subject identifier (`sub` claim); email is private and never exposed publicly.
+  googleSub             String?             @unique @db.VarChar(128)
+  email                 String?             @unique @db.VarChar(160)
+  avatarUrl             String?             @db.VarChar(512)
+  needsUsernameSetup    Boolean             @default(false)
+  isGuest               Boolean             @default(true)
+  accountLevel          Int                 @default(1)
+  xp                    Int                 @default(0)
+  createdAt             DateTime            @default(now())
+  updatedAt             DateTime            @updatedAt
 
   sessions     PlayerSession[]
   stats        PlayerStats?

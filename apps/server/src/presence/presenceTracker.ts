@@ -51,6 +51,14 @@ export class PresenceTracker {
     });
   }
 
+  /** Instantly marks a player offline (called by navigator.sendBeacon on tab close). */
+  markOffline(playerId: string): void {
+    if (!playerId) return;
+    const prev = this.entries.get(playerId);
+    if (prev && prev.roomCount > 0) return;
+    this.entries.delete(playerId);
+  }
+
   getStatus(playerId: string): PresenceSnapshot {
     const entry = this.entries.get(playerId);
     if (!entry) {

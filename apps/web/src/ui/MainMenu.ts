@@ -32,10 +32,12 @@ import type {
   FriendsDataDto,
   LeaderboardDataDto,
   PartyDataDto,
+  PlayerSearchResultDto,
   ReplayDetailDto,
   ReplaySummaryDto
 } from "../services/SocialService";
 import { bindSettingsGrid, buildSettingsGridHtml } from "./SettingsModal";
+import { renderGoogleSignInButton } from "../auth/googleGsi";
 
 export type MenuTab =
   | "home"
@@ -70,6 +72,9 @@ export interface MainMenuCallbacks {
   onToggleExhaustPreview: (active: boolean) => void;
   onCloseSettings?: () => void;
   onSaveDisplayName: (name: string) => Promise<{ ok: boolean; error?: string }>;
+  onSignInGoogle?: (credential: string) => Promise<{ ok: boolean; error?: string }>;
+  onLogout?: () => Promise<void>;
+  onSearchPlayers?: (query: string) => Promise<PlayerSearchResultDto[]>;
   onLoadLeaderboard: (scope: LeaderboardScope, page: number) => Promise<void>;
   onRefreshSocial: () => Promise<void>;
   onSendFriendRequest: (target: string) => Promise<{ ok: boolean; error?: string }>;
@@ -131,8 +136,14 @@ export class MainMenu {
   private activeRooms: ActiveRoomDto[] = [];
   private replaysList: ReplaySummaryDto[] = [];
   private activeReplay: ReplayDetailDto | null = null;
+  private searchResults: PlayerSearchResultDto[] = [];
+  private searchQuery = "";
   private replayTimeSec = 0;
   private socialFeedback = "";
+  private authFeedback = "";
+  private googleAuthReady = false;
+  private socialPollTimer: number | null = null;
+  private callsignModalEl: HTMLDivElement | null = null;
   private selectedArena: ArenaId = "foundry_pit";
   private playModeScope: "ai" | "online" = "ai";
   private privateMatchMode: GameMode = "ffa";
@@ -173,7 +184,7 @@ export class MainMenu {
         <button type="button" data-tab="loadout"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><polygon points="12,3 22,8.5 12,14 2,8.5"/><polyline points="2,13 12,18.5 22,13"/><polyline points="2,17.5 12,23 22,17.5"/></svg><span>LOADOUT</span></button>
         <button type="button" data-tab="career"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3"/></svg><span>CAREER</span></button>
         <button type="button" data-tab="leaderboard"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="12" width="4" height="9"/><rect x="10" y="5" width="4" height="16"/><rect x="17" y="9" width="4" height="12"/></svg><span>LEADERBOARD</span></button>
-        <button type="button" data-tab="social"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.5"/><path d="M17.5 14a5 5 0 0 1 4.5 5"/></svg><span>SOCIAL</span></button>
+        <button type="button" data-tab="social"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.5"/><path d="M17.5 14a5 5 0 0 1 4.5 5"/></svg><span>SOCIAL</span><span class="nav-online-badge hidden" id="nav-social-online">0</span></button>
         <button type="button" data-tab="howto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.7 2.2c-.8.4-1.2 1-1.2 1.8"/><circle cx="12" cy="17.2" r="0.6" fill="currentColor"/></svg><span>HOW TO PLAY</span></button>
         <button type="button" data-tab="settings" id="menu-btn-settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1-2 2-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21h-3v-.2a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1-2-2 .1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3v-3h.2a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1 2-2 .1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3h3v.2a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1 2 2-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21v3h-.2a1.6 1.6 0 0 0-1.4 2z"/></svg><span>SETTINGS</span></button>
       </nav>
@@ -598,12 +609,74 @@ export class MainMenu {
     }
     this.nameFeedback = "";
     this.socialFeedback = "";
+    this.authFeedback = "";
+    this.syncSocialPolling();
     this.render();
     if (tab === "leaderboard") {
       void this.callbacks.onLoadLeaderboard(this.leaderboardScope, this.leaderboardPage);
     } else if (tab === "social") {
       void this.callbacks.onRefreshSocial();
     }
+  }
+
+  private syncSocialPolling(): void {
+    if (this.socialPollTimer !== null) {
+      window.clearInterval(this.socialPollTimer);
+      this.socialPollTimer = null;
+    }
+    if (this.activeTab === "social") {
+      this.socialPollTimer = window.setInterval(() => {
+        if (!this.root.classList.contains("hidden") && this.activeTab === "social") {
+          void this.callbacks.onRefreshSocial();
+        }
+      }, 10_000);
+    }
+  }
+
+  setGoogleAuthAvailable(enabled: boolean): void {
+    this.googleAuthReady = enabled;
+    if (this.activeTab === "career") {
+      this.render();
+    }
+  }
+
+  private openCallsignSetupModal(): void {
+    if (!this.profile?.needsUsernameSetup) {
+      this.callsignModalEl?.remove();
+      this.callsignModalEl = null;
+      return;
+    }
+    if (this.callsignModalEl) return;
+    const modal = document.createElement("div");
+    modal.className = "phase-overlay";
+    modal.id = "callsign-modal";
+    modal.innerHTML = `
+      <div class="phase-card pause-card" role="dialog" aria-modal="true" aria-label="Choose your username">
+        <div class="panel-title">CHOOSE YOUR CALLSIGN</div>
+        <div class="panel-sub">PLAYER ID: <strong>${this.profile.publicPlayerId ?? this.profile.id}</strong></div>
+        <p class="howto-note" style="margin:8px 0 12px">Pick a unique username (2–20 chars). Friends can search you by either your username or Player ID.</p>
+        <div class="name-edit-row">
+          <input type="text" id="callsign-input" maxlength="20" value="${this.profile.displayName}" placeholder="YOUR USERNAME" />
+          <button type="button" id="callsign-save" class="primary-btn">SAVE</button>
+        </div>
+        <div class="feedback-note" id="callsign-feedback"></div>
+      </div>
+    `;
+    this.root.appendChild(modal);
+    this.callsignModalEl = modal;
+
+    const feedbackEl = modal.querySelector("#callsign-feedback") as HTMLDivElement | null;
+    modal.querySelector("#callsign-save")?.addEventListener("click", () => {
+      const val = (modal.querySelector("#callsign-input") as HTMLInputElement | null)?.value ?? "";
+      void this.callbacks.onSaveDisplayName(val).then((res) => {
+        if (res.ok) {
+          modal.remove();
+          this.callsignModalEl = null;
+        } else if (feedbackEl) {
+          feedbackEl.textContent = res.error ?? "Unable to save username.";
+        }
+      });
+    });
   }
 
   updateLoadout(loadout: VehicleLoadout): void {
@@ -617,11 +690,25 @@ export class MainMenu {
     this.profile = profile;
     const nameEl = this.profileBadge.querySelector("#menu-profile-name");
     const statusEl = this.profileBadge.querySelector("#menu-profile-status");
+    const avatarEl = this.profileBadge.querySelector(".profile-avatar");
     if (profile) {
       if (nameEl) nameEl.textContent = profile.displayName;
+      if (avatarEl && profile.avatarUrl && profile.avatarUrl.startsWith("https://")) {
+        avatarEl.innerHTML = "";
+        const img = document.createElement("img");
+        img.src = profile.avatarUrl;
+        img.alt = "";
+        img.referrerPolicy = "no-referrer";
+        img.className = "profile-avatar-img";
+        avatarEl.appendChild(img);
+      }
       if (statusEl) {
         statusEl.classList.toggle("online", profile.persistent);
-        statusEl.innerHTML = `<span class="profile-dot"></span>${profile.persistent ? `ONLINE · LVL ${profile.accountLevel}` : "OFFLINE"}`;
+        const tag = profile.isGuest ? "GUEST" : "GOOGLE";
+        statusEl.innerHTML = `<span class="profile-dot"></span>${profile.persistent ? `${tag} · LVL ${profile.accountLevel}` : "OFFLINE"}`;
+      }
+      if (profile.needsUsernameSetup) {
+        this.openCallsignSetupModal();
       }
     } else {
       if (nameEl) nameEl.textContent = "GUEST";
@@ -630,7 +717,7 @@ export class MainMenu {
         statusEl.innerHTML = `<span class="profile-dot"></span>OFFLINE`;
       }
     }
-    if (this.activeTab === "career") {
+    if (this.activeTab === "career" || this.activeTab === "social") {
       this.render();
     }
   }
@@ -659,6 +746,12 @@ export class MainMenu {
     this.partyData = party;
     this.activeRooms = rooms;
     this.replaysList = replays;
+    const onlineCount = friends ? friends.friends.filter((f) => f.presence.online).length : 0;
+    const onlineBadge = this.root.querySelector("#nav-social-online");
+    if (onlineBadge) {
+      onlineBadge.textContent = String(onlineCount);
+      onlineBadge.classList.toggle("hidden", onlineCount <= 0);
+    }
     if (this.activeTab === "social") {
       this.render();
     }
@@ -892,10 +985,10 @@ export class MainMenu {
             <div class="howto-card">
               <div class="panel-label">9. GARAGE, PROGRESSION, SOCIAL &amp; SETTINGS</div>
               <ul class="howto-list">
-                <li><strong>100% Fair Cosmetics:</strong> Paint, wheels, decals, body kits, underglow &amp; exhaust flames in <strong>GARAGE</strong> provide zero competitive advantage.</li>
-                <li><strong>Guest-First Career &amp; Leaderboards:</strong> Edit your driver name in <strong>CAREER</strong> to track XP, level, mastery, achievements &amp; history. Ranked MMR climbs from <em>Iron</em> to <em>Apex</em> on <strong>LEADERBOARD</strong> (server + PostgreSQL required).</li>
-                <li><strong>Social Hub:</strong> Form 3-player <strong>Parties</strong>, manage friends, <strong>Spectate</strong> live public matches, and scrub match <strong>Replays</strong> in <strong>SOCIAL</strong>.</li>
-                <li><strong>Graphics Presets:</strong> Switch between <strong>Low / Medium / High / Ultra</strong> inside <strong>SETTINGS</strong> anytime for smooth 60 FPS on desktop &amp; mobile.</li>
+                <li><strong>Google Sign-In &amp; Player ID:</strong> Link your Google account in <strong>CAREER</strong> to pick a unique username, keep your XP/stats/friends, and share your copyable <code>ID-XXXXXX</code> tag (or play instantly as a Guest).</li>
+                <li><strong>Live Friends &amp; Chat:</strong> Search friends by username or <code>ID-XXXXXX</code> in <strong>SOCIAL</strong> (live online status refreshes automatically). Press <kbd>T</kbd>/<kbd>Enter</kbd> in multiplayer matches for live <strong>ALL/TEAM</strong> chat (driving keys lock while typing!).</li>
+                <li><strong>Wait-in-Arena Lobby &amp; Overhead Names:</strong> Private rooms support <strong>START AT 2P..6P</strong> auto-start inside the live arena: <strong>GAME STARTS IN 10..4s → 3D 3 → 2 → 1 → BEGIN</strong>, with opponent usernames &amp; mini HP bars floating over cars (hidden while Phantom cloak is active).</li>
+                <li><strong>Graphics Presets &amp; Cosmetics:</strong> Switch <strong>Low / Medium / High / Ultra</strong>, <strong>Show Player Names</strong>, and <strong>Mute Match Chat</strong> in <strong>SETTINGS</strong>. All Garage cosmetics remain 100% fair and visual-only.</li>
               </ul>
             </div>
           </div>
@@ -1085,11 +1178,32 @@ export class MainMenu {
         `
         : "";
 
+      const displayPlayerId = p?.publicPlayerId ?? (p?.id ? p.id : "OFFLINE");
+      const googleClientId = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined)?.trim() ?? "";
       this.bodyEl.innerHTML = `
         <section class="menu-panel">
           <div class="panel-title">CAREER PROFILE</div>
-          <div class="panel-sub">${p?.persistent ? "PERSISTENT GUEST ACCOUNT" : "EPHEMERAL LOCAL SESSION"}</div>
-          <div class="name-edit-row">
+          <div class="panel-sub">${p?.persistent ? (p.isGuest ? "PERSISTENT GUEST ACCOUNT" : "VERIFIED GOOGLE ACCOUNT") : "EPHEMERAL LOCAL SESSION"}</div>
+          <div class="loadout-card auth-card">
+            <div class="auth-card-row">
+              <div>
+                <div class="panel-label">PLAYER ID</div>
+                <strong class="player-id-text">${displayPlayerId}</strong>
+              </div>
+              <button type="button" id="career-copy-id" class="secondary-btn mini-btn"${p?.persistent ? "" : " disabled"}>COPY ID</button>
+            </div>
+            ${
+              p && !p.isGuest
+                ? `<div class="auth-card-row" style="margin-top:8px"><span class="mode-badge ai" style="border-color:#2ceb7a;color:#9df7bf">GOOGLE LINKED</span><button type="button" id="career-logout" class="mini-btn">SIGN OUT</button></div>`
+                : `<div id="google-signin-mount" class="google-signin-mount" style="margin-top:8px"></div>${
+                    !this.googleAuthReady || !googleClientId
+                      ? `<div class="empty-note" style="margin-top:6px">Add <code>GOOGLE_CLIENT_ID</code> &amp; <code>VITE_GOOGLE_CLIENT_ID</code> in <code>.env</code> (see <code>.env.example</code>) to activate Google Sign-In.</div>`
+                      : ""
+                  }`
+            }
+            ${this.authFeedback ? `<div class="feedback-note">${this.authFeedback}</div>` : ""}
+          </div>
+          <div class="name-edit-row" style="margin-top:10px">
             <input type="text" id="career-name-input" maxlength="20" value="${p?.displayName ?? "GUEST"}" aria-label="Display name" />
             <button type="button" id="career-save-name" class="primary-btn">SAVE</button>
           </div>
@@ -1107,6 +1221,27 @@ export class MainMenu {
           <div class="results-table">${matchesHtml}</div>
         </section>
       `;
+
+      const gMount = this.bodyEl.querySelector("#google-signin-mount") as HTMLElement | null;
+      if (gMount && this.googleAuthReady && googleClientId && this.callbacks.onSignInGoogle) {
+        void renderGoogleSignInButton(gMount, googleClientId, (cred) => {
+          void this.callbacks.onSignInGoogle?.(cred).then((res) => {
+            this.authFeedback = res.ok ? "Signed in with Google!" : res.error ?? "Google sign-in failed.";
+            this.render();
+          });
+        });
+      }
+      this.bodyEl.querySelector("#career-copy-id")?.addEventListener("click", () => {
+        if (p?.persistent) {
+          void navigator.clipboard?.writeText(displayPlayerId).then(() => {
+            this.authFeedback = `Copied ${displayPlayerId}`;
+            this.render();
+          });
+        }
+      });
+      this.bodyEl.querySelector("#career-logout")?.addEventListener("click", () => {
+        void this.callbacks.onLogout?.();
+      });
 
       this.bodyEl.querySelector("#career-save-name")?.addEventListener("click", () => {
         const input = this.bodyEl.querySelector("#career-name-input") as HTMLInputElement | null;
@@ -1270,11 +1405,32 @@ export class MainMenu {
         </div>
 
         <div class="private-box">
-          <div class="panel-label">FRIENDS &amp; INVITES</div>
+          <div class="auth-card-row" style="margin-bottom:8px">
+            <div class="panel-label" style="margin:0">FRIENDS &amp; INVITES · LIVE STATUS</div>
+            ${
+              this.profile?.persistent
+                ? `<button type="button" id="social-copy-my-id" class="mini-btn">MY ID: ${this.profile.publicPlayerId ?? this.profile.id.slice(0, 10)}</button>`
+                : ""
+            }
+          </div>
           <div class="private-row">
-            <input type="text" id="friend-add-input" maxlength="24" placeholder="PLAYER NAME OR ID" />
+            <input type="text" id="friend-add-input" maxlength="24" value="${this.searchQuery.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;")}" placeholder="USERNAME OR ID-XXXXXX" />
+            <button type="button" id="friend-search-btn" class="secondary-btn">SEARCH</button>
             <button type="button" id="friend-add-btn" class="primary-btn">ADD</button>
           </div>
+          ${
+            this.searchResults.length > 0
+              ? `<div class="results-table" style="margin-top:6px">${this.searchResults
+                  .map(
+                    (sr) => `
+                      <div class="result-row">
+                        <span><span class="presence-dot ${sr.presence.online ? "online" : ""}"></span>${sr.displayName} <small>(${sr.publicPlayerId ?? "ID"}) · LVL ${sr.accountLevel}</small></span>
+                        <button type="button" data-quick-add="${sr.publicPlayerId ?? sr.playerId}" class="primary-btn mini-btn">ADD</button>
+                      </div>`
+                  )
+                  .join("")}</div>`
+              : ""
+          }
           ${incomingHtml}
           <div class="results-table" style="margin-top:8px">${friendsHtml}</div>
         </div>
@@ -1383,8 +1539,38 @@ export class MainMenu {
         this.callbacks.onLaunchMatch({ mode: "tdm", isPrivate: true, roomCode: party.code });
       }
     });
+    this.bodyEl.querySelector("#social-copy-my-id")?.addEventListener("click", () => {
+      const idText = this.profile?.publicPlayerId ?? this.profile?.id ?? "";
+      if (idText) {
+        void navigator.clipboard?.writeText(idText).then(() => {
+          this.socialFeedback = `Copied Player ID: ${idText}`;
+          this.render();
+        });
+      }
+    });
+    this.bodyEl.querySelector("#friend-search-btn")?.addEventListener("click", () => {
+      const target = (this.bodyEl.querySelector("#friend-add-input") as HTMLInputElement | null)?.value ?? "";
+      this.searchQuery = target;
+      if (!this.callbacks.onSearchPlayers) return;
+      void this.callbacks.onSearchPlayers(target).then((res) => {
+        this.searchResults = res;
+        this.socialFeedback = res.length > 0 ? `Found ${res.length} player(s).` : "No matching players found.";
+        this.render();
+      });
+    });
+    for (const btn of this.bodyEl.querySelectorAll<HTMLButtonElement>("[data-quick-add]")) {
+      btn.addEventListener("click", () => {
+        const target = btn.dataset.quickAdd;
+        if (!target) return;
+        void this.callbacks.onSendFriendRequest(target).then((res) => {
+          this.socialFeedback = res.ok ? "Friend request sent!" : res.error ?? "Unable to add friend.";
+          this.render();
+        });
+      });
+    }
     this.bodyEl.querySelector("#friend-add-btn")?.addEventListener("click", () => {
       const target = (this.bodyEl.querySelector("#friend-add-input") as HTMLInputElement | null)?.value ?? "";
+      this.searchQuery = target;
       void this.callbacks.onSendFriendRequest(target).then((res) => {
         this.socialFeedback = res.ok ? "Friend request sent." : res.error ?? "Unable to add friend.";
         this.render();
@@ -1430,10 +1616,15 @@ export class MainMenu {
 
   destroy(): void {
     window.removeEventListener("keydown", this.escHandler);
+    if (this.socialPollTimer !== null) {
+      window.clearInterval(this.socialPollTimer);
+      this.socialPollTimer = null;
+    }
     if (this.playPopupCloseTimer !== null) {
       window.clearTimeout(this.playPopupCloseTimer);
       this.playPopupCloseTimer = null;
     }
+    this.callsignModalEl?.remove();
     this.unsubscribeMusicBtn();
     this.unsubscribeMenuSettings?.();
     this.unsubscribeMenuSettings = null;

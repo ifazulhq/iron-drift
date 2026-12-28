@@ -26,6 +26,26 @@ export function generateGuestDisplayName(): string {
   return `DRIFTER-${num}`;
 }
 
+/**
+ * Generates a short human-readable unique Player ID (e.g. `ID-482913`)
+ * so players can add friends easily without copying raw database CUIDs.
+ */
+export function generatePublicPlayerId(): string {
+  const num = crypto.randomInt(100000, 999999);
+  return `ID-${num}`;
+}
+
+export function normalizeDisplayName(raw: string): string {
+  return raw.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+export function normalizePlayerIdQuery(raw: string): string | null {
+  const trimmed = raw.trim().toUpperCase();
+  if (/^ID-\d{6}$/.test(trimmed)) return trimmed;
+  if (/^\d{6}$/.test(trimmed)) return `ID-${trimmed}`;
+  return null;
+}
+
 export function sanitizeGuestName(raw: unknown): string | null {
   if (typeof raw !== "string") return null;
   const clean = raw.replace(/[^\w\s-]/g, "").trim().slice(0, 20);

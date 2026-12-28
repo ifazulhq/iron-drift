@@ -468,6 +468,23 @@ function bootstrap(): void {
       if (res.ok && res.profile) mainMenu.updateProfile(res.profile);
       return { ok: res.ok, error: res.error };
     },
+    onSignInGoogle: async (credential) => {
+      const res = await authService.signInWithGoogle(credential);
+      if (res.ok && res.profile) {
+        mainMenu.updateProfile(res.profile);
+        mainMenu.updateProgression(await authService.fetchProgression());
+        await refreshSocialPanel();
+      }
+      return { ok: res.ok, error: res.error };
+    },
+    onLogout: async () => {
+      await authService.logout();
+      const guest = await authService.ensureGuestSession();
+      mainMenu.updateProfile(guest);
+      mainMenu.updateProgression(null);
+      await refreshSocialPanel();
+    },
+    onSearchPlayers: (q) => socialService.searchPlayers(q),
     onLoadLeaderboard: async (scope, page) => {
       const data = await socialService.fetchLeaderboard(scope, page);
       mainMenu.updateLeaderboard(data);
@@ -525,12 +542,26 @@ function bootstrap(): void {
     mainMenu.updateLoadout(loadout);
   });
 
+  void authService.fetchMetaGoogleEnabled().then((enabled) => {
+    mainMenu.setGoogleAuthAvailable(enabled);
+  });
+
   void authService.ensureGuestSession().then(async (profile) => {
     mainMenu.updateProfile(profile);
     if (profile.persistent) {
       mainMenu.updateProgression(await authService.fetchProgression());
+      void refreshSocialPanel();
     }
   });
+
+  // Active 25s presence heartbeat + instant offline beacon on tab close
+  const presenceTimer = window.setInterval(() => {
+    const activity =
+      screen === "multiplayer" ? "in_match" : "menu";
+    void authService.sendPresenceHeartbeat(activity);
+  }, 25_000);
+  const onPageHide = (): void => authService.sendOfflineBeacon();
+  window.addEventListener("pagehide", onPageHide);
 
   const togglePauseMenu = (): void => {
     if (settingsModal.isOpen) {
@@ -1136,6 +1167,8 @@ function bootstrap(): void {
 
   if (import.meta.hot) {
     import.meta.hot.dispose(() => {
+      window.clearInterval(presenceTimer);
+      window.removeEventListener("pagehide", onPageHide);
       unsubscribeSettings();
       unsubscribeLoadout();
       menuMusic.destroy();

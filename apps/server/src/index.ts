@@ -34,6 +34,7 @@ import {
   securityHeadersMiddleware
 } from "./security/httpSecurity.js";
 import { serverMetrics } from "./monitoring/metrics.js";
+import { verifyGoogleIdToken } from "./auth/googleAuth.js";
 import {
   SESSION_COOKIE_NAME,
   buildClearSessionCookie,
@@ -133,7 +134,8 @@ app.get("/api/meta", (_req, res) => {
     modes: GAME_MODES,
     vehicles: VEHICLE_IDS,
     limitedTimeEvents: LIMITED_TIME_EVENTS,
-    databaseConfigured: Boolean(config.databaseUrl)
+    databaseConfigured: Boolean(config.databaseUrl),
+    googleAuthEnabled: Boolean(config.googleClientId)
   });
 });
 
@@ -174,6 +176,108 @@ app.post("/api/auth/guest", async (req, res) => {
     res.status(201).json({ profile: issued.profile, restored: false });
   } catch (error) {
     console.error("[IRON DRIFT] Guest session error:", error);
+    res.status(503).json({ error: "Database unavailable" });
+  }
+});
+
+// Google Sign-In (verifies Google Identity Services RS256 ID token cryptographically)
+app.post("/api/auth/google", async (req, res) => {
+  if (!playerService) {
+    res.status(503).json({ error: "Database not configured (DATABASE_URL missing)" });
+    return;
+  }
+  if (!config.googleClientId) {
+    res.status(503).json({ error: "Google Sign-In is not configured (GOOGLE_CLIENT_ID missing)" });
+    return;
+  }
+  try {
+    const body = typeof req.body === "object" && req.body !== null ? (req.body as Record<string, unknown>) : {};
+    const credential = typeof body.credential === "string" ? body.credential : "";
+    const verified = await verifyGoogleIdToken(credential, {
+      expectedClientId: config.googleClientId
+    });
+    if (!verified.ok) {
+      res.status(401).json({ error: verified.error });
+      return;
+    }
+    const cookies = parseCookieHeader(req.headers.cookie);
+    const issued = await playerService.signInWithGoogle(
+      verified.identity,
+      cookies[SESSION_COOKIE_NAME]
+    );
+    sharedPresenceTracker.heartbeat(issued.profile.id, "menu");
+    res.setHeader("Set-Cookie", buildSessionCookie(issued.rawToken, isProd));
+    res.status(issued.isNewAccount ? 201 : 200).json({
+      profile: issued.profile,
+      isNewAccount: Boolean(issued.isNewAccount)
+    });
+  } catch (error) {
+    console.error("[IRON DRIFT] Google sign-in error:", error);
+    res.status(503).json({ error: "Database unavailable" });
+  }
+});
+
+// Active player presence heartbeat (keeps online status green while idle in menus)
+app.post("/api/presence/heartbeat", async (req, res) => {
+  if (!playerService) {
+    res.status(503).json({ ok: false });
+    return;
+  }
+  try {
+    const cookies = parseCookieHeader(req.headers.cookie);
+    const profile = await playerService.resolveSessionProfile(cookies[SESSION_COOKIE_NAME]);
+    if (!profile) {
+      res.status(401).json({ ok: false });
+      return;
+    }
+    const body = typeof req.body === "object" && req.body !== null ? (req.body as Record<string, unknown>) : {};
+    const activity =
+      body.activity === "in_match" || body.activity === "spectating" ? body.activity : "menu";
+    sharedPresenceTracker.heartbeat(profile.id, activity);
+    res.status(200).json({ ok: true });
+  } catch {
+    res.status(503).json({ ok: false });
+  }
+});
+
+// Instant offline sign-off endpoint triggered by navigator.sendBeacon on tab close
+app.post("/api/presence/offline", async (req, res) => {
+  if (!playerService) {
+    res.status(200).json({ ok: true });
+    return;
+  }
+  try {
+    const cookies = parseCookieHeader(req.headers.cookie);
+    const profile = await playerService.resolveSessionProfile(cookies[SESSION_COOKIE_NAME]);
+    if (profile) {
+      sharedPresenceTracker.markOffline(profile.id);
+    }
+    res.status(200).json({ ok: true });
+  } catch {
+    res.status(200).json({ ok: true });
+  }
+});
+
+// Public-safe player search by username or friendly ID-XXXXXX (never exposes emails)
+app.get("/api/players/search", async (req, res) => {
+  if (!playerService || !competitiveStore) {
+    res.status(503).json({ error: "Database not configured" });
+    return;
+  }
+  try {
+    const cookies = parseCookieHeader(req.headers.cookie);
+    const profile = await playerService.resolveSessionProfile(cookies[SESSION_COOKIE_NAME]);
+    if (!profile) {
+      res.status(401).json({ error: "No active session" });
+      return;
+    }
+    const q = typeof req.query.q === "string" ? req.query.q : "";
+    const results = await competitiveStore.searchPlayers(q, profile.id, (id) =>
+      sharedPresenceTracker.getStatus(id)
+    );
+    res.status(200).json({ results });
+  } catch (error) {
+    console.error("[IRON DRIFT] Player search error:", error);
     res.status(503).json({ error: "Database unavailable" });
   }
 });

@@ -5,6 +5,7 @@ import {
   hashSessionToken,
   sanitizeGuestName
 } from "../auth/sessionCrypto.js";
+import type { VerifiedGoogleIdentity } from "../auth/googleAuth.js";
 import type {
   MatchResultWriteInput,
   PersistMatchOutcome,
@@ -16,6 +17,7 @@ export interface IssuedGuestSession {
   readonly rawToken: string;
   readonly expiresAt: Date;
   readonly profile: PlayerProfileDto;
+  readonly isNewAccount?: boolean;
 }
 
 /**
@@ -44,6 +46,60 @@ export class PlayerService {
     }
 
     return { rawToken, expiresAt, profile };
+  }
+
+  /**
+   * Signs a player in with a verified Google identity:
+   *  - Existing Google player -> restores that account.
+   *  - Active guest session -> upgrades the same Player row (keeps XP/stats/friends!).
+   *  - Otherwise -> creates a new Google Player and flags `needsUsernameSetup`.
+   */
+  async signInWithGoogle(
+    identity: VerifiedGoogleIdentity,
+    existingRawToken?: string,
+    now: Date = new Date()
+  ): Promise<IssuedGuestSession> {
+    if (!this.store.findPlayerByGoogleSub || !this.store.createGooglePlayer) {
+      throw new Error("Google account persistence is not supported by this store.");
+    }
+
+    let player = await this.store.findPlayerByGoogleSub(identity.sub);
+    let isNewAccount = false;
+
+    if (!player && existingRawToken && this.store.linkGoogleAccount) {
+      const existingProfile = await this.resolveSessionProfile(existingRawToken, now);
+      if (existingProfile && existingProfile.isGuest) {
+        player = await this.store.linkGoogleAccount(existingProfile.id, {
+          googleSub: identity.sub,
+          email: identity.email,
+          avatarUrl: identity.picture
+        });
+        isNewAccount = Boolean(player);
+      }
+    }
+
+    if (!player) {
+      const fallbackName =
+        sanitizeGuestName(identity.name?.split(/\s+/)[0] ?? "") ?? generateGuestDisplayName();
+      player = await this.store.createGooglePlayer({
+        googleSub: identity.sub,
+        email: identity.email,
+        displayName: fallbackName,
+        avatarUrl: identity.picture
+      });
+      isNewAccount = true;
+    }
+
+    const rawToken = generateSessionToken();
+    const tokenHash = hashSessionToken(rawToken);
+    const expiresAt = new Date(now.getTime() + SESSION_TTL_MS);
+    await this.store.createSession(player.id, tokenHash, expiresAt);
+
+    const profile = await this.store.getPlayerProfile(player.id);
+    if (!profile) {
+      throw new Error("Failed to load Google player profile.");
+    }
+    return { rawToken, expiresAt, profile, isNewAccount };
   }
 
   async resolveSessionProfile(
@@ -75,9 +131,17 @@ export class PlayerService {
     if (!clean) {
       return { ok: false, status: 400, error: "Display name must be 2-20 valid characters" };
     }
-    const updated = await this.store.updateDisplayName(profile.id, clean);
+    if (this.store.isDisplayNameTaken) {
+      const taken = await this.store.isDisplayNameTaken(clean, profile.id);
+      if (taken) {
+        return { ok: false, status: 409, error: "That username is already taken." };
+      }
+    }
+    const updated = this.store.completeUsernameSetup
+      ? await this.store.completeUsernameSetup(profile.id, clean)
+      : await this.store.updateDisplayName(profile.id, clean);
     if (!updated) {
-      return { ok: false, status: 404, error: "Player not found" };
+      return { ok: false, status: 409, error: "Unable to save username (may already be taken)." };
     }
     const nextProfile = await this.store.getPlayerProfile(profile.id);
     return {

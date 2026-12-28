@@ -2,7 +2,10 @@ import type { GameMode, TeamId } from "@iron-drift/shared";
 
 export interface PlayerRecord {
   readonly id: string;
+  readonly publicPlayerId?: string | null;
   readonly displayName: string;
+  readonly avatarUrl?: string | null;
+  readonly needsUsernameSetup?: boolean;
   readonly isGuest: boolean;
   readonly accountLevel: number;
   readonly xp: number;
@@ -47,7 +50,10 @@ export interface RecentMatchDto {
 
 export interface PlayerProfileDto {
   readonly id: string;
+  readonly publicPlayerId?: string | null;
   readonly displayName: string;
+  readonly avatarUrl?: string | null;
+  readonly needsUsernameSetup?: boolean;
   readonly isGuest: boolean;
   readonly accountLevel: number;
   readonly xp: number;
@@ -107,6 +113,19 @@ export function computeWinRate(wins: number, totalMatches: number): number {
 
 export interface PersistenceStore {
   createGuestPlayer(displayName: string): Promise<PlayerRecord>;
+  findPlayerByGoogleSub?(googleSub: string): Promise<PlayerRecord | null>;
+  createGooglePlayer?(input: {
+    googleSub: string;
+    email: string;
+    displayName: string;
+    avatarUrl: string | null;
+  }): Promise<PlayerRecord>;
+  linkGoogleAccount?(
+    playerId: string,
+    input: { googleSub: string; email: string; avatarUrl: string | null }
+  ): Promise<PlayerRecord | null>;
+  isDisplayNameTaken?(displayName: string, excludePlayerId?: string): Promise<boolean>;
+  completeUsernameSetup?(playerId: string, displayName: string): Promise<PlayerRecord | null>;
   createSession(playerId: string, tokenHash: string, expiresAt: Date): Promise<PlayerSessionRecord>;
   getSessionByTokenHash(tokenHash: string): Promise<PlayerSessionRecord | null>;
   touchSession(sessionId: string, now: Date): Promise<void>;

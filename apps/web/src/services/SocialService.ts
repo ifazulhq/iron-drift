@@ -66,7 +66,18 @@ export interface ActiveRoomDto {
 export interface FriendItemDto {
   readonly friendshipId: string;
   readonly playerId: string;
+  readonly publicPlayerId?: string | null;
   readonly displayName: string;
+  readonly avatarUrl?: string | null;
+  readonly accountLevel: number;
+  readonly presence: PresenceInfo;
+}
+
+export interface PlayerSearchResultDto {
+  readonly playerId: string;
+  readonly publicPlayerId: string | null;
+  readonly displayName: string;
+  readonly avatarUrl: string | null;
   readonly accountLevel: number;
   readonly presence: PresenceInfo;
 }
@@ -147,6 +158,22 @@ export class SocialService {
       return (await res.json()) as FriendsDataDto;
     } catch {
       return null;
+    }
+  }
+
+  async searchPlayers(query: string): Promise<PlayerSearchResultDto[]> {
+    const q = query.trim();
+    if (q.length < 2) return [];
+    try {
+      const res = await fetch(
+        `${this.httpUrl}/api/players/search?q=${encodeURIComponent(q)}`,
+        { method: "GET", credentials: "include" }
+      );
+      if (!res.ok) return [];
+      const data = (await res.json()) as { results?: PlayerSearchResultDto[] };
+      return data.results ?? [];
+    } catch {
+      return [];
     }
   }
 

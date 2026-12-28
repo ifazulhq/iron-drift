@@ -4509,3 +4509,50 @@ kbd {
     max-height: 76px;
   }
 }
+
+/* ---------- Google Sign-In, Player ID, Avatar & Online Friends Badge ---------- */
+
+.nav-online-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--id-success);
+  color: #07120c;
+  font-family: "Inter", system-ui, sans-serif;
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 800;
+  box-shadow: 0 0 10px rgba(44, 235, 122, 0.7);
+}
+
+.profile-avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.auth-card-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.player-id-text {
+  font-family: "Consolas", "JetBrains Mono", monospace;
+  font-size: 15px;
+  letter-spacing: 0.1em;
+  color: var(--id-secondary-bright);
+}
+
+.google-signin-mount {
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+}

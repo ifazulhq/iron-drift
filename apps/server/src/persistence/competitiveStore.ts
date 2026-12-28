@@ -13,6 +13,7 @@ import {
 } from "@iron-drift/shared";
 import type { MatchResultWriteInput } from "./types.js";
 import type { PresenceSnapshot } from "../presence/presenceTracker.js";
+import { normalizeDisplayName, normalizePlayerIdQuery } from "../auth/sessionCrypto.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const GENERATED_CLIENT_PATH = path.resolve(
@@ -47,7 +48,18 @@ export interface LeaderboardResponseDto {
 export interface FriendEntryDto {
   readonly friendshipId: string;
   readonly playerId: string;
+  readonly publicPlayerId?: string | null;
   readonly displayName: string;
+  readonly avatarUrl?: string | null;
+  readonly accountLevel: number;
+  readonly presence: PresenceSnapshot;
+}
+
+export interface PlayerSearchResultDto {
+  readonly playerId: string;
+  readonly publicPlayerId: string | null;
+  readonly displayName: string;
+  readonly avatarUrl: string | null;
   readonly accountLevel: number;
   readonly presence: PresenceSnapshot;
 }
@@ -80,8 +92,27 @@ export type SocialOpResult<T> =
 
 interface DynamicCompetitiveDb {
   player: {
-    findFirst(args: Record<string, unknown>): Promise<{ id: string; displayName: string; accountLevel: number } | null>;
-    findUnique(args: Record<string, unknown>): Promise<{ id: string; displayName: string; accountLevel: number } | null>;
+    findFirst(args: Record<string, unknown>): Promise<{
+      id: string;
+      publicPlayerId?: string | null;
+      displayName: string;
+      avatarUrl?: string | null;
+      accountLevel: number;
+    } | null>;
+    findUnique(args: Record<string, unknown>): Promise<{
+      id: string;
+      publicPlayerId?: string | null;
+      displayName: string;
+      avatarUrl?: string | null;
+      accountLevel: number;
+    } | null>;
+    findMany(args: Record<string, unknown>): Promise<Array<{
+      id: string;
+      publicPlayerId?: string | null;
+      displayName: string;
+      avatarUrl?: string | null;
+      accountLevel: number;
+    }>>;
   };
   season: {
     upsert(args: Record<string, unknown>): Promise<unknown>;
@@ -415,13 +446,18 @@ export class CompetitiveStore {
     }
 
     const db = await this.getClient();
+    const publicId = normalizePlayerIdQuery(query);
+    const normalizedName = normalizeDisplayName(query);
+    const orClauses: Array<Record<string, unknown>> = [
+      { id: query },
+      { displayNameNormalized: normalizedName },
+      { displayName: { equals: query, mode: "insensitive" } }
+    ];
+    if (publicId) {
+      orClauses.unshift({ publicPlayerId: publicId });
+    }
     const target = await db.player.findFirst({
-      where: {
-        OR: [
-          { id: query },
-          { displayName: { equals: query, mode: "insensitive" } }
-        ]
-      }
+      where: { OR: orClauses }
     });
 
     if (!target) {
@@ -508,8 +544,8 @@ export class CompetitiveStore {
         OR: [{ requesterId: playerId }, { addresseeId: playerId }]
       },
       include: {
-        requester: { select: { id: true, displayName: true, accountLevel: true } },
-        addressee: { select: { id: true, displayName: true, accountLevel: true } }
+        requester: { select: { id: true, publicPlayerId: true, displayName: true, avatarUrl: true, accountLevel: true } },
+        addressee: { select: { id: true, publicPlayerId: true, displayName: true, avatarUrl: true, accountLevel: true } }
       }
     });
 
@@ -520,12 +556,21 @@ export class CompetitiveStore {
     for (const row of rows) {
       const isRequester = row.requesterId === playerId;
       const other = isRequester ? row.addressee : row.requester;
+      const otherMeta = other as {
+        id: string;
+        publicPlayerId?: string | null;
+        displayName: string;
+        avatarUrl?: string | null;
+        accountLevel: number;
+      };
       const dto: FriendEntryDto = {
         friendshipId: row.id,
-        playerId: other.id,
-        displayName: other.displayName,
-        accountLevel: other.accountLevel,
-        presence: getPresence(other.id)
+        playerId: otherMeta.id,
+        publicPlayerId: otherMeta.publicPlayerId ?? null,
+        displayName: otherMeta.displayName,
+        avatarUrl: otherMeta.avatarUrl ?? null,
+        accountLevel: otherMeta.accountLevel,
+        presence: getPresence(otherMeta.id)
       };
 
       if (row.status === "accepted") friends.push(dto);
@@ -537,6 +582,49 @@ export class CompetitiveStore {
 
     friends.sort((a, b) => Number(b.presence.online) - Number(a.presence.online));
     return { friends, incoming, outgoing };
+  }
+
+  /**
+   * Public-safe player search by username prefix/substring or friendly `ID-XXXXXX`.
+   * Never returns email addresses or session metadata.
+   */
+  async searchPlayers(
+    rawQuery: unknown,
+    excludePlayerId: string,
+    getPresence: (id: string) => PresenceSnapshot
+  ): Promise<PlayerSearchResultDto[]> {
+    const query = typeof rawQuery === "string" ? rawQuery.trim() : "";
+    if (query.length < 2) return [];
+    const db = await this.getClient();
+    const publicId = normalizePlayerIdQuery(query);
+    const orClauses: Array<Record<string, unknown>> = [
+      { displayName: { contains: query, mode: "insensitive" } },
+      { id: query }
+    ];
+    if (publicId) {
+      orClauses.unshift({ publicPlayerId: publicId });
+    }
+    const rows = await db.player.findMany({
+      where: {
+        AND: [{ id: { not: excludePlayerId } }, { OR: orClauses }]
+      },
+      take: 8,
+      select: {
+        id: true,
+        publicPlayerId: true,
+        displayName: true,
+        avatarUrl: true,
+        accountLevel: true
+      }
+    });
+    return rows.map((r) => ({
+      playerId: r.id,
+      publicPlayerId: r.publicPlayerId ?? null,
+      displayName: r.displayName,
+      avatarUrl: r.avatarUrl ?? null,
+      accountLevel: r.accountLevel,
+      presence: getPresence(r.id)
+    }));
   }
 
   async createParty(
