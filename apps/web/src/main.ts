@@ -27,6 +27,7 @@ import { AuthService } from "./services/AuthService";
 import { SocialService } from "./services/SocialService";
 import { SettingsModal } from "./ui/SettingsModal";
 import { MainMenu } from "./ui/MainMenu";
+import { LaunchTransition } from "./ui/LaunchTransition";
 import { TouchControls } from "./controls/TouchControls";
 
 type AppScreen = "menu" | "multiplayer" | "solo";
@@ -154,6 +155,9 @@ function bootstrap(): void {
   };
 
   const settingsModal = new SettingsModal(document.body, settingsService, () => undefined);
+  const launchTransition = new LaunchTransition(document.body);
+  let lastMpPhase = "";
+  let lastMpDigit = -1;
 
   const touchControls = new TouchControls(document.body, settingsService.settings, {
     onDriveInput: (input) => {
@@ -389,9 +393,22 @@ function bootstrap(): void {
     }
 
     if (countdownBanner) {
-      const showCd = t.phase === "COUNTDOWN";
-      countdownBanner.classList.toggle("hidden", !showCd);
-      if (showCd) countdownBanner.textContent = String(Math.max(1, Math.ceil(t.matchTimeRemaining)));
+      countdownBanner.classList.add("hidden");
+    }
+    if (!t.isSpectator) {
+      if (t.phase === "COUNTDOWN") {
+        const digit = Math.max(1, Math.ceil(t.matchTimeRemaining));
+        if (digit <= 3 && digit !== lastMpDigit) {
+          lastMpDigit = digit;
+          launchTransition.triggerServerCountdownDigit(digit);
+        }
+      } else if (t.phase === "ACTIVE" && lastMpPhase !== "ACTIVE" && lastMpPhase !== "") {
+        launchTransition.triggerServerBegin();
+        lastMpDigit = -1;
+      } else if (t.phase === "WAITING") {
+        lastMpDigit = -1;
+      }
+      lastMpPhase = t.phase;
     }
 
     const showResults = t.phase === "RESULTS";
@@ -604,63 +621,80 @@ function bootstrap(): void {
     spectateRoomId = "",
     arenaId: ArenaId = "foundry_pit"
   ): void => {
-    garageScene?.destroy();
-    garageScene = null;
-    mpScene?.destroy();
-    mpScene = null;
-    soloScene?.destroy();
-    soloScene = null;
-    screen = next;
-    setPaused(false);
+    const mountTarget = (): void => {
+      garageScene?.destroy();
+      garageScene = null;
+      mpScene?.destroy();
+      mpScene = null;
+      soloScene?.destroy();
+      soloScene = null;
+      screen = next;
+      lastMpPhase = "";
+      lastMpDigit = -1;
+      setPaused(false);
 
-    const inMenu = screen === "menu";
-    mainMenu.setVisible(inMenu);
-    hudOverlay?.classList.toggle("hidden", inMenu);
-    reticleEl?.classList.toggle("hidden", inMenu);
-    menuMusic.setSceneInMenu(inMenu);
-    if (inMenu) {
-      touchControls.applySettings({ ...settingsService.settings, touchControlsMode: "off" });
-      garageScene = new GarageScene(canvas, loadoutService.loadout);
-      garageScene.applySettings(settingsService.settings);
-      // Refresh career stats & progression whenever returning to menu
-      void authService.ensureGuestSession().then(async (profile) => {
-        mainMenu.updateProfile(profile);
-        if (profile.persistent) {
-          mainMenu.updateProgression(await authService.fetchProgression());
-        }
-      });
+      const inMenu = screen === "menu";
+      mainMenu.setVisible(inMenu);
+      hudOverlay?.classList.toggle("hidden", inMenu);
+      reticleEl?.classList.toggle("hidden", inMenu);
+      menuMusic.setSceneInMenu(inMenu);
+      if (inMenu) {
+        touchControls.applySettings({ ...settingsService.settings, touchControlsMode: "off" });
+        garageScene = new GarageScene(canvas, loadoutService.loadout);
+        garageScene.applySettings(settingsService.settings);
+        // Refresh career stats & progression whenever returning to menu
+        void authService.ensureGuestSession().then(async (profile) => {
+          mainMenu.updateProfile(profile);
+          if (profile.persistent) {
+            mainMenu.updateProgression(await authService.fetchProgression());
+          }
+        });
+        return;
+      }
+
+      touchControls.applySettings(settingsService.settings);
+      const profile = authService.currentProfile;
+      const loadout = loadoutService.loadout;
+
+      if (screen === "multiplayer") {
+        if (modeBtn) modeBtn.innerHTML = `<span>SOLO PRACTICE</span>`;
+        mpScene = new MultiplayerArenaScene(
+          canvas,
+          renderMultiplayerHud,
+          mode,
+          loadout.vehicleId,
+          togglePauseMenu,
+          profile?.displayName,
+          profile?.id,
+          loadout,
+          isPrivate,
+          roomCode,
+          isRanked,
+          isSpectator,
+          spectateRoomId,
+          arenaId
+        );
+        mpScene.applySettings(settingsService.settings);
+      } else {
+        if (modeBtn) modeBtn.innerHTML = `<span>JOIN LIVE ARENA</span>`;
+        soloScene = new FoundryCombatScene(canvas, renderSoloHud, arenaId);
+        soloScene.selectVehicle(loadout.vehicleId);
+        soloScene.applySettings(settingsService.settings);
+      }
+    };
+
+    if (next === "menu") {
+      launchTransition.cancel();
+      mountTarget();
       return;
     }
 
-    touchControls.applySettings(settingsService.settings);
-    const profile = authService.currentProfile;
-    const loadout = loadoutService.loadout;
-
-    if (screen === "multiplayer") {
-      if (modeBtn) modeBtn.innerHTML = `<span>SOLO PRACTICE</span>`;
-      mpScene = new MultiplayerArenaScene(
-        canvas,
-        renderMultiplayerHud,
-        mode,
-        loadout.vehicleId,
-        togglePauseMenu,
-        profile?.displayName,
-        profile?.id,
-        loadout,
-        isPrivate,
-        roomCode,
-        isRanked,
-        isSpectator,
-        spectateRoomId,
-        arenaId
-      );
-      mpScene.applySettings(settingsService.settings);
-    } else {
-      if (modeBtn) modeBtn.innerHTML = `<span>JOIN LIVE ARENA</span>`;
-      soloScene = new FoundryCombatScene(canvas, renderSoloHud, arenaId);
-      soloScene.selectVehicle(loadout.vehicleId);
-      soloScene.applySettings(settingsService.settings);
-    }
+    // Play realistic corrugated garage shutter + fiery sparks + 3D countdown/BEGIN!
+    // Solo Practice runs the full 3→2→1→BEGIN sequence; Multiplayer runs shutter + sparks
+    // cleanly and syncs the 3D 3→2→1→BEGIN directly to the server COUNTDOWN→ACTIVE clock.
+    launchTransition.playLaunchSequence(mountTarget, {
+      includeCountdown: next === "solo"
+    });
   };
 
   switchScreen("menu");
@@ -719,6 +753,7 @@ function bootstrap(): void {
       unsubscribeSettings();
       unsubscribeLoadout();
       menuMusic.destroy();
+      launchTransition.destroy();
       mainMenu.destroy();
       settingsModal.destroy();
       touchControls.destroy();
