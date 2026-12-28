@@ -57,6 +57,7 @@ export interface LaunchMatchOptions {
   isRanked?: boolean;
   roomCode?: string;
   offlineAi?: boolean;
+  targetPlayers?: number;
 }
 
 export interface MainMenuCallbacks {
@@ -135,6 +136,7 @@ export class MainMenu {
   private selectedArena: ArenaId = "foundry_pit";
   private playModeScope: "ai" | "online" = "ai";
   private privateMatchMode: GameMode = "ffa";
+  private privateTargetPlayers = 6;
   private serverOnline: boolean | null = null;
   private offlineFallbackNotice: { mode: GameMode; arenaId: ArenaId; isRanked?: boolean; isPrivate?: boolean; roomCode?: string; message: string } | null = null;
   private exhaustPreview = false;
@@ -455,6 +457,14 @@ export class MainMenu {
               <option value="last_car_standing"${this.privateMatchMode === "last_car_standing" ? " selected" : ""}>LAST CAR STANDING</option>
               <option value="chaos_rush"${this.privateMatchMode === "chaos_rush" ? " selected" : ""}>CHAOS RUSH</option>
             </select>
+            <select id="private-target-select" class="private-target-select" aria-label="Auto-start player count" title="Auto-start 10s countdown when lobby reaches this count">
+              ${[2, 3, 4, 5, 6]
+                .map(
+                  (n) =>
+                    `<option value="${n}"${this.privateTargetPlayers === n ? " selected" : ""}>START AT ${n}P</option>`
+                )
+                .join("")}
+            </select>
             <button type="button" id="play-create-private" class="secondary-btn">CREATE ROOM</button>
             <input type="text" id="menu-join-code" maxlength="8" placeholder="ROOM CODE" />
             <button type="button" id="play-join-code" class="primary-btn">JOIN</button>
@@ -518,6 +528,11 @@ export class MainMenu {
     modeSelect?.addEventListener("change", () => {
       this.privateMatchMode = modeSelect.value as GameMode;
     });
+    const targetSelect = this.playPopupEl.querySelector("#private-target-select") as HTMLSelectElement | null;
+    targetSelect?.addEventListener("change", () => {
+      const n = Number.parseInt(targetSelect.value, 10);
+      if (Number.isInteger(n) && n >= 2 && n <= 6) this.privateTargetPlayers = n;
+    });
 
     const arenaBtns = Array.from(
       this.playPopupEl.querySelectorAll<HTMLButtonElement>("[data-select-arena]")
@@ -558,7 +573,7 @@ export class MainMenu {
       this.closePlayPopup(true);
       this.callbacks.onLaunchSolo(this.selectedArena);
     });
-    this.playPopupEl.querySelector("#play-create-private")?.addEventListener("click", () => launch({ mode: this.privateMatchMode, arenaId: this.selectedArena, isPrivate: true, offlineAi: false }));
+    this.playPopupEl.querySelector("#play-create-private")?.addEventListener("click", () => launch({ mode: this.privateMatchMode, arenaId: this.selectedArena, isPrivate: true, offlineAi: false, targetPlayers: this.privateTargetPlayers }));
     this.playPopupEl.querySelector("#play-join-code")?.addEventListener("click", () => {
       const input = this.playPopupEl.querySelector("#menu-join-code") as HTMLInputElement | null;
       const code = input?.value.trim().toUpperCase() ?? "";

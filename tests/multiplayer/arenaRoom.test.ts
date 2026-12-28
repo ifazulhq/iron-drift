@@ -140,10 +140,10 @@ describe("Phase 4 & 5 — Authoritative 6-Player ArenaRoom Multiplayer & Lifecyc
     await wait(200);
     expect(state1.phase).toBe("COUNTDOWN");
 
-    // Wait for 5s countdown to transition into ACTIVE
-    const deadline = Date.now() + 8000;
+    // Wait for 10s countdown to transition into ACTIVE
+    const deadline = Date.now() + 14000;
     while (state1.phase !== "ACTIVE" && Date.now() < deadline) {
-      await wait(120);
+      await wait(150);
     }
     expect(state1.phase).toBe("ACTIVE");
     expect(state1.matchTimeRemaining).toBeGreaterThan(170);
@@ -205,7 +205,7 @@ describe("Phase 4 & 5 — Authoritative 6-Player ArenaRoom Multiplayer & Lifecyc
     await r1.leave(true);
     await r2.leave(true);
     await wait(150);
-  }, 20000);
+  }, 26000);
 
   it("supports private room code creation and reconnect preserving identity", async () => {
     const hostClient = new ColyseusClient(wsUrl);
@@ -379,6 +379,64 @@ describe("Phase 4 & 5 — Authoritative 6-Player ArenaRoom Multiplayer & Lifecyc
     expect(hostState.mode).toBe("tdm");
     expect(hostState.arenaId).toBe("dust_devil");
     expect(hostState.players.size).toBe(2);
+
+    await friendRoom.leave(true);
+    await hostRoom.leave(true);
+    await wait(150);
+  }, 15000);
+
+  it("auto-starts 10s countdown when private targetPlayers is reached and enforces ALL/TEAM live chat", async () => {
+    const hostClient = new ColyseusClient(wsUrl);
+    const hostRoom = await hostClient.create("arena", {
+      displayName: "CHAT-A",
+      vehicleId: "bruiser",
+      mode: "tdm",
+      arenaId: "foundry_pit",
+      isPrivate: true,
+      roomCode: "CHAT22",
+      targetPlayers: 2
+    });
+    await wait(150);
+    const hostState = hostRoom.state as { phase: string; targetPlayers: number; matchTimeRemaining: number };
+    expect(hostState.phase).toBe("WAITING");
+    expect(hostState.targetPlayers).toBe(2);
+
+    const hostChats: Array<{ text: string; scope: string; senderName: string }> = [];
+    const friendChats: Array<{ text: string; scope: string; senderName: string }> = [];
+    hostRoom.onMessage(NET_MESSAGES.CHAT, (m: { text: string; scope: string; senderName: string }) => {
+      hostChats.push(m);
+    });
+
+    const friendClient = new ColyseusClient(wsUrl);
+    const friendRoom = await friendClient.joinById(hostRoom.roomId, {
+      displayName: "CHAT-B",
+      vehicleId: "viper",
+      mode: "tdm",
+      arenaId: "foundry_pit",
+      isPrivate: true,
+      roomCode: "CHAT22"
+    });
+    friendRoom.onMessage(NET_MESSAGES.CHAT, (m: { text: string; scope: string; senderName: string }) => {
+      friendChats.push(m);
+    });
+
+    await wait(250);
+    // Reached targetPlayers=2 -> automatically started 10s COUNTDOWN!
+    expect(hostState.phase).toBe("COUNTDOWN");
+    expect(hostState.matchTimeRemaining).toBeGreaterThan(7.5);
+    expect(hostState.matchTimeRemaining).toBeLessThanOrEqual(10);
+
+    // ALL chat reaches both players & strips control chars
+    hostRoom.send(NET_MESSAGES.CHAT, { text: "hello\u0007 world", scope: "all" });
+    await wait(150);
+    expect(hostChats.some((m) => m.text === "hello world" && m.scope === "all")).toBe(true);
+    expect(friendChats.some((m) => m.text === "hello world" && m.scope === "all")).toBe(true);
+
+    // TEAM chat in TDM (2 players are alpha vs bravo) does NOT leak to opposing team
+    friendRoom.send(NET_MESSAGES.CHAT, { text: "secret plan", scope: "team" });
+    await wait(150);
+    expect(friendChats.some((m) => m.text === "secret plan" && m.scope === "team")).toBe(true);
+    expect(hostChats.some((m) => m.text === "secret plan")).toBe(false);
 
     await friendRoom.leave(true);
     await hostRoom.leave(true);

@@ -16,8 +16,27 @@ export const NET_MESSAGES = {
   ELIMINATION: "elimination",
   MATCH_RESULTS: "match_results",
   BOOST_PAD: "boost_pad",
-  PICKUP: "pickup"
+  PICKUP: "pickup",
+  CHAT: "chat"
 } as const;
+
+export type ChatScope = "all" | "team";
+
+export interface ClientChatMessage {
+  readonly text: string;
+  readonly scope: ChatScope;
+}
+
+export interface NetChatMessage {
+  readonly id: number;
+  readonly senderId: string;
+  readonly senderName: string;
+  readonly team: string;
+  readonly scope: ChatScope;
+  readonly isSpectator: boolean;
+  readonly text: string;
+  readonly sentAtMs: number;
+}
 
 export interface ClientInputMessage extends VehicleInput {
   readonly seq: number;
@@ -167,6 +186,29 @@ export function sanitizeDisplayName(raw: unknown, fallback: string): string {
   if (typeof raw !== "string") return fallback;
   const trimmed = raw.replace(/[^\w\s-]/g, "").trim().slice(0, 20);
   return trimmed.length >= 2 ? trimmed : fallback;
+}
+
+/**
+ * Sanitizes an untrusted live match chat message: strips control/zero-width chars,
+ * collapses excessive whitespace, trims, and caps length at 140 characters.
+ */
+export function sanitizeChatText(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  let cleaned = "";
+  for (let i = 0; i < raw.length; i++) {
+    const code = raw.charCodeAt(i);
+    if (
+      code < 0x20 ||
+      (code >= 0x7f && code <= 0x9f) ||
+      (code >= 0x200b && code <= 0x200f) ||
+      (code >= 0x202a && code <= 0x202e) ||
+      code === 0xfeff
+    ) {
+      continue;
+    }
+    cleaned += raw[i] ?? "";
+  }
+  return cleaned.replace(/\s+/g, " ").trim().slice(0, 140);
 }
 
 export function isWeaponIdString(raw: string): raw is WeaponId {

@@ -5,8 +5,10 @@ import {
   type ClientActionMessage,
   type ClientInputMessage,
   type ArenaId,
+  type ChatScope,
   type GameMode,
   type MatchResultsSummary,
+  type NetChatMessage,
   type NetEliminationEvent,
   type NetExplosionEvent,
   type NetHitEvent,
@@ -105,6 +107,7 @@ export interface NetArenaSnapshot {
   spectatorCount: number;
   roomCode: string;
   hostId: string;
+  targetPlayers: number;
   matchTimeRemaining: number;
   teamAlphaScore: number;
   teamBravoScore: number;
@@ -135,6 +138,7 @@ interface RawArenaState {
   hostId: string;
   arena: string;
   maxPlayers: number;
+  targetPlayers: number;
   matchTimeRemaining: number;
   teamAlphaScore: number;
   teamBravoScore: number;
@@ -166,6 +170,7 @@ export interface NetworkCallbacks {
   onMatchResults?: (results: MatchResultsSummary) => void;
   onBoostPad?: (evt: { playerId: string; padId: string }) => void;
   onPickup?: (evt: { playerId: string; pickupId: string; weaponId: string | null }) => void;
+  onChat?: (msg: NetChatMessage) => void;
 }
 
 export interface ConnectOptions {
@@ -179,6 +184,7 @@ export interface ConnectOptions {
   readonly roomId?: string;
   readonly roomCode?: string;
   readonly playerId?: string;
+  readonly targetPlayers?: number;
 }
 
 const DEFAULT_WS_URL = `ws://localhost:${NETWORK_CONSTANTS.DEFAULT_SERVER_PORT}`;
@@ -340,7 +346,8 @@ export class NetworkClient {
           isPrivate: Boolean(opts.isPrivate),
           isRanked: Boolean(opts.isRanked),
           roomCode: normalizedCode,
-          playerId: opts.playerId ?? ""
+          playerId: opts.playerId ?? "",
+          targetPlayers: opts.targetPlayers
         };
         if (normalizedCode && !opts.roomId) {
           const lookup = await lookupRoomByCode(normalizedCode, resolveServerHttpUrl(this.wsUrl));
@@ -412,6 +419,7 @@ export class NetworkClient {
         spectatorCount: state.spectatorCount ?? 0,
         roomCode: state.roomCode,
         hostId: state.hostId,
+        targetPlayers: state.targetPlayers || state.maxPlayers || 6,
         matchTimeRemaining: state.matchTimeRemaining,
         teamAlphaScore: state.teamAlphaScore,
         teamBravoScore: state.teamBravoScore,
@@ -455,6 +463,9 @@ export class NetworkClient {
         this.callbacks.onPickup?.(evt);
       }
     );
+    room.onMessage(NET_MESSAGES.CHAT, (msg: NetChatMessage) => {
+      this.callbacks.onChat?.(msg);
+    });
 
     room.onLeave((code) => {
       this.stopPingLoop();
@@ -547,6 +558,11 @@ export class NetworkClient {
   sendRematch(): void {
     if (!this.room || this.status !== "CONNECTED" || this.isSpectatorSession) return;
     this.room.send(NET_MESSAGES.REMATCH, {});
+  }
+
+  sendChat(text: string, scope: ChatScope = "all"): void {
+    if (!this.room || this.status !== "CONNECTED") return;
+    this.room.send(NET_MESSAGES.CHAT, { text, scope });
   }
 
   async disconnect(): Promise<void> {

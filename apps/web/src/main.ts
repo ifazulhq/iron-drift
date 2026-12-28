@@ -8,7 +8,9 @@ import {
   estimateMatchXpPreview,
   getArenaConfig,
   type ArenaId,
+  type ChatScope,
   type GameMode,
+  type NetChatMessage,
   type VehicleId
 } from "@iron-drift/shared";
 import { MenuMusic } from "./audio/MenuMusic";
@@ -123,6 +125,12 @@ function bootstrap(): void {
   const btnReady = document.getElementById("btn-ready");
   const btnHostStart = document.getElementById("btn-host-start");
   const countdownBanner = document.getElementById("countdown-banner");
+  const matchChatEl = document.getElementById("match-chat");
+  const chatLogEl = document.getElementById("chat-log");
+  const chatToggleBtn = document.getElementById("btn-chat-toggle");
+  const chatFormEl = document.getElementById("chat-form") as HTMLFormElement | null;
+  const chatScopeBtn = document.getElementById("btn-chat-scope");
+  const chatInputEl = document.getElementById("chat-input") as HTMLInputElement | null;
   const resultsOverlay = document.getElementById("results-overlay");
   const resultsWinner = document.getElementById("results-winner");
   const resultsPodium = document.getElementById("results-podium");
@@ -156,6 +164,114 @@ function bootstrap(): void {
   let soloScene: FoundryCombatScene | null = null;
   let currentRoomCode = "";
   let copyTimer: number | null = null;
+  let chatOpen = false;
+  let chatScope: ChatScope = "all";
+  let chatIdleTimer: number | null = null;
+  let chatEntries: NetChatMessage[] = [];
+  let activeMpMode: GameMode = "ffa";
+
+  const wakeChat = (): void => {
+    matchChatEl?.classList.remove("is-idle");
+    if (chatIdleTimer !== null) window.clearTimeout(chatIdleTimer);
+    if (!chatOpen) {
+      chatIdleTimer = window.setTimeout(() => {
+        chatIdleTimer = null;
+        if (!chatOpen) matchChatEl?.classList.add("is-idle");
+      }, 6000);
+    }
+  };
+
+  const renderChatEntries = (): void => {
+    if (!chatLogEl) return;
+    chatLogEl.innerHTML = "";
+    if (settingsService.settings.muteMatchChat) return;
+    for (const m of chatEntries) {
+      const row = document.createElement("div");
+      row.className = `chat-msg${m.scope === "team" ? " is-team" : ""}${m.isSpectator ? " is-spec" : ""}`;
+      const tag = document.createElement("span");
+      tag.className = `chat-sender${m.team === "alpha" ? " alpha" : m.team === "bravo" ? " bravo" : ""}`;
+      const prefix = m.scope === "team" ? "[TEAM] " : m.isSpectator ? "[SPEC] " : "";
+      tag.textContent = `${prefix}${m.senderName}: `;
+      const body = document.createElement("span");
+      body.className = "chat-text";
+      body.textContent = m.text;
+      row.appendChild(tag);
+      row.appendChild(body);
+      chatLogEl.appendChild(row);
+    }
+    chatLogEl.scrollTop = chatLogEl.scrollHeight;
+  };
+
+  const setChatOpen = (open: boolean): void => {
+    if (screen !== "multiplayer" || !mpScene) open = false;
+    chatOpen = open;
+    chatFormEl?.classList.toggle("hidden", !open);
+    chatToggleBtn?.classList.toggle("hidden", open);
+    const teamAllowed = activeMpMode === "tdm" || activeMpMode === "core_control";
+    if (!teamAllowed) chatScope = "all";
+    if (chatScopeBtn) {
+      chatScopeBtn.classList.toggle("hidden", !teamAllowed);
+      chatScopeBtn.textContent = chatScope.toUpperCase();
+      chatScopeBtn.classList.toggle("team-active", chatScope === "team");
+    }
+    mpScene?.setTextInputLocked(open);
+    if (open) {
+      wakeChat();
+      window.setTimeout(() => chatInputEl?.focus(), 0);
+    } else {
+      chatInputEl?.blur();
+      wakeChat();
+    }
+  };
+
+  const appendChatMessage = (msg: NetChatMessage): void => {
+    chatEntries.push(msg);
+    if (chatEntries.length > 25) chatEntries.shift();
+    renderChatEntries();
+    if (!settingsService.settings.muteMatchChat) wakeChat();
+  };
+
+  chatToggleBtn?.addEventListener("click", () => setChatOpen(true));
+  chatScopeBtn?.addEventListener("click", () => {
+    chatScope = chatScope === "all" ? "team" : "all";
+    chatScopeBtn.textContent = chatScope.toUpperCase();
+    chatScopeBtn.classList.toggle("team-active", chatScope === "team");
+    chatInputEl?.focus();
+  });
+  chatFormEl?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const val = chatInputEl?.value.trim() ?? "";
+    if (val && mpScene) {
+      mpScene.sendChat(val, chatScope);
+    }
+    if (chatInputEl) chatInputEl.value = "";
+    setChatOpen(false);
+  });
+  window.addEventListener("keydown", (e) => {
+    if (screen !== "multiplayer" || !mpScene) return;
+    if (chatOpen) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        setChatOpen(false);
+      }
+      return;
+    }
+    const target = e.target;
+    if (
+      target instanceof HTMLInputElement ||
+      target instanceof HTMLTextAreaElement ||
+      target instanceof HTMLSelectElement ||
+      settingsModal.isOpen ||
+      !(pauseOverlay?.classList.contains("hidden") ?? true)
+    ) {
+      return;
+    }
+    if (e.code === "KeyT" || e.key === "Enter") {
+      e.preventDefault();
+      setChatOpen(true);
+    }
+  });
 
   const flashCopied = (btn: HTMLElement | null, label: string, restore: string): void => {
     if (!btn) return;
@@ -257,6 +373,7 @@ function bootstrap(): void {
     isRanked?: boolean;
     roomCode?: string;
     offlineAi?: boolean;
+    targetPlayers?: number;
   }): Promise<void> => {
     const chosenArena: ArenaId = opts.arenaId ?? "foundry_pit";
     if (opts.offlineAi) {
@@ -320,7 +437,8 @@ function bootstrap(): void {
       opts.isRanked,
       false,
       "",
-      chosenArena
+      chosenArena,
+      opts.targetPlayers ?? 6
     );
   };
 
@@ -399,6 +517,7 @@ function bootstrap(): void {
     garageScene?.applySettings(s);
     mpScene?.applySettings(s);
     soloScene?.applySettings(s);
+    renderChatEntries();
   });
 
   const unsubscribeLoadout = loadoutService.subscribe((loadout) => {
@@ -456,6 +575,7 @@ function bootstrap(): void {
   };
 
   const renderMultiplayerHud = (t: MultiplayerTelemetry): void => {
+    activeMpMode = t.mode;
     applyArenaHudTheme(t.arenaId);
     if (scoreEl) scoreEl.textContent = `SCORE ${t.score} · K ${t.kills} / D ${t.deaths} / A ${t.assists}`;
     if (timerEl) {
@@ -503,7 +623,8 @@ function bootstrap(): void {
       }
       if (lobbySubtitle) {
         const modeLabel = t.mode.toUpperCase().replace(/_/g, " ");
-        lobbySubtitle.textContent = `${modeLabel} · ${getArenaConfig(t.arenaId).name} · ${t.playerCount}/${t.maxPlayers} PLAYERS`;
+        const goalCount = t.isPrivate ? t.targetPlayers : t.maxPlayers;
+        lobbySubtitle.textContent = `${modeLabel} · ${getArenaConfig(t.arenaId).name} · ${t.playerCount}/${goalCount} (${t.targetPlayers}P AUTO-START)`;
       }
       if (lobbyShareRow) {
         lobbyShareRow.classList.toggle("hidden", !currentRoomCode);
@@ -528,23 +649,33 @@ function bootstrap(): void {
       }
     }
 
-    if (countdownBanner) {
-      countdownBanner.classList.add("hidden");
-    }
     if (!t.isSpectator) {
       if (t.phase === "COUNTDOWN") {
         const digit = Math.max(1, Math.ceil(t.matchTimeRemaining));
-        if (digit <= 3 && digit !== lastMpDigit) {
-          lastMpDigit = digit;
-          launchTransition.triggerServerCountdownDigit(digit);
+        if (digit > 3) {
+          if (countdownBanner) {
+            countdownBanner.textContent = `GAME STARTS IN ${digit}s`;
+            countdownBanner.classList.remove("hidden");
+          }
+          lastMpDigit = -1;
+        } else {
+          countdownBanner?.classList.add("hidden");
+          if (digit !== lastMpDigit) {
+            lastMpDigit = digit;
+            launchTransition.triggerServerCountdownDigit(digit);
+          }
         }
       } else if (t.phase === "ACTIVE" && lastMpPhase !== "ACTIVE" && lastMpPhase !== "") {
+        countdownBanner?.classList.add("hidden");
         launchTransition.triggerServerBegin();
         lastMpDigit = -1;
-      } else if (t.phase === "WAITING") {
-        lastMpDigit = -1;
+      } else {
+        countdownBanner?.classList.add("hidden");
+        if (t.phase === "WAITING") lastMpDigit = -1;
       }
       lastMpPhase = t.phase;
+    } else {
+      countdownBanner?.classList.add("hidden");
     }
 
     const inResults = t.phase === "RESULTS" && t.results !== null;
@@ -831,7 +962,8 @@ function bootstrap(): void {
     isRanked = false,
     isSpectator = false,
     spectateRoomId = "",
-    arenaId: ArenaId = "foundry_pit"
+    arenaId: ArenaId = "foundry_pit",
+    targetPlayers = 6
   ): void => {
     const mountTarget = (): void => {
       garageScene?.destroy();
@@ -844,12 +976,16 @@ function bootstrap(): void {
       lastMpPhase = "";
       lastMpDigit = -1;
       resultsSequenceState = "idle";
+      chatEntries = [];
+      setChatOpen(false);
+      renderChatEntries();
       setPaused(false);
 
       const inMenu = screen === "menu";
       mainMenu.setVisible(inMenu);
       hudOverlay?.classList.toggle("hidden", inMenu);
       reticleEl?.classList.toggle("hidden", inMenu);
+      matchChatEl?.classList.toggle("hidden", screen !== "multiplayer");
       menuMusic.setSceneInMenu(inMenu);
       if (inMenu) {
         touchControls.applySettings({ ...settingsService.settings, touchControlsMode: "off" });
@@ -885,7 +1021,9 @@ function bootstrap(): void {
           isRanked,
           isSpectator,
           spectateRoomId,
-          arenaId
+          arenaId,
+          targetPlayers,
+          appendChatMessage
         );
         mpScene.applySettings(settingsService.settings);
       } else {

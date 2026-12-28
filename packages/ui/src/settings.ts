@@ -111,6 +111,8 @@ export interface ControlSettings {
   masterVolume: number; // 0.0 .. 1.0
   muted: boolean;
   menuMusicEnabled: boolean;
+  showPlayerNames: boolean;
+  muteMatchChat: boolean;
 }
 
 export const DEFAULT_CONTROL_SETTINGS: Readonly<ControlSettings> = {
@@ -123,7 +125,9 @@ export const DEFAULT_CONTROL_SETTINGS: Readonly<ControlSettings> = {
   graphicsPreset: "high",
   masterVolume: 0.7,
   muted: false,
-  menuMusicEnabled: true
+  menuMusicEnabled: true,
+  showPlayerNames: true,
+  muteMatchChat: false
 };
 
 export function clampNumber(value: number, min: number, max: number, fallback: number): number {
@@ -161,7 +165,12 @@ export function sanitizeControlSettings(raw: Partial<ControlSettings> | null | u
     menuMusicEnabled:
       typeof src.menuMusicEnabled === "boolean"
         ? src.menuMusicEnabled
-        : DEFAULT_CONTROL_SETTINGS.menuMusicEnabled
+        : DEFAULT_CONTROL_SETTINGS.menuMusicEnabled,
+    showPlayerNames:
+      typeof src.showPlayerNames === "boolean"
+        ? src.showPlayerNames
+        : DEFAULT_CONTROL_SETTINGS.showPlayerNames,
+    muteMatchChat: Boolean(src.muteMatchChat)
   };
 }
 

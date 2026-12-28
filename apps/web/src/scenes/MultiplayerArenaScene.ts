@@ -24,12 +24,14 @@ import {
   validateVehicleId,
   type ArenaBounds,
   type ArenaId,
+  type ChatScope,
   type FurnacePhase,
   type GameMode,
   type KillFeedEntry,
   type MatchPhase,
   type MatchResultsSummary,
   type MineState,
+  type NetChatMessage,
   type PickupState,
   type ProjectileState,
   type SpecialWeaponId,
@@ -104,6 +106,7 @@ export interface MultiplayerTelemetry {
   readonly teamBravoScore: number;
   readonly playerCount: number;
   readonly maxPlayers: number;
+  readonly targetPlayers: number;
   readonly roomId: string | null;
   readonly localSessionId: string | null;
   readonly vehicleId: VehicleId;
@@ -216,6 +219,7 @@ export class MultiplayerArenaScene {
   private spectateTargetName = "";
   private roomCode = "";
   private hostId = "";
+  private targetPlayers: number = MATCH_CONSTANTS.MAX_PLAYERS;
   private matchTimeRemaining = 0;
   private teamAlphaScore = 0;
   private teamBravoScore = 0;
@@ -254,9 +258,18 @@ export class MultiplayerArenaScene {
   private readonly unbindVisualHotkeys: () => void;
   private readonly onTelemetry: (telemetry: MultiplayerTelemetry) => void;
   private readonly onTogglePause?: () => void;
+  private readonly onChatMessage?: (msg: NetChatMessage) => void;
   private readonly displayName: string;
   private readonly persistentPlayerId: string;
   private activeLoadout: VehicleLoadout | null = null;
+  private showPlayerNames = true;
+  private readonly nameplatesRoot: HTMLDivElement;
+  private readonly nameplateEls = new Map<
+    string,
+    { el: HTMLDivElement; nameEl: HTMLSpanElement; hpFill: HTMLDivElement }
+  >();
+  private readonly projWorldVec = new pc.Vec3();
+  private readonly projScreenVec = new pc.Vec3();
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -272,18 +285,28 @@ export class MultiplayerArenaScene {
     isRanked = false,
     isSpectator = false,
     spectateRoomId = "",
-    arenaId: ArenaId = "foundry_pit"
+    arenaId: ArenaId = "foundry_pit",
+    targetPlayers: number = MATCH_CONSTANTS.MAX_PLAYERS,
+    onChatMessage?: (msg: NetChatMessage) => void
   ) {
     this.onTelemetry = onTelemetry;
     this.onTogglePause = onTogglePause;
+    this.onChatMessage = onChatMessage;
     this.mode = mode;
     this.arenaId = arenaId;
     this.isRanked = isRanked;
     this.isSpectator = isSpectator;
     this.spectateRoomId = spectateRoomId;
+    this.targetPlayers = targetPlayers;
     this.displayName = displayName ?? `DRIVER-${Math.floor(100 + Math.random() * 899)}`;
     this.persistentPlayerId = persistentPlayerId ?? "";
     this.activeLoadout = initialLoadout ?? null;
+
+    this.nameplatesRoot = document.createElement("div");
+    this.nameplatesRoot.className = "player-nameplates";
+    this.nameplatesRoot.id = "player-nameplates";
+    this.nameplatesRoot.setAttribute("aria-hidden", "true");
+    document.body.appendChild(this.nameplatesRoot);
 
     const app = new pc.Application(canvas, {
       graphicsDeviceOptions: {
@@ -533,6 +556,9 @@ export class MultiplayerArenaScene {
         } else {
           this.remoteRigs.get(evt.playerId)?.visual.triggerPowerUpAura(accent, 1.45);
         }
+      },
+      onChat: (msg) => {
+        this.onChatMessage?.(msg);
       }
     });
 
@@ -566,7 +592,8 @@ export class MultiplayerArenaScene {
       spectator: isSpectator,
       roomId: roomId || undefined,
       roomCode,
-      playerId: this.persistentPlayerId
+      playerId: this.persistentPlayerId,
+      targetPlayers: isPrivate ? this.targetPlayers : undefined
     });
   }
 
@@ -623,6 +650,8 @@ export class MultiplayerArenaScene {
 
   applySettings(settings: ControlSettings): void {
     this.lastGraphicsPreset = settings.graphicsPreset;
+    this.showPlayerNames = settings.showPlayerNames;
+    this.nameplatesRoot.classList.toggle("hidden", !settings.showPlayerNames);
     const profile = this.arena.setHeroLightingEnabled(isVisualFeatureEnabled(this.visualFeatures, 3));
     const cfg = applyRenderPipelinePreset(this.app, {
       preset: settings.graphicsPreset,
@@ -672,6 +701,88 @@ export class MultiplayerArenaScene {
     this.net.sendAction("use_ability");
   }
 
+  sendChat(text: string, scope: ChatScope = "all"): void {
+    this.net.sendChat(text, scope);
+  }
+
+  setTextInputLocked(locked: boolean): void {
+    this.input.setTextInputLocked(locked);
+  }
+
+  private updateNameplates(): void {
+    if (!this.showPlayerNames) return;
+    const cam = this.chaseCamera.entity.camera;
+    if (!cam) return;
+
+    const viewW = window.innerWidth;
+    const viewH = window.innerHeight;
+    const myId = this.net.sessionId;
+    const seen = new Set<string>();
+
+    for (const p of this.latestPlayers) {
+      if (p.sessionId === myId || !p.alive) continue;
+      const rig = this.remoteRigs.get(p.sessionId);
+      if (!rig) continue;
+
+      // Preserve stealth gameplay: hide nameplate while Phantom Cloak Shift is active
+      const cfg = getVehicleConfig(rig.vehicleId);
+      if (p.abilityActive && cfg.signatureAbility === "cloak_shift") continue;
+
+      this.projWorldVec.set(
+        rig.simState.x,
+        rig.simState.y + cfg.dimensions.height + 0.95,
+        rig.simState.z
+      );
+      cam.worldToScreen(this.projWorldVec, this.projScreenVec);
+      const dist = this.projScreenVec.z;
+      if (dist <= 0.5 || dist > 120) continue;
+
+      const sx = this.projScreenVec.x;
+      const sy = this.projScreenVec.y;
+      if (sx < -120 || sx > viewW + 120 || sy < -60 || sy > viewH + 60) continue;
+
+      seen.add(p.sessionId);
+      let entry = this.nameplateEls.get(p.sessionId);
+      if (!entry) {
+        const el = document.createElement("div");
+        el.className = "player-nameplate";
+        const nameEl = document.createElement("span");
+        nameEl.className = "np-name";
+        const bar = document.createElement("div");
+        bar.className = "np-hp-track";
+        const hpFill = document.createElement("div");
+        hpFill.className = "np-hp-fill";
+        bar.appendChild(hpFill);
+        el.appendChild(nameEl);
+        el.appendChild(bar);
+        this.nameplatesRoot.appendChild(el);
+        entry = { el, nameEl, hpFill };
+        this.nameplateEls.set(p.sessionId, entry);
+      }
+
+      if (entry.nameEl.textContent !== p.displayName) {
+        entry.nameEl.textContent = p.displayName;
+      }
+      entry.el.classList.toggle("team-alpha", p.team === "alpha");
+      entry.el.classList.toggle("team-bravo", p.team === "bravo");
+      const hpPct = p.maxHp > 0 ? Math.max(0, Math.min(100, (p.hp / p.maxHp) * 100)) : 0;
+      entry.hpFill.style.width = `${hpPct}%`;
+      entry.hpFill.classList.toggle("crit", hpPct <= 30);
+
+      const scale = Math.max(0.72, Math.min(1.0, 1.0 - (dist - 14) / 145));
+      const alpha = Math.max(0.42, Math.min(1.0, 1.0 - (dist - 38) / 96));
+      entry.el.style.opacity = alpha.toFixed(2);
+      entry.el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%) scale(${scale.toFixed(2)})`;
+    }
+
+    for (const [id, entry] of this.nameplateEls.entries()) {
+      if (!seen.has(id)) {
+        entry.el.remove();
+        this.nameplateEls.delete(id);
+      }
+    }
+  }
+
   private handleServerSnapshot(snap: NetArenaSnapshot): void {
     const nextPhase: MatchPhase =
       snap.phase === "COUNTDOWN" ||
@@ -704,6 +815,7 @@ export class MultiplayerArenaScene {
     this.spectatorCount = snap.spectatorCount;
     this.roomCode = snap.roomCode;
     this.hostId = snap.hostId;
+    this.targetPlayers = snap.targetPlayers || MATCH_CONSTANTS.MAX_PLAYERS;
     this.matchTimeRemaining = snap.matchTimeRemaining;
     this.teamAlphaScore = snap.teamAlphaScore;
     this.teamBravoScore = snap.teamBravoScore;
@@ -1023,6 +1135,7 @@ export class MultiplayerArenaScene {
       FOUNDRY_CAMERA_OBSTACLES,
       CAMERA_BOUNDS
     );
+    this.updateNameplates();
 
     this.arena.update(
       {
@@ -1091,6 +1204,7 @@ export class MultiplayerArenaScene {
         teamBravoScore: this.teamBravoScore,
         playerCount: this.latestPlayers.length,
         maxPlayers: MATCH_CONSTANTS.MAX_PLAYERS,
+        targetPlayers: this.targetPlayers,
         roomId: this.net.roomId,
         localSessionId: this.net.sessionId,
         vehicleId: this.localConfig.id,
@@ -1172,6 +1286,8 @@ export class MultiplayerArenaScene {
     this.planarReflection?.destroy();
     destroyHdrCameraFrame(this.cameraFrame);
     this.chaseCamera.destroy();
+    this.nameplateEls.clear();
+    this.nameplatesRoot.remove();
     this.app.destroy();
   }
 }

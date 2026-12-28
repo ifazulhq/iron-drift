@@ -41,18 +41,21 @@ import {
   selectFarthestSafeSpawn,
   stepCombatTimers,
   stepVehicleSimulation,
+  sanitizeChatText,
   sanitizeDisplayName,
   validateArenaId,
   validateClientInput,
   validateGameMode,
   validateVehicleId,
   type ArenaId,
+  type ChatScope,
   type CombatActor,
   type ExplosionEvent,
   type GameMode,
   type MatchParticipantSummary,
   type MatchReplayData,
   type MatchResultsSummary,
+  type NetChatMessage,
   type NetEliminationEvent,
   type NetExplosionEvent,
   type NetHitEvent,
@@ -168,6 +171,7 @@ export interface ArenaJoinOptions {
   spectator?: unknown;
   roomCode?: unknown;
   playerId?: unknown;
+  targetPlayers?: unknown;
 }
 
 /**
@@ -192,6 +196,8 @@ export class ArenaRoom extends Room<ArenaState> {
   private isRanked = false;
   private roomCode = "";
   private hostId = "";
+  private targetPlayers: number = MATCH_CONSTANTS.MAX_PLAYERS;
+  private nextChatId = 1;
   private lifecycle = new MatchLifecycleController("ffa");
   private dynamicEvents = new DynamicEventController("foundry_pit");
   private readonly coreControl = new CoreControlTracker();
@@ -225,9 +231,13 @@ export class ArenaRoom extends Room<ArenaState> {
     if (this.isPrivate) {
       const provided = typeof options?.roomCode === "string" ? options.roomCode.trim().toUpperCase() : "";
       this.roomCode = provided.length >= 4 ? provided.slice(0, 8) : generateRoomCode(6);
-      // Do NOT call setPrivate(true): filterBy(["mode", "roomCode"]) already isolates
-      // private rooms from public queues (which use roomCode=""), while allowing
-      // joinOrCreate by exact roomCode to resolve reliably.
+      const rawTarget = Number(options?.targetPlayers);
+      this.targetPlayers =
+        Number.isInteger(rawTarget) && rawTarget >= 2 && rawTarget <= MATCH_CONSTANTS.MAX_PLAYERS
+          ? rawTarget
+          : MATCH_CONSTANTS.MAX_PLAYERS;
+    } else {
+      this.targetPlayers = MATCH_CONSTANTS.MAX_PLAYERS;
     }
 
     this.lifecycle = new MatchLifecycleController(this.mode);
@@ -242,6 +252,7 @@ export class ArenaRoom extends Room<ArenaState> {
     state.arena = arenaCfg.name;
     state.isPrivate = this.isPrivate;
     state.isRanked = this.isRanked;
+    state.targetPlayers = this.targetPlayers;
     state.spectatorCount = 0;
     state.roomCode = this.roomCode;
     this.setState(state);
@@ -271,6 +282,10 @@ export class ArenaRoom extends Room<ArenaState> {
 
     this.onMessage(NET_MESSAGES.REMATCH, (client) => {
       this.handleRematch(client);
+    });
+
+    this.onMessage(NET_MESSAGES.CHAT, (client, raw) => {
+      this.handleChatMessage(client, raw);
     });
 
     this.onMessage(NET_MESSAGES.PING, (client, raw) => {
@@ -379,11 +394,10 @@ export class ArenaRoom extends Room<ArenaState> {
       void this.lock();
     }
 
-    // Full 6-player public lobby automatically triggers countdown
+    // Auto-start 10s countdown when target lobby size is reached (both public 6/6 and private targetPlayers)
     if (
-      !this.isPrivate &&
       this.lifecycle.phase === "WAITING" &&
-      this.playersRuntime.size >= MATCH_CONSTANTS.MAX_PLAYERS
+      this.playersRuntime.size >= this.targetPlayers
     ) {
       this.beginCountdown();
     }
@@ -439,8 +453,12 @@ export class ArenaRoom extends Room<ArenaState> {
         this.state.hostId = nextHost;
       }
 
-      // Abort countdown if lobby drops below 1 player (or <2 in ranked)
-      const minPlayers = this.isRanked ? COMPETITIVE_CONSTANTS.RANKED_MIN_PLAYERS : 1;
+      // Abort countdown if lobby drops below safe minimum
+      const minPlayers = this.isRanked
+        ? COMPETITIVE_CONSTANTS.RANKED_MIN_PLAYERS
+        : this.isPrivate
+          ? 2
+          : 1;
       if (this.lifecycle.phase === "COUNTDOWN" && this.playersRuntime.size < minPlayers) {
         this.lifecycle.transitionTo("WAITING");
       }
@@ -559,6 +577,47 @@ export class ArenaRoom extends Room<ArenaState> {
     if (this.lifecycle.phase !== "RESULTS") return;
     if (this.playersRuntime.size < 1) return;
     this.resetMatchToWaiting();
+  }
+
+  private handleChatMessage(client: Client, raw: unknown): void {
+    if (!this.rateLimiter.allow(`${client.sessionId}:chat`, 2, Date.now())) {
+      return;
+    }
+    const obj = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : null;
+    const text = sanitizeChatText(obj?.text);
+    if (!text) return;
+
+    const isSpectator = this.spectators.has(client.sessionId);
+    const runtime = this.playersRuntime.get(client.sessionId);
+    if (!isSpectator && !runtime) return;
+
+    const isTeamMode = getModeRuleset(this.mode).teamBased;
+    const scope: ChatScope =
+      !isSpectator && isTeamMode && obj?.scope === "team" && runtime && runtime.team !== "none"
+        ? "team"
+        : "all";
+
+    const msg: NetChatMessage = {
+      id: this.nextChatId++,
+      senderId: client.sessionId,
+      senderName: isSpectator ? "SPECTATOR" : runtime?.displayName ?? "DRIVER",
+      team: isSpectator ? "none" : runtime?.team ?? "none",
+      scope,
+      isSpectator,
+      text,
+      sentAtMs: Date.now()
+    };
+
+    if (scope === "team" && runtime) {
+      for (const c of this.clients) {
+        const other = this.playersRuntime.get(c.sessionId);
+        if (other && other.team === runtime.team) {
+          c.send(NET_MESSAGES.CHAT, msg);
+        }
+      }
+    } else {
+      this.broadcast(NET_MESSAGES.CHAT, msg);
+    }
   }
 
   private beginCountdown(): void {

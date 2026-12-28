@@ -44,6 +44,14 @@ export function buildSettingsGridHtml(prefix: string): string {
         <span>MENU ROCK MUSIC</span>
         <input type="checkbox" id="${prefix}-music" />
       </label>
+      <label class="setting-row toggle">
+        <span>SHOW PLAYER NAMES</span>
+        <input type="checkbox" id="${prefix}-names" />
+      </label>
+      <label class="setting-row toggle">
+        <span>MUTE MATCH CHAT</span>
+        <input type="checkbox" id="${prefix}-mutechat" />
+      </label>
       <label class="setting-row select">
         <span>TOUCH CONTROLS</span>
         <select id="${prefix}-touch">
@@ -81,6 +89,8 @@ export function bindSettingsGrid(
   const autoAccelInput = root.querySelector(`#${prefix}-auto`) as HTMLInputElement;
   const muteInput = root.querySelector(`#${prefix}-mute`) as HTMLInputElement;
   const musicInput = root.querySelector(`#${prefix}-music`) as HTMLInputElement;
+  const namesInput = root.querySelector(`#${prefix}-names`) as HTMLInputElement;
+  const muteChatInput = root.querySelector(`#${prefix}-mutechat`) as HTMLInputElement;
   const touchSelect = root.querySelector(`#${prefix}-touch`) as HTMLSelectElement;
   const graphicsSelect = root.querySelector(`#${prefix}-gfx`) as HTMLSelectElement;
 
@@ -113,6 +123,12 @@ export function bindSettingsGrid(
   musicInput.addEventListener("change", () => {
     service.update({ menuMusicEnabled: musicInput.checked });
   });
+  namesInput.addEventListener("change", () => {
+    service.update({ showPlayerNames: namesInput.checked });
+  });
+  muteChatInput.addEventListener("change", () => {
+    service.update({ muteMatchChat: muteChatInput.checked });
+  });
   touchSelect.addEventListener("change", () => {
     service.update({ touchControlsMode: touchSelect.value as TouchControlsMode });
   });
@@ -129,6 +145,8 @@ export function bindSettingsGrid(
     autoAccelInput.checked = s.autoAccelerate;
     muteInput.checked = s.muted;
     musicInput.checked = s.menuMusicEnabled;
+    namesInput.checked = s.showPlayerNames;
+    muteChatInput.checked = s.muteMatchChat;
     touchSelect.value = s.touchControlsMode;
     graphicsSelect.value = s.graphicsPreset;
 

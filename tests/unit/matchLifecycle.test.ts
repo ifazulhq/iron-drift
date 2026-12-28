@@ -8,6 +8,7 @@ import {
   canTransitionMatchPhase,
   generateRoomCode,
   pruneKillFeed,
+  sanitizeChatText,
   type MatchParticipantSummary
 } from "../../packages/shared/src/index.js";
 
@@ -44,7 +45,7 @@ describe("Phase 5 — Match Lifecycle & Game Modes", () => {
     expect(canTransitionMatchPhase("DISPOSED", "WAITING")).toBe(false);
   });
 
-  it("runs 5s countdown, 180s active timer, and ends FFA cleanly when untied", () => {
+  it("runs 10s countdown, 180s active timer, and ends FFA cleanly when untied", () => {
     const mc = new MatchLifecycleController("ffa");
     const players = [
       p({ sessionId: "a", score: 300, kills: 3 }),
@@ -56,10 +57,10 @@ describe("Phase 5 — Match Lifecycle & Game Modes", () => {
     expect(mc.transitionTo("ACTIVE")).toBe(false); // must pass through COUNTDOWN
 
     expect(mc.transitionTo("COUNTDOWN")).toBe(true);
-    expect(mc.timeRemaining).toBe(5);
+    expect(mc.timeRemaining).toBe(10);
     expect(mc.movementEnabled).toBe(false);
 
-    const startEvt = mc.step(5, players);
+    const startEvt = mc.step(10, players);
     expect(startEvt.transitioned).toBe(true);
     expect(startEvt.to).toBe("ACTIVE");
     expect(mc.timeRemaining).toBe(180);
@@ -80,7 +81,7 @@ describe("Phase 5 — Match Lifecycle & Game Modes", () => {
     ];
 
     mc.transitionTo("COUNTDOWN");
-    mc.step(5, players);
+    mc.step(10, players);
     const otEvt = mc.step(180, players);
     expect(otEvt.transitioned).toBe(true);
     expect(otEvt.to).toBe("OVERTIME");
@@ -138,5 +139,11 @@ describe("Phase 5 — Match Lifecycle & Game Modes", () => {
   it("generates unambiguous 6-character private room codes", () => {
     const code = generateRoomCode(6);
     expect(code).toMatch(/^[A-HJ-NP-Z2-9]{6}$/);
+  });
+
+  it("sanitizes live match chat text by stripping control chars and capping length", () => {
+    expect(sanitizeChatText("  gg\u0007   wp\u200B!  ")).toBe("gg wp!");
+    expect(sanitizeChatText("x".repeat(220)).length).toBe(140);
+    expect(sanitizeChatText("\n\t   ")).toBe("");
   });
 });

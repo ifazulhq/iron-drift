@@ -25,6 +25,7 @@ export class InputManager {
   private hasInjectedInput = false;
   private mousePrimaryDown = false;
   private externalPrimaryDown = false;
+  private textInputLocked = false;
   private readonly callbacks: InputActionCallbacks;
 
   private readonly onKeyDown: (event: KeyboardEvent) => void;
@@ -38,6 +39,17 @@ export class InputManager {
     this.callbacks = callbacks;
 
     this.onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target;
+      const typingInField =
+        this.textInputLocked ||
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLSelectElement ||
+        (target instanceof HTMLElement && target.isContentEditable);
+      if (typingInField) {
+        return;
+      }
+
       const code = event.code;
       if (
         code === "Space" ||
@@ -68,8 +80,16 @@ export class InputManager {
     };
 
     this.onMouseDown = (event: MouseEvent) => {
+      if (this.textInputLocked) return;
       const target = event.target;
-      if (target instanceof HTMLButtonElement) return;
+      if (
+        target instanceof HTMLButtonElement ||
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLSelectElement
+      ) {
+        return;
+      }
       if (event.button === 0) {
         this.mousePrimaryDown = true;
       } else if (event.button === 2) {
@@ -109,6 +129,18 @@ export class InputManager {
 
   setExternalPrimaryFiring(firing: boolean): void {
     this.externalPrimaryDown = firing;
+  }
+
+  /**
+   * Freezes driving/combat input while typing inside live match chat so
+   * WASD/SPACE/Q/E/J never steer or fire weapons.
+   */
+  setTextInputLocked(locked: boolean): void {
+    this.textInputLocked = locked;
+    if (locked) {
+      this.pressedKeys.clear();
+      this.mousePrimaryDown = false;
+    }
   }
 
   /**

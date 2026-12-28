@@ -4242,3 +4242,270 @@ kbd {
     animation-duration: 2200ms !important;
   }
 }
+
+/* ---------- Compact Live-Arena Waiting Dock, 10s Banner, Nameplates & Live Match Chat ---------- */
+
+.private-target-select {
+  background: var(--id-bg);
+  color: var(--id-secondary-bright);
+  border: 1px solid rgba(255, 170, 29, 0.45);
+  padding: 7px 8px;
+  font-family: "Barlow Condensed", "Oswald", sans-serif;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  min-width: 100px;
+}
+
+.lobby-dock {
+  position: fixed;
+  top: max(68px, calc(env(safe-area-inset-top) + 60px));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(540px, 94vw);
+  pointer-events: none;
+  z-index: 12;
+}
+
+.lobby-dock-card {
+  pointer-events: auto;
+  background: linear-gradient(160deg, rgba(10, 13, 20, 0.88) 0%, rgba(7, 9, 14, 0.92) 100%);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-top: 3px solid var(--id-primary-bright);
+  padding: 10px 14px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.58);
+  clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px));
+}
+
+.lobby-dock-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.lobby-dock-title {
+  font-size: 18px;
+  line-height: 1.05;
+}
+
+.lobby-dock-sub {
+  font-size: 10.5px;
+  margin-top: 2px;
+}
+
+.lobby-dock-actions {
+  margin-top: 0;
+}
+
+.lobby-players-compact {
+  margin-top: 8px;
+  max-height: 92px;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 4px;
+}
+
+.lobby-queue-hidden {
+  display: none;
+}
+
+/* Pre-3D "GAME STARTS IN 10s" floating strip so cars stay clearly visible */
+.countdown-banner {
+  position: fixed;
+  top: 20%;
+  left: 50%;
+  transform: translateX(-50%) skewX(-12deg);
+  padding: 10px 26px;
+  font-family: "Barlow Condensed", "Oswald", sans-serif;
+  font-size: clamp(24px, 4vw, 42px);
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: 0.12em;
+  color: #ffffff;
+  background: linear-gradient(135deg, rgba(230, 25, 46, 0.92) 0%, rgba(16, 18, 24, 0.92) 100%);
+  border: 1px solid rgba(255, 170, 29, 0.85);
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.65), 0 0 26px rgba(230, 25, 46, 0.45);
+  z-index: 16;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+/* Crisp Projected Overhead Player Nameplates */
+.player-nameplates {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 3;
+}
+
+.player-nameplate {
+  position: fixed;
+  left: 0;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 7px 3px;
+  background: rgba(7, 9, 14, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-top: 2px solid var(--id-secondary);
+  border-radius: 2px;
+  white-space: nowrap;
+  will-change: transform, opacity;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
+}
+
+.player-nameplate.team-alpha {
+  border-top-color: #38d9f5;
+}
+
+.player-nameplate.team-bravo {
+  border-top-color: #ff243b;
+}
+
+.np-name {
+  font-family: "Barlow Condensed", "Oswald", sans-serif;
+  font-size: 12px;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: 0.08em;
+  color: #f7f9fc;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+  line-height: 1;
+}
+
+.np-hp-track {
+  width: 58px;
+  height: 3px;
+  background: rgba(0, 0, 0, 0.85);
+  overflow: hidden;
+}
+
+.np-hp-fill {
+  height: 100%;
+  width: 100%;
+  background: var(--id-success);
+  transition: width 80ms linear;
+}
+
+.np-hp-fill.crit {
+  background: var(--id-danger);
+}
+
+/* Live In-Match Multiplayer Chat */
+.match-chat {
+  position: fixed;
+  left: max(14px, env(safe-area-inset-left));
+  bottom: 226px;
+  width: min(330px, 46vw);
+  z-index: 14;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  pointer-events: none;
+  transition: opacity 280ms ease;
+}
+
+.match-chat.is-idle .chat-log {
+  opacity: 0.52;
+}
+
+.chat-log {
+  max-height: 132px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px 9px;
+  background: rgba(6, 8, 13, 0.62);
+  border-left: 2px solid rgba(255, 36, 59, 0.55);
+  backdrop-filter: blur(4px);
+  font-size: 11.5px;
+  line-height: 1.35;
+  transition: opacity 280ms ease;
+}
+
+.chat-log:empty {
+  display: none;
+}
+
+.chat-msg {
+  color: #eef2f7;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+  word-break: break-word;
+}
+
+.chat-msg.is-team {
+  color: #96ecff;
+}
+
+.chat-sender {
+  font-weight: 800;
+  color: var(--id-secondary-bright);
+}
+
+.chat-sender.alpha {
+  color: #38d9f5;
+}
+
+.chat-sender.bravo {
+  color: #ff697a;
+}
+
+.chat-controls {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.chat-open-btn {
+  opacity: 0.78;
+}
+
+.chat-open-btn:hover {
+  opacity: 1;
+}
+
+.chat-form {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  background: rgba(8, 11, 16, 0.94);
+  border: 1px solid rgba(255, 36, 59, 0.65);
+  padding: 4px;
+}
+
+.chat-form input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: #ffffff;
+  font-size: 12px;
+  padding: 3px 6px;
+}
+
+.chat-scope-btn.team-active {
+  background: rgba(56, 217, 245, 0.28);
+  border-color: #38d9f5;
+  color: #c2f4ff;
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+  .match-chat {
+    bottom: 92px;
+    width: min(260px, 42vw);
+  }
+  .chat-log {
+    max-height: 76px;
+  }
+}

@@ -92,6 +92,7 @@ export class ArenaState extends Schema {
   @type("string") dynamicEventLabel: string = "STABLE";
   @type("number") dynamicElapsedSec: number = 0;
   @type("number") maxPlayers: number = MATCH_CONSTANTS.MAX_PLAYERS;
+  @type("number") targetPlayers: number = MATCH_CONSTANTS.MAX_PLAYERS;
   @type("number") matchTimeRemaining: number = 0;
   @type("number") teamAlphaScore: number = 0;
   @type("number") teamBravoScore: number = 0;
