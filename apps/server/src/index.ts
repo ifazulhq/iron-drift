@@ -635,7 +635,7 @@ gameServer.define("arena", ArenaRoom).filterBy(["mode", "roomCode", "isRanked", 
 
 httpServer.listen(config.port, config.host, () => {
   console.log(
-    `[IRON DRIFT] Server listening on http://${config.host}:${config.port} (env=${config.nodeEnv}, db=${Boolean(config.databaseUrl)}, vehicles=${VEHICLE_IDS.join(",")})`
+    `[IRON DRIFT] Server listening on http://${config.host}:${config.port} (env=${config.nodeEnv}, db=${Boolean(config.databaseUrl)}, googleAuth=${Boolean(config.googleClientId)}, vehicles=${VEHICLE_IDS.join(",")})`
   );
 });
 

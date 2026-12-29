@@ -4,8 +4,8 @@ import { fileURLToPath } from "node:url";
 import { NETWORK_CONSTANTS } from "@iron-drift/shared";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-// Load root .env if present (does not override already-set environment variables)
-dotenv.config({ path: path.resolve(__dirname, "../../../../.env") });
+// Load monorepo root .env if present (apps/server/{src,dist} -> ../../../.env)
+dotenv.config({ path: path.resolve(__dirname, "../../../.env") });
 
 export interface ServerConfig {
   readonly nodeEnv: string;
