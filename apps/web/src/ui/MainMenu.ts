@@ -196,20 +196,27 @@ export class MainMenu {
         </svg>
         <span id="menu-music-label">MUSIC ON</span>
       </button>
-      <div class="menu-profile-badge" id="menu-profile-badge">
-        <div class="profile-avatar" aria-hidden="true">
-          <svg viewBox="0 0 36 36" width="30" height="30" fill="none">
-            <path d="M9 28c0-5 4-8 9-8s9 3 9 8" fill="#181c26" stroke="#ff243b" stroke-width="1.6"/>
-            <path d="M11 16c0-4.4 3.1-7.5 7-7.5s7 3.1 7 7.5v3.5c0 2.8-2.6 4.5-7 4.5s-7-1.7-7-4.5V16z" fill="#e6ecf5" stroke="#181c26" stroke-width="1.4"/>
-            <path d="M12.2 15.6c2.2-.8 9.4-.8 11.6 0l-.6 3.1c-2.2.7-8.2.7-10.4 0l-.6-3.1z" fill="#e6192e"/>
-            <path d="M13.6 16.4c1.6-.4 4.2-.4 5.8 0" stroke="#ffffff" stroke-width="1" stroke-linecap="round" opacity="0.85"/>
-          </svg>
+      <div class="menu-profile-badge" id="menu-profile-badge" role="button" tabindex="0" aria-label="Open Career Profile" title="Open Career &amp; Account">
+        <div class="profile-badge-sheen" aria-hidden="true"></div>
+        <div class="profile-hex-wrap">
+          <div class="profile-hex-ring" aria-hidden="true"></div>
+          <div class="profile-avatar" id="menu-profile-avatar" aria-hidden="true">
+            <svg viewBox="0 0 36 36" width="28" height="28" fill="none">
+              <path d="M9 28c0-5 4-8 9-8s9 3 9 8" fill="#181c26" stroke="#ff243b" stroke-width="1.6"/>
+              <path d="M11 16c0-4.4 3.1-7.5 7-7.5s7 3.1 7 7.5v3.5c0 2.8-2.6 4.5-7 4.5s-7-1.7-7-4.5V16z" fill="#e6ecf5" stroke="#181c26" stroke-width="1.4"/>
+              <path d="M12.2 15.6c2.2-.8 9.4-.8 11.6 0l-.6 3.1c-2.2.7-8.2.7-10.4 0l-.6-3.1z" fill="#e6192e"/>
+              <path d="M13.6 16.4c1.6-.4 4.2-.4 5.8 0" stroke="#ffffff" stroke-width="1" stroke-linecap="round" opacity="0.85"/>
+            </svg>
+          </div>
+          <span class="profile-lvl-pip" id="menu-profile-lvl">1</span>
         </div>
         <div class="profile-text">
           <span class="profile-name" id="menu-profile-name">GUEST</span>
-          <span class="profile-status" id="menu-profile-status"><span class="profile-dot"></span>OFFLINE</span>
+          <span class="profile-status" id="menu-profile-status"><span class="profile-dot"></span><span class="profile-tag">OFFLINE</span></span>
         </div>
-        <span class="profile-caret" aria-hidden="true">▾</span>
+        <span class="profile-chevron" aria-hidden="true">
+          <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="4,2 8,6 4,10"/></svg>
+        </span>
       </div>
       <div class="topnav-slashes" aria-hidden="true"><i></i><i></i><i></i></div>
     `;
@@ -254,6 +261,13 @@ export class MainMenu {
     container.appendChild(this.root);
 
     this.profileBadge = nav.querySelector("#menu-profile-badge") as HTMLDivElement;
+    this.profileBadge.addEventListener("click", () => this.setTab("career"));
+    this.profileBadge.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        this.setTab("career");
+      }
+    });
     this.musicBtn = nav.querySelector("#menu-btn-music") as HTMLButtonElement;
     const musicLabel = this.musicBtn.querySelector("#menu-music-label") as HTMLSpanElement;
     this.musicBtn.addEventListener("click", () => {
@@ -694,31 +708,47 @@ export class MainMenu {
     this.profile = profile;
     const nameEl = this.profileBadge.querySelector("#menu-profile-name");
     const statusEl = this.profileBadge.querySelector("#menu-profile-status");
-    const avatarEl = this.profileBadge.querySelector(".profile-avatar");
+    const avatarEl = this.profileBadge.querySelector("#menu-profile-avatar");
+    const lvlEl = this.profileBadge.querySelector("#menu-profile-lvl");
+    const defaultHelmetSvg = `<svg viewBox="0 0 36 36" width="28" height="28" fill="none"><path d="M9 28c0-5 4-8 9-8s9 3 9 8" fill="#181c26" stroke="#ff243b" stroke-width="1.6"/><path d="M11 16c0-4.4 3.1-7.5 7-7.5s7 3.1 7 7.5v3.5c0 2.8-2.6 4.5-7 4.5s-7-1.7-7-4.5V16z" fill="#e6ecf5" stroke="#181c26" stroke-width="1.4"/><path d="M12.2 15.6c2.2-.8 9.4-.8 11.6 0l-.6 3.1c-2.2.7-8.2.7-10.4 0l-.6-3.1z" fill="#e6192e"/><path d="M13.6 16.4c1.6-.4 4.2-.4 5.8 0" stroke="#ffffff" stroke-width="1" stroke-linecap="round" opacity="0.85"/></svg>`;
     if (profile) {
       if (nameEl) nameEl.textContent = profile.displayName;
-      if (avatarEl && profile.avatarUrl && profile.avatarUrl.startsWith("https://")) {
-        avatarEl.innerHTML = "";
-        const img = document.createElement("img");
-        img.src = profile.avatarUrl;
-        img.alt = "";
-        img.referrerPolicy = "no-referrer";
-        img.className = "profile-avatar-img";
-        avatarEl.appendChild(img);
+      if (lvlEl) lvlEl.textContent = String(profile.accountLevel);
+      if (avatarEl) {
+        if (profile.avatarUrl && profile.avatarUrl.startsWith("https://")) {
+          avatarEl.innerHTML = "";
+          const img = document.createElement("img");
+          img.src = profile.avatarUrl;
+          img.alt = "";
+          img.referrerPolicy = "no-referrer";
+          img.className = "profile-avatar-img";
+          avatarEl.appendChild(img);
+        } else {
+          avatarEl.innerHTML = defaultHelmetSvg;
+        }
       }
+      this.profileBadge.classList.toggle("is-google", profile.persistent && !profile.isGuest);
+      this.profileBadge.classList.toggle("is-online", profile.persistent);
+      this.profileBadge.title = profile.publicPlayerId
+        ? `${profile.displayName} · ${profile.publicPlayerId} (Open Career)`
+        : `${profile.displayName} (Open Career)`;
       if (statusEl) {
         statusEl.classList.toggle("online", profile.persistent);
-        const tag = profile.isGuest ? "GUEST" : "GOOGLE";
-        statusEl.innerHTML = `<span class="profile-dot"></span>${profile.persistent ? `${tag} · LVL ${profile.accountLevel}` : "OFFLINE"}`;
+        const tag = !profile.persistent ? "OFFLINE" : profile.isGuest ? "GUEST" : "GOOGLE";
+        const idBit = profile.persistent && profile.publicPlayerId ? ` <span class="profile-id-chip">${profile.publicPlayerId}</span>` : "";
+        statusEl.innerHTML = `<span class="profile-dot"></span><span class="profile-tag">${tag}</span>${idBit}`;
       }
       if (profile.needsUsernameSetup) {
         this.openCallsignSetupModal();
       }
     } else {
+      this.profileBadge.classList.remove("is-google", "is-online");
       if (nameEl) nameEl.textContent = "GUEST";
+      if (lvlEl) lvlEl.textContent = "1";
+      if (avatarEl) avatarEl.innerHTML = defaultHelmetSvg;
       if (statusEl) {
         statusEl.classList.remove("online");
-        statusEl.innerHTML = `<span class="profile-dot"></span>OFFLINE`;
+        statusEl.innerHTML = `<span class="profile-dot"></span><span class="profile-tag">OFFLINE</span>`;
       }
     }
     if (this.activeTab === "career" || this.activeTab === "social") {

@@ -1064,26 +1064,108 @@ button.active {
   opacity: 1;
 }
 
+/* Signature chamfered motorsport driver license badge (matches IRON DRIFT UI) */
 .menu-profile-badge {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 10px;
   flex-shrink: 0;
-  padding: 3px 10px 3px 5px;
-  background: linear-gradient(135deg, rgba(16, 19, 27, 0.88) 0%, rgba(9, 11, 16, 0.92) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-left: 2px solid rgba(255, 36, 59, 0.68);
-  border-radius: 999px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  cursor: pointer;
+  overflow: hidden;
+  padding: 4px 12px 4px 7px;
+  background:
+    linear-gradient(128deg, rgba(230, 25, 46, 0.22) 0%, rgba(16, 19, 28, 0.94) 36%, rgba(8, 10, 16, 0.97) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-left: 3px solid var(--id-primary-bright);
+  border-bottom: 2px solid rgba(255, 36, 59, 0.65);
+  clip-path: polygon(11px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 6px 20px rgba(0, 0, 0, 0.62),
+    0 0 18px rgba(230, 25, 46, 0.22);
+  transition:
+    transform 180ms var(--id-ease),
+    border-color 180ms var(--id-ease),
+    box-shadow 220ms var(--id-ease);
+}
+
+.menu-profile-badge.is-google {
+  border-left-color: var(--id-secondary-bright);
+  border-bottom-color: rgba(255, 170, 29, 0.72);
+  background:
+    linear-gradient(128deg, rgba(255, 159, 28, 0.2) 0%, rgba(22, 16, 26, 0.94) 34%, rgba(8, 10, 16, 0.97) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 224, 150, 0.2),
+    0 6px 22px rgba(0, 0, 0, 0.65),
+    0 0 18px rgba(255, 159, 28, 0.22);
+}
+
+.menu-profile-badge:hover,
+.menu-profile-badge:focus-visible {
+  outline: none;
+  transform: translateY(-1px);
+  border-color: rgba(255, 170, 29, 0.68);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    0 10px 26px rgba(0, 0, 0, 0.72),
+    0 0 24px rgba(255, 36, 59, 0.42);
+}
+
+.profile-badge-sheen {
+  position: absolute;
+  inset: -40%;
+  pointer-events: none;
+  background: linear-gradient(
+    115deg,
+    transparent 40%,
+    rgba(255, 255, 255, 0.16) 50%,
+    transparent 60%
+  );
+  transform: translateX(-110%);
+  transition: transform 520ms var(--id-ease);
+}
+
+.menu-profile-badge:hover .profile-badge-sheen {
+  transform: translateX(110%);
+}
+
+/* Angular hexagonal visor avatar with glowing dual-accent rim & level crest */
+.profile-hex-wrap {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.profile-hex-ring {
+  position: absolute;
+  inset: 0;
+  clip-path: polygon(25% 4%, 75% 4%, 98% 50%, 75% 96%, 25% 96%, 2% 50%);
+  background: conic-gradient(from 40deg, #ff243b 0deg, #ffaa1d 120deg, #2b0f16 210deg, #ff243b 360deg);
+  filter: drop-shadow(0 0 8px rgba(230, 25, 46, 0.65));
+  transition: transform 420ms var(--id-ease);
+}
+
+.menu-profile-badge.is-google .profile-hex-ring {
+  background: conic-gradient(from 25deg, #ffaa1d 0deg, #ff243b 115deg, #2ceb7a 230deg, #ffaa1d 360deg);
+  filter: drop-shadow(0 0 9px rgba(255, 170, 29, 0.65));
+}
+
+.menu-profile-badge:hover .profile-hex-ring {
+  transform: scale(1.06);
 }
 
 .profile-avatar {
+  position: relative;
+  z-index: 1;
   width: 34px;
   height: 34px;
-  border-radius: 50%;
-  border: 2px solid var(--id-primary-bright);
-  background: radial-gradient(circle at 35% 30%, #2d313d 0%, #0d1016 100%);
-  box-shadow: 0 0 12px rgba(230, 25, 46, 0.48);
+  clip-path: polygon(25% 4%, 75% 4%, 98% 50%, 75% 96%, 25% 96%, 2% 50%);
+  background: radial-gradient(circle at 35% 28%, #2e3442 0%, #0b0e14 100%);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1091,34 +1173,77 @@ button.active {
   flex-shrink: 0;
 }
 
+.profile-lvl-pip {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  z-index: 2;
+  min-width: 17px;
+  height: 16px;
+  padding: 0 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(180deg, #ffca52 0%, #e68200 100%);
+  border: 1.5px solid #090c12;
+  clip-path: polygon(22% 0, 100% 0, 78% 100%, 0 100%);
+  color: #0b0d12;
+  font-family: "Barlow Condensed", "Oswald", sans-serif;
+  font-size: 10.5px;
+  font-weight: 900;
+  line-height: 1;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.8);
+}
+
 .profile-text {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  line-height: 1.08;
+  line-height: 1.05;
+  gap: 2px;
 }
 
 .profile-name {
   font-family: "Barlow Condensed", "Oswald", sans-serif;
-  font-size: 13.5px;
+  font-size: 15.5px;
   font-weight: 800;
   font-style: italic;
-  letter-spacing: 0.08em;
-  color: #f7f9fc;
+  letter-spacing: 0.07em;
+  background: linear-gradient(180deg, #ffffff 0%, #cfd7e6 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.85));
+  padding-right: 4px;
 }
 
 .profile-status {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  font-size: 9px;
+  gap: 5px;
+  font-family: "Barlow Condensed", "Oswald", sans-serif;
+  font-size: 10px;
   font-weight: 800;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.12em;
   color: var(--id-text-secondary);
 }
 
-.profile-status.online {
+.profile-status.online .profile-tag {
   color: var(--id-success);
+}
+
+.profile-id-chip {
+  font-family: "Consolas", "JetBrains Mono", monospace;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: rgba(255, 212, 130, 0.9);
+  background: rgba(255, 159, 28, 0.14);
+  border: 1px solid rgba(255, 170, 29, 0.34);
+  padding: 0 4px;
+  line-height: 1.25;
 }
 
 .profile-dot {
@@ -1126,6 +1251,7 @@ button.active {
   height: 6px;
   border-radius: 50%;
   background: var(--id-text-secondary);
+  flex-shrink: 0;
 }
 
 .profile-status.online .profile-dot {
@@ -1134,11 +1260,23 @@ button.active {
   animation: statusPulse 1.8s ease-in-out infinite;
 }
 
-.profile-caret {
-  font-size: 11px;
-  color: rgba(235, 240, 248, 0.65);
-  margin-left: 2px;
-  line-height: 1;
+.profile-chevron {
+  position: relative;
+  z-index: 1;
+  width: 11px;
+  height: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(255, 170, 29, 0.8);
+  margin-left: 1px;
+  margin-right: 3px;
+  transition: transform 180ms var(--id-ease), color 180ms var(--id-ease);
+}
+
+.menu-profile-badge:hover .profile-chevron {
+  color: #ffffff;
+  transform: translateX(3px);
 }
 
 @keyframes statusPulse {
