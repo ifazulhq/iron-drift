@@ -271,6 +271,7 @@ export class VehicleVisual {
   private latestLoadout: VehicleLoadout | null = null;
   private clearCoatEnabled = true;
   private destroyed = false;
+  readonly ready: Promise<void>;
 
   private boostFlamePulse = 0;
 
@@ -796,7 +797,9 @@ export class VehicleVisual {
     // Load approved GLB model asynchronously if registered in ASSET_MANIFEST
     const manifestEntry = getAssetById(`vehicle-${config.id}-glb`);
     if (assetLoader && manifestEntry && manifestEntry.approvalStatus === "approved") {
-      void this.attachGlbModel(assetLoader, manifestEntry.id, isDummy);
+      this.ready = this.attachGlbModel(assetLoader, manifestEntry.id, isDummy);
+    } else {
+      this.ready = Promise.resolve();
     }
   }
 

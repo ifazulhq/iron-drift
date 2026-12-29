@@ -32,6 +32,7 @@ import { SocialService } from "./services/SocialService";
 import { SettingsModal } from "./ui/SettingsModal";
 import { MainMenu } from "./ui/MainMenu";
 import { LaunchTransition, getFinishBannerSpec } from "./ui/LaunchTransition";
+import { BootSplash } from "./ui/BootSplash";
 import { MinimapRenderer } from "./ui/MinimapRenderer";
 import { TouchControls } from "./controls/TouchControls";
 
@@ -319,6 +320,10 @@ function bootstrap(): void {
 
   const settingsModal = new SettingsModal(document.body, settingsService, () => undefined);
   const launchTransition = new LaunchTransition(document.body);
+  let bootSplash: BootSplash | null = null;
+  let bootCompleted = false;
+  const inviteCodeEarly = new URLSearchParams(window.location.search).get("join")?.trim().toUpperCase() ?? "";
+  const isDirectInvite = inviteCodeEarly.length >= 4 && inviteCodeEarly.length <= 8;
   launchTransition.setAudioCueHandler((cue) => {
     if (cue === "countdown_tick") uiStingerAudio.playCountdownTick(false);
     else if (cue === "countdown_final") uiStingerAudio.playCountdownTick(true);
@@ -1060,7 +1065,10 @@ function bootstrap(): void {
       menuMusic.setSceneInMenu(inMenu);
       if (inMenu) {
         touchControls.applySettings({ ...settingsService.settings, touchControlsMode: "off" });
-        garageScene = new GarageScene(canvas, loadoutService.loadout);
+        const progressCb = bootSplash
+          ? (p: { percent: number; stage: string; done: boolean }) => bootSplash?.setProgress(p.percent, p.stage, p.done)
+          : undefined;
+        garageScene = new GarageScene(canvas, loadoutService.loadout, progressCb);
         garageScene.applySettings(settingsService.settings);
         // Refresh career stats & progression whenever returning to menu
         void authService.ensureGuestSession().then(async (profile) => {
@@ -1124,15 +1132,45 @@ function bootstrap(): void {
     });
   };
 
+  const mainMenuEl = document.getElementById("main-menu");
+  if (!isDirectInvite) {
+    mainMenuEl?.classList.add("is-boot-hidden");
+    bootSplash = new BootSplash(document.body, {
+      reducedMode: settingsService.settings.graphicsPreset === "low",
+      onEnter: () => {
+        const useShutter = bootSplash?.shouldUseShutterReveal ?? false;
+        bootCompleted = true;
+        bootSplash = null;
+        if (useShutter) {
+          uiStingerAudio.playIgnitionRev();
+          menuMusic.setSceneInMenu(true);
+          garageScene?.playIgnitionReveal();
+          launchTransition.playShutterLiftOnly();
+          window.setTimeout(() => {
+            mainMenuEl?.classList.remove("is-boot-hidden");
+            mainMenuEl?.classList.add("is-boot-entering");
+            window.setTimeout(() => mainMenuEl?.classList.remove("is-boot-entering"), 650);
+          }, 360);
+        } else {
+          mainMenuEl?.classList.remove("is-boot-hidden");
+          mainMenuEl?.classList.add("is-boot-entering");
+          window.setTimeout(() => mainMenuEl?.classList.remove("is-boot-entering"), 650);
+        }
+      }
+    });
+  } else {
+    bootCompleted = true;
+  }
+
   switchScreen("menu");
   registerServiceWorker();
 
   // Auto-join private room invite links (`/?join=CODE`)
-  const inviteCode = new URLSearchParams(window.location.search).get("join")?.trim().toUpperCase() ?? "";
-  if (inviteCode.length >= 4 && inviteCode.length <= 8) {
+  if (isDirectInvite) {
     window.history.replaceState({}, document.title, window.location.pathname);
-    void tryLaunchOnline({ mode: "ffa", isPrivate: true, roomCode: inviteCode });
+    void tryLaunchOnline({ mode: "ffa", isPrivate: true, roomCode: inviteCodeEarly });
   }
+  void bootCompleted;
 
   homeBtn?.addEventListener("click", () => switchScreen("menu"));
   modeBtn?.addEventListener("click", () => {
@@ -1216,6 +1254,7 @@ function bootstrap(): void {
       unsubscribeLoadout();
       menuMusic.destroy();
       uiStingerAudio.destroy();
+      bootSplash?.destroy();
       launchTransition.destroy();
       mainMenu.destroy();
       settingsModal.destroy();

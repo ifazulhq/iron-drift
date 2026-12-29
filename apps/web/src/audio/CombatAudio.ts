@@ -141,6 +141,23 @@ export class CombatAudio {
     }
   }
 
+  /** Punchy procedural garage ignition & V8 exhaust bark for the boot shutter reveal. */
+  playIgnitionRev(): void {
+    // Starter solenoid chirp
+    this.tone("triangle", 220, 420, 0.09, 0.12);
+    // Low-end V8 ignition boom + upward throttle rev
+    window.setTimeout(() => {
+      this.tone("sawtooth", 48, 128, 0.42, 0.19);
+      this.tone("triangle", 96, 256, 0.48, 0.14);
+      this.tone("sine", 62, 165, 0.38, 0.18);
+    }, 85);
+    // Quick settle rumble
+    window.setTimeout(() => {
+      this.tone("sawtooth", 118, 56, 0.52, 0.14);
+      this.tone("triangle", 210, 88, 0.42, 0.09);
+    }, 480);
+  }
+
   destroy(): void {
     if (this.ctx) {
       void this.ctx.close();

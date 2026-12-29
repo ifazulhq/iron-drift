@@ -45,12 +45,21 @@ import {
 
 export type GarageCameraPreset = "hero" | "front" | "side" | "rear" | "interior" | "top";
 
+export interface GarageLoadProgress {
+  readonly percent: number;
+  readonly stage: string;
+  readonly done: boolean;
+}
+
 interface CameraPose {
   yaw: number;
   pitch: number;
   dist: number;
   lookY: number;
 }
+
+const IGNITION_START_POSE: CameraPose = { yaw: -34, pitch: 7, dist: 5.55, lookY: 0.78 };
+const IGNITION_DURATION_SEC = 2.15;
 
 const CAMERA_PRESETS: Readonly<Record<GarageCameraPreset, CameraPose>> = {
   hero: { yaw: 21, pitch: 14, dist: 8.65, lookY: 0.94 },
@@ -286,6 +295,15 @@ export class GarageScene {
   private lastPointerX = 0;
   private lastPointerY = 0;
   private idleTimer = 0;
+  private ignitionActive = false;
+  private ignitionElapsed = 0;
+  private readonly baseKeyIntensity: number;
+  private readonly baseRimIntensity: number;
+  private readonly onLoadProgress?: (progress: GarageLoadProgress) => void;
+  private loadedTexSets = 0;
+  private readonly totalTexSets = 5;
+  private hdriReady = false;
+  private vehicleReady = false;
 
   private readonly onResize: () => void;
   private readonly onPointerDown: (e: PointerEvent) => void;
@@ -293,8 +311,15 @@ export class GarageScene {
   private readonly onPointerUp: () => void;
   private readonly onWheel: (e: WheelEvent) => void;
 
-  constructor(canvas: HTMLCanvasElement, initialLoadout: VehicleLoadout) {
+  constructor(
+    canvas: HTMLCanvasElement,
+    initialLoadout: VehicleLoadout,
+    onLoadProgress?: (progress: GarageLoadProgress) => void
+  ) {
     this.currentLoadout = { ...initialLoadout };
+    this.onLoadProgress = onLoadProgress;
+    this.baseKeyIntensity = HERO_GARAGE_LIGHTING.sunIntensity;
+    this.baseRimIntensity = HERO_GARAGE_LIGHTING.rimIntensity;
 
     const app = new pc.Application(canvas, {
       graphicsDeviceOptions: {
@@ -1221,31 +1246,102 @@ export class GarageScene {
       applyGarageVisuals();
     });
     applyGarageVisuals();
+    this.emitProgress("LOADING WORKSHOP TEXTURES");
 
     void this.loadWorkshopTextures(floorMat, brickMat, corrugatedMat, innerBayFloorMat, innerBayWallMat);
-    void loadAndGenerateEnvAtlas(this.assetLoader, "hdri-garage-studio").then((atlas) => {
-      if (this.destroyed || !atlas) {
-        atlas?.destroy();
-        return;
-      }
-      this.envAtlasTex = atlas;
-      const gProfile = isVisualFeatureEnabled(this.visualFeatures, 3)
-        ? HERO_GARAGE_LIGHTING
-        : BASELINE_GARAGE_LIGHTING;
-      setEnvironmentAtlas(this.app, atlas, gProfile.envIntensity);
+    void loadAndGenerateEnvAtlas(this.assetLoader, "hdri-garage-studio")
+      .then((atlas) => {
+        if (this.destroyed) {
+          atlas?.destroy();
+          return;
+        }
+        if (atlas) {
+          this.envAtlasTex = atlas;
+          const gProfile = isVisualFeatureEnabled(this.visualFeatures, 3)
+            ? HERO_GARAGE_LIGHTING
+            : BASELINE_GARAGE_LIGHTING;
+          setEnvironmentAtlas(this.app, atlas, gProfile.envIntensity);
 
-      // Optional skybox cubemap so sunlit workshop daylight shows through the open bay door
-      const hdrAsset = this.assetLoader.getTexture("hdri-garage-studio");
-      if (hdrAsset) {
-        const sky = pc.EnvLighting.generateSkyboxCubemap(hdrAsset, 256);
-        this.skyboxTex = sky;
-        this.app.scene.skybox = sky;
-        this.app.scene.skyboxMip = 1;
-      }
-    });
+          // Optional skybox cubemap so sunlit workshop daylight shows through the open bay door
+          const hdrAsset = this.assetLoader.getTexture("hdri-garage-studio");
+          if (hdrAsset) {
+            const sky = pc.EnvLighting.generateSkyboxCubemap(hdrAsset, 256);
+            this.skyboxTex = sky;
+            this.app.scene.skybox = sky;
+            this.app.scene.skyboxMip = 1;
+          }
+        }
+      })
+      .finally(() => {
+        if (this.destroyed) return;
+        this.hdriReady = true;
+        this.emitProgress(this.vehicleReady ? "IGNITING SYSTEMS" : "ASSEMBLING CHASSIS");
+      });
+
+    if (this.vehicleVisual) {
+      void this.vehicleVisual.ready.finally(() => {
+        if (this.destroyed) return;
+        this.vehicleReady = true;
+        this.emitProgress("SYSTEMS ONLINE");
+      });
+    } else {
+      this.vehicleReady = true;
+      this.emitProgress("SYSTEMS ONLINE");
+    }
 
     app.on("update", this.onUpdate, this);
     app.start();
+  }
+
+  private emitProgress(stage: string): void {
+    if (!this.onLoadProgress) return;
+    const texShare = (this.loadedTexSets / this.totalTexSets) * 35;
+    const hdriShare = this.hdriReady ? 25 : 0;
+    const vehShare = this.vehicleReady ? 30 : 0;
+    const percent = Math.min(100, Math.round(10 + texShare + hdriShare + vehShare));
+    const done = this.loadedTexSets >= this.totalTexSets && this.hdriReady && this.vehicleReady;
+    this.onLoadProgress({
+      percent: done ? 100 : percent,
+      stage: done ? "SYSTEMS ONLINE" : stage,
+      done
+    });
+  }
+
+  /**
+   * Starts the cinematic low-angle showroom dolly-orbit and overhead light ramp-up
+   * right as the boot shutter rolls open.
+   */
+  playIgnitionReveal(): void {
+    this.ignitionActive = true;
+    this.ignitionElapsed = 0;
+    this.targetPose = null;
+    this.idleTimer = 0;
+    this.orbitYawDeg = IGNITION_START_POSE.yaw;
+    this.orbitPitchDeg = IGNITION_START_POSE.pitch;
+    this.orbitDist = IGNITION_START_POSE.dist;
+    this.lookAtY = IGNITION_START_POSE.lookY;
+    if (this.lastGraphicsPreset !== "low") {
+      this.keyLight.intensity = this.baseKeyIntensity * 0.36;
+      if (this.rimLight) this.rimLight.intensity = this.baseRimIntensity * 0.42;
+    }
+  }
+
+  skipIgnitionReveal(): void {
+    if (!this.ignitionActive) return;
+    this.ignitionActive = false;
+    this.orbitYawDeg = CAMERA_PRESETS.hero.yaw;
+    this.orbitPitchDeg = CAMERA_PRESETS.hero.pitch;
+    this.orbitDist = CAMERA_PRESETS.hero.dist;
+    this.lookAtY = CAMERA_PRESETS.hero.lookY;
+    this.restoreLightingIntensities();
+  }
+
+  private restoreLightingIntensities(): void {
+    const profile = isVisualFeatureEnabled(this.visualFeatures, 3)
+      ? HERO_GARAGE_LIGHTING
+      : BASELINE_GARAGE_LIGHTING;
+    this.keyLight.intensity = profile.sunIntensity;
+    if (this.rimLight) this.rimLight.intensity = profile.rimIntensity;
   }
 
   private async loadWorkshopTextures(
@@ -1299,6 +1395,11 @@ export class GarageScene {
         mat.update();
       } catch (err) {
         console.warn(`[GarageScene] Workshop texture set "${idPrefix}" failed:`, err);
+      } finally {
+        if (!this.destroyed) {
+          this.loadedTexSets++;
+          this.emitProgress(this.hdriReady ? "ASSEMBLING CHASSIS" : "GENERATING REFLECTIONS");
+        }
       }
     };
 
@@ -1374,7 +1475,36 @@ export class GarageScene {
   private onUpdate(dt: number): void {
     const step = Math.min(0.05, Math.max(0.001, dt));
 
-    if (this.targetPose) {
+    if (this.ignitionActive) {
+      if (this.isDragging) {
+        this.skipIgnitionReveal();
+      } else {
+        this.ignitionElapsed += step;
+        const t = Math.min(1, this.ignitionElapsed / IGNITION_DURATION_SEC);
+        // Smooth ease-out cubic dolly sweep into exact hero framing
+        const eased = 1 - Math.pow(1 - t, 3.0);
+        const hero = CAMERA_PRESETS.hero;
+        this.orbitYawDeg = IGNITION_START_POSE.yaw + (hero.yaw - IGNITION_START_POSE.yaw) * eased;
+        this.orbitPitchDeg = IGNITION_START_POSE.pitch + (hero.pitch - IGNITION_START_POSE.pitch) * eased;
+        this.orbitDist = IGNITION_START_POSE.dist + (hero.dist - IGNITION_START_POSE.dist) * eased;
+        this.lookAtY = IGNITION_START_POSE.lookY + (hero.lookY - IGNITION_START_POSE.lookY) * eased;
+
+        if (this.lastGraphicsPreset !== "low") {
+          const lightT = Math.min(1, Math.max(0, (t - 0.08) / 0.65));
+          const lightEase = lightT * lightT * (3 - 2 * lightT);
+          const profile = isVisualFeatureEnabled(this.visualFeatures, 3)
+            ? HERO_GARAGE_LIGHTING
+            : BASELINE_GARAGE_LIGHTING;
+          this.keyLight.intensity = profile.sunIntensity * (0.36 + 0.64 * lightEase);
+          if (this.rimLight) this.rimLight.intensity = profile.rimIntensity * (0.42 + 0.58 * lightEase);
+        }
+
+        if (t >= 1) {
+          this.ignitionActive = false;
+          this.restoreLightingIntensities();
+        }
+      }
+    } else if (this.targetPose) {
       const k = 1 - Math.exp(-6.5 * step);
       this.orbitYawDeg += (this.targetPose.yaw - this.orbitYawDeg) * k;
       this.orbitPitchDeg += (this.targetPose.pitch - this.orbitPitchDeg) * k;

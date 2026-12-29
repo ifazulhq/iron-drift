@@ -621,6 +621,36 @@ export class LaunchTransition {
   }
 
   /**
+   * Lifts the corrugated steel garage shutter with fiery sparks from an already-covered
+   * state (used seamlessly by the BootSplash ENTER GARAGE reveal).
+   */
+  playShutterLiftOnly(onOpened?: () => void): void {
+    this.cancel();
+    this.resizeCanvas();
+    this.runId++;
+    this.shutterDurationMs = this.reducedMotion ? 160 : 980;
+
+    this.root.classList.remove("hidden");
+    this.root.classList.add("is-pass-through");
+    this.shutterEl.classList.remove("hidden", "is-opening");
+    this.shutterEl.classList.add("is-closed");
+    this.stageEl.innerHTML = "";
+
+    // Force layout once so opening transition fires cleanly from fully closed bottom seal
+    void this.shutterEl.offsetWidth;
+    this.shutterStartMs = performance.now();
+    this.sparkEmitActive = !this.reducedMotion;
+    this.ensureSparkLoop();
+    this.shutterEl.classList.add("is-opening");
+
+    this.later(this.shutterDurationMs + 80, () => {
+      this.shutterEl.classList.add("hidden");
+      onOpened?.();
+      this.later(420, () => this.finishIfIdle());
+    });
+  }
+
+  /**
    * Plays the full-screen 3D floating match-finish banner in the exact same
    * extruded `Barlow Condensed` ExtraBold Italic format as 3 → 2 → 1 → BEGIN,
    * holding for 6.5s before calling `onComplete()` to reveal the leaderboard.
