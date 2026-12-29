@@ -210,13 +210,22 @@ describe("Phase 7 — Guest Accounts, Sessions & Persistence", () => {
 
     const prodCookie = buildSessionCookie(t1, true);
     expect(prodCookie).toContain("HttpOnly");
-    expect(prodCookie).toContain("SameSite=Lax");
+    expect(prodCookie).toContain("SameSite=None");
     expect(prodCookie).toContain("Secure");
+
+    const devCookie = buildSessionCookie(t1, false);
+    expect(devCookie).toContain("HttpOnly");
+    expect(devCookie).toContain("SameSite=Lax");
+    expect(devCookie).not.toContain("Secure");
 
     const parsed = parseCookieHeader(`foo=bar; iron_drift_session=${encodeURIComponent(t1)}`);
     expect(parsed.iron_drift_session).toBe(t1);
 
-    expect(buildClearSessionCookie(true)).toContain("Max-Age=0");
+    const clearProd = buildClearSessionCookie(true);
+    expect(clearProd).toContain("Max-Age=0");
+    expect(clearProd).toContain("SameSite=None");
+    expect(clearProd).toContain("Secure");
+    expect(buildClearSessionCookie(false)).toContain("SameSite=Lax");
   });
 
   it("creates guest identity, recovers across reload, rejects expired and revoked sessions", async () => {

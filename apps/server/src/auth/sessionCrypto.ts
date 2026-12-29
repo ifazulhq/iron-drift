@@ -78,7 +78,7 @@ export function buildSessionCookie(rawToken: string, isProduction: boolean): str
     `${SESSION_COOKIE_NAME}=${encodeURIComponent(rawToken)}`,
     "Path=/",
     "HttpOnly",
-    "SameSite=Lax",
+    isProduction ? "SameSite=None" : "SameSite=Lax",
     `Max-Age=${SESSION_TTL_SECONDS}`
   ];
   if (isProduction) {
@@ -92,7 +92,7 @@ export function buildClearSessionCookie(isProduction: boolean): string {
     `${SESSION_COOKIE_NAME}=`,
     "Path=/",
     "HttpOnly",
-    "SameSite=Lax",
+    isProduction ? "SameSite=None" : "SameSite=Lax",
     "Max-Age=0"
   ];
   if (isProduction) {
