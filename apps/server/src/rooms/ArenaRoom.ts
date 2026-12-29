@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
-import { Room, type Client } from "@colyseus/core";
+import { Room, type AuthContext, type Client } from "@colyseus/core";
+import { SESSION_COOKIE_NAME, parseCookieHeader } from "../auth/sessionCrypto.js";
 import type { MatchResultWriteInput } from "../persistence/types.js";
 import {
   BoostPadTracker,
@@ -82,11 +83,24 @@ const MAX_ACTION_MSG_PER_SEC = 20;
 const RECONNECT_GRACE_SECONDS = 20;
 
 export type MatchPersistenceHandler = (input: MatchResultWriteInput) => Promise<void>;
+export type RoomSessionResolver = (
+  rawToken: string | undefined
+) => Promise<{ readonly id: string; readonly displayName: string } | null>;
+
+interface VerifiedRoomAuth {
+  readonly persistentPlayerId: string | null;
+  readonly verifiedDisplayName: string | null;
+}
 
 let matchPersistenceHandler: MatchPersistenceHandler | null = null;
+let roomSessionResolver: RoomSessionResolver | null = null;
 
 export function setArenaMatchPersistenceHandler(handler: MatchPersistenceHandler | null): void {
   matchPersistenceHandler = handler;
+}
+
+export function setArenaSessionResolver(resolver: RoomSessionResolver | null): void {
+  roomSessionResolver = resolver;
 }
 
 interface ServerPlayerRuntime {
@@ -303,11 +317,35 @@ export class ArenaRoom extends Room<ArenaState> {
     }, 1000 / NETWORK_CONSTANTS.SIMULATION_HZ);
   }
 
-  override onJoin(client: Client, options?: ArenaJoinOptions): void {
-    const persistentPlayerId =
-      typeof options?.playerId === "string" && options.playerId.trim().length >= 6
-        ? options.playerId.trim().slice(0, 64)
-        : null;
+  /**
+   * Resolves player identity strictly from the server-verified HttpOnly session cookie
+   * so clients can never spoof another player's `playerId` via join options.
+   */
+  override async onAuth(
+    _client: Client,
+    _options: ArenaJoinOptions,
+    context: AuthContext
+  ): Promise<VerifiedRoomAuth> {
+    if (!roomSessionResolver) {
+      return { persistentPlayerId: null, verifiedDisplayName: null };
+    }
+    try {
+      const cookies = parseCookieHeader(context.headers.cookie);
+      const profile = await roomSessionResolver(cookies[SESSION_COOKIE_NAME]);
+      if (!profile) {
+        return { persistentPlayerId: null, verifiedDisplayName: null };
+      }
+      return {
+        persistentPlayerId: profile.id,
+        verifiedDisplayName: profile.displayName
+      };
+    } catch {
+      return { persistentPlayerId: null, verifiedDisplayName: null };
+    }
+  }
+
+  override onJoin(client: Client, options?: ArenaJoinOptions, auth?: VerifiedRoomAuth): void {
+    const persistentPlayerId = auth?.persistentPlayerId ?? null;
 
     // 10.7 Spectator Mode: read-only observer, no vehicle spawned, no combat slot consumed
     if (options?.spectator === true) {
@@ -334,7 +372,9 @@ export class ArenaRoom extends Room<ArenaState> {
     const vehicleId = validateVehicleId(options?.vehicleId) ?? "bruiser";
     const config = getVehicleConfig(vehicleId);
     const fallbackName = `DRIVER-${this.playerCounter++}`;
-    const displayName = sanitizeDisplayName(options?.displayName, fallbackName);
+    const displayName = auth?.verifiedDisplayName
+      ? sanitizeDisplayName(auth.verifiedDisplayName, fallbackName)
+      : sanitizeDisplayName(options?.displayName, fallbackName);
 
     if (!this.hostId || !this.playersRuntime.has(this.hostId)) {
       this.hostId = client.sessionId;

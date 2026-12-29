@@ -5,8 +5,10 @@ RUN corepack enable
 
 ARG VITE_SERVER_WS_URL=wss://api.irondrift.example
 ARG VITE_SERVER_HTTP_URL=https://api.irondrift.example
+ARG VITE_GOOGLE_CLIENT_ID=""
 ENV VITE_SERVER_WS_URL=$VITE_SERVER_WS_URL
 ENV VITE_SERVER_HTTP_URL=$VITE_SERVER_HTTP_URL
+ENV VITE_GOOGLE_CLIENT_ID=$VITE_GOOGLE_CLIENT_ID
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY packages/shared/package.json packages/shared/

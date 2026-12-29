@@ -22,7 +22,8 @@ import {
   getActiveRoomSummaries,
   getStoredReplayById,
   getStoredReplaySummaries,
-  setArenaMatchPersistenceHandler
+  setArenaMatchPersistenceHandler,
+  setArenaSessionResolver
 } from "./rooms/ArenaRoom.js";
 import { PrismaPersistenceStore } from "./persistence/prismaStore.js";
 import { ProgressionStore } from "./persistence/progressionStore.js";
@@ -50,6 +51,13 @@ const prismaStore = config.databaseUrl ? new PrismaPersistenceStore() : null;
 const progressionStore = config.databaseUrl ? new ProgressionStore() : null;
 const competitiveStore = config.databaseUrl ? new CompetitiveStore() : null;
 const playerService = prismaStore ? new PlayerService(prismaStore) : null;
+
+// Verify ArenaRoom player identity strictly from HttpOnly session cookie (prevents playerId spoofing)
+setArenaSessionResolver(async (rawToken) => {
+  if (!playerService) return null;
+  const profile = await playerService.resolveSessionProfile(rawToken);
+  return profile ? { id: profile.id, displayName: profile.displayName } : null;
+});
 
 if (progressionStore) {
   void progressionStore.seedReferenceData().catch((error) => {
@@ -79,6 +87,9 @@ setArenaMatchPersistenceHandler(async (input) => {
 
 const app = express();
 app.disable("x-powered-by");
+if (isProd) {
+  app.set("trust proxy", 1);
+}
 app.use(securityHeadersMiddleware(isProd));
 app.use(
   cors({

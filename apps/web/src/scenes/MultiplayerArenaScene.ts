@@ -680,6 +680,8 @@ export class MultiplayerArenaScene {
       rig.visual.setGraphicsPreset(settings.graphicsPreset);
     }
     this.combatAudio.setMuted(settings.muted);
+    this.combatAudio.setVolume(settings.masterVolume);
+    this.vehicleAudio.setVolume(settings.masterVolume);
     if (this.vehicleAudio.isMuted !== settings.muted) {
       this.vehicleAudio.toggleMute();
     }

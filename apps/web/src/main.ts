@@ -539,6 +539,7 @@ function bootstrap(): void {
 
   const unsubscribeLoadout = loadoutService.subscribe((loadout) => {
     garageScene?.applyLoadout(loadout);
+    soloScene?.applyLoadout(loadout);
     mainMenu.updateLoadout(loadout);
   });
 
@@ -1066,6 +1067,7 @@ function bootstrap(): void {
           onTogglePause: togglePauseMenu
         });
         soloScene.selectVehicle(loadout.vehicleId);
+        soloScene.applyLoadout(loadout);
         soloScene.applySettings(settingsService.settings);
       }
     };

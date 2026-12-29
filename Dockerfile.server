@@ -34,4 +34,4 @@ EXPOSE 2567
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
   CMD wget -qO- http://127.0.0.1:2567/health || exit 1
 
-CMD ["node", "apps/server/dist/index.js"]
+CMD ["sh", "-c", "if [ -n \"$DATABASE_URL\" ]; then ./node_modules/.bin/prisma migrate deploy --schema database/prisma/schema.prisma; fi && exec node apps/server/dist/index.js"]

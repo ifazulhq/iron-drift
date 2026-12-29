@@ -5,9 +5,14 @@
 export class CombatAudio {
   private ctx: AudioContext | null = null;
   private muted = false;
+  private masterVolume = 0.7;
 
   setMuted(muted: boolean): void {
     this.muted = muted;
+  }
+
+  setVolume(volume: number): void {
+    this.masterVolume = Number.isFinite(volume) ? Math.max(0, Math.min(1, volume)) : 0.7;
   }
 
   private ensureContext(): AudioContext | null {
@@ -40,7 +45,7 @@ export class CombatAudio {
     osc.type = type;
     osc.frequency.setValueAtTime(startFreq, now);
     osc.frequency.exponentialRampToValueAtTime(Math.max(20, endFreq), now + durationSec);
-    gain.gain.setValueAtTime(volume, now);
+    gain.gain.setValueAtTime(Math.max(0.0005, volume * this.masterVolume), now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + durationSec);
     osc.connect(gain);
     gain.connect(ctx.destination);

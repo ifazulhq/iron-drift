@@ -18,6 +18,7 @@ export class VehicleAudio {
   private screechGain: GainNode | null = null;
   private boostGain: GainNode | null = null;
   private muted = false;
+  private masterVolume = 0.7;
   private unlocked = false;
 
   private readonly unlockHandler: () => void;
@@ -34,10 +35,25 @@ export class VehicleAudio {
     return this.muted;
   }
 
+  setVolume(volume: number): void {
+    this.masterVolume = Number.isFinite(volume) ? Math.max(0, Math.min(1, volume)) : 0.7;
+    if (this.masterGain && this.ctx) {
+      this.masterGain.gain.setTargetAtTime(
+        this.muted ? 0 : 0.32 * this.masterVolume,
+        this.ctx.currentTime,
+        0.04
+      );
+    }
+  }
+
   toggleMute(): boolean {
     this.muted = !this.muted;
     if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 0.32, this.ctx.currentTime, 0.04);
+      this.masterGain.gain.setTargetAtTime(
+        this.muted ? 0 : 0.32 * this.masterVolume,
+        this.ctx.currentTime,
+        0.04
+      );
     }
     return this.muted;
   }
@@ -59,7 +75,7 @@ export class VehicleAudio {
     this.ctx = ctx;
 
     const master = ctx.createGain();
-    master.gain.value = this.muted ? 0 : 0.32;
+    master.gain.value = this.muted ? 0 : 0.32 * this.masterVolume;
     master.connect(ctx.destination);
     this.masterGain = master;
 

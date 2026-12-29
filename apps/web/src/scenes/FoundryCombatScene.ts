@@ -52,6 +52,7 @@ import {
   type VehicleCombatState,
   type VehicleDefinition,
   type VehicleId,
+  type VehicleLoadout,
   type VehicleSimState,
   type WeaponId
 } from "@iron-drift/shared";
@@ -247,6 +248,7 @@ export class FoundryCombatScene {
 
   private playerRig: CombatEntityRig;
   private readonly targetRigs: CombatEntityRig[] = [];
+  private activeLoadout: VehicleLoadout | null = null;
 
   private simAccumulator = 0;
   private simTime = 0;
@@ -510,6 +512,9 @@ export class FoundryCombatScene {
     visual.setEmissiveBloomEnabled(isVisualFeatureEnabled(this.visualFeatures, 6));
     visual.setVolumetricBeamsEnabled(isVisualFeatureEnabled(this.visualFeatures, 7));
     visual.setFresnelRimEnabled(isVisualFeatureEnabled(this.visualFeatures, 8), this.arenaId);
+    if (isPlayer && this.activeLoadout) {
+      visual.applyLoadout(this.activeLoadout);
+    }
     visual.sync(physics, false, 0);
     return {
       id,
@@ -610,6 +615,14 @@ export class FoundryCombatScene {
     const combat = createCombatState("player", config.maxHp);
     combat.specialWeapon = prev.combat.specialWeapon;
     const visual = new VehicleVisual(this.app, "player", config, false, this.assetLoader);
+    visual.setWorldPbrEnabled(isVisualFeatureEnabled(this.visualFeatures, 2));
+    visual.setContactShadowEnabled(isVisualFeatureEnabled(this.visualFeatures, 4));
+    visual.setEmissiveBloomEnabled(isVisualFeatureEnabled(this.visualFeatures, 6));
+    visual.setVolumetricBeamsEnabled(isVisualFeatureEnabled(this.visualFeatures, 7));
+    visual.setFresnelRimEnabled(isVisualFeatureEnabled(this.visualFeatures, 8), this.arenaId);
+    if (this.activeLoadout) {
+      visual.applyLoadout({ ...this.activeLoadout, vehicleId });
+    }
     visual.sync(physics, false, 0);
     this.playerRig = {
       ...prev,
@@ -618,6 +631,11 @@ export class FoundryCombatScene {
       combat,
       visual
     };
+  }
+
+  applyLoadout(loadout: VehicleLoadout): void {
+    this.activeLoadout = loadout;
+    this.playerRig.visual.applyLoadout(loadout);
   }
 
   triggerFurnaceWarning(): void {
@@ -764,6 +782,8 @@ export class FoundryCombatScene {
       r.visual.setGraphicsPreset(settings.graphicsPreset);
     }
     this.combatAudio.setMuted(settings.muted);
+    this.combatAudio.setVolume(settings.masterVolume);
+    this.vehicleAudio.setVolume(settings.masterVolume);
     if (this.vehicleAudio.isMuted !== settings.muted) {
       this.vehicleAudio.toggleMute();
     }
@@ -945,6 +965,12 @@ export class FoundryCombatScene {
     const currentInput = this.input.sample();
     const dynamicSnap = this.dynamicEvents.step(dt);
     const fStatusNow = this.furnace.getStatus();
+    const simEnv = {
+      gripMultiplier: dynamicSnap.gripMultiplier,
+      speedMultiplier: dynamicSnap.speedMultiplier,
+      boostRegenBonus: dynamicSnap.boostRegenBonus,
+      boostRegenMultiplier: modeRules.boostRegenMultiplier
+    };
 
     if (this.playerRig.combat.alive) {
       const slowMult = this.playerRig.combat.slowFactor;
@@ -954,7 +980,8 @@ export class FoundryCombatScene {
         currentInput,
         this.playerRig.config,
         effectiveDt,
-        this.scratch
+        this.scratch,
+        simEnv
       );
       this.stepVerticalKnockup(this.playerRig, dt);
 
@@ -1070,7 +1097,7 @@ export class FoundryCombatScene {
 
       const slowMult = bot.combat.slowFactor;
       const botDt = dt * (slowMult < 1 ? slowMult : 1);
-      stepVehicleSimulation(bot.physics, botInput, bot.config, botDt, this.scratch);
+      stepVehicleSimulation(bot.physics, botInput, bot.config, botDt, this.scratch, simEnv);
       this.stepVerticalKnockup(bot, dt);
 
       resolveFoundryCollisions(
