@@ -17,7 +17,8 @@ export const NET_MESSAGES = {
   MATCH_RESULTS: "match_results",
   BOOST_PAD: "boost_pad",
   PICKUP: "pickup",
-  CHAT: "chat"
+  CHAT: "chat",
+  UPDATE_LOADOUT: "update_loadout"
 } as const;
 
 export type ChatScope = "all" | "team";

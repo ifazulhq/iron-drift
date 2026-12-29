@@ -28,6 +28,7 @@ import {
   createSimulationScratch,
   createVehicleState,
   getArenaConfig,
+  getArenaHazardConfig,
   getModeRuleset,
   getVehicleConfig,
   resetCombatState,
@@ -91,6 +92,7 @@ import {
 import { VehicleAudio } from "../audio/VehicleAudio";
 import { CombatAudio } from "../audio/CombatAudio";
 import { CombatVfxPool, getWeaponVisualAccentHex } from "../combat/CombatVfxPool";
+import type { MinimapSnapshot } from "../ui/MinimapRenderer";
 
 export interface TargetStatusSnapshot {
   readonly id: string;
@@ -160,6 +162,7 @@ export interface CombatTelemetry {
   readonly fps: number;
   readonly rendererType: string;
   readonly arenaStats: FoundryArenaStats;
+  readonly minimap: MinimapSnapshot;
 }
 
 const FIXED_SIM_DT = 1 / 60;
@@ -235,7 +238,7 @@ export class FoundryCombatScene {
   private readonly pickups = new PickupManager();
   private readonly cooldowns = new CollisionCooldownTracker();
   private readonly boostPads = new BoostPadTracker();
-  private readonly furnace = new FurnaceStateMachine();
+  private readonly furnace: FurnaceStateMachine;
   private readonly dynamicEvents: DynamicEventController;
   private lifecycle: MatchLifecycleController;
   private readonly coreControl = new CoreControlTracker();
@@ -286,6 +289,7 @@ export class FoundryCombatScene {
     this.isVsAi = Boolean(options.isVsAi);
     this.playerDisplayName = options.displayName?.trim() || "PLAYER";
     this.onTogglePause = options.onTogglePause;
+    this.furnace = new FurnaceStateMachine(getArenaHazardConfig(this.arenaId));
     this.lifecycle = new MatchLifecycleController(this.mode);
     if (this.isVsAi) {
       this.lifecycle.transitionTo("COUNTDOWN");
@@ -1405,7 +1409,28 @@ export class FoundryCombatScene {
         muted: this.vehicleAudio.isMuted,
         fps: this.currentFps,
         rendererType: this.rendererType,
-        arenaStats: this.arena.stats
+        arenaStats: this.arena.stats,
+        minimap: {
+          arenaId: this.arenaId,
+          furnacePhase: fStatus.phase,
+          vehicles: [this.playerRig, ...this.targetRigs].map((r) => ({
+            x: r.physics.x,
+            z: r.physics.z,
+            yaw: r.physics.yaw,
+            team: r.team,
+            isLocal: r.isPlayer,
+            alive: r.combat.alive,
+            hidden:
+              !r.isPlayer &&
+              r.combat.abilityActiveTimer > 0 &&
+              r.config.signatureAbility === "cloak_shift"
+          })),
+          pickups: this.pickups.pickups.map((pk) => ({
+            x: pk.x,
+            z: pk.z,
+            available: pk.available
+          }))
+        }
       });
     }
   }

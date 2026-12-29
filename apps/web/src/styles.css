@@ -4744,6 +4744,92 @@ kbd {
   }
 }
 
+/* ---------- Batch B (P1): Live Octagonal Minimap, Spectator Bar, 7-Car Quick-Switch & Mobile Chat ---------- */
+.hud-quick-switch {
+  flex-wrap: nowrap;
+  max-width: min(640px, 68vw);
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 4px;
+}
+
+.hud-quick-switch::-webkit-scrollbar {
+  display: none;
+}
+
+.hud-quick-switch button {
+  flex-shrink: 0;
+}
+
+.hud-minimap-wrap {
+  position: fixed;
+  top: 66px;
+  right: max(18px, env(safe-area-inset-right));
+  width: 136px;
+  height: 136px;
+  z-index: 11;
+  pointer-events: none;
+  filter: drop-shadow(0 8px 20px rgba(0, 0, 0, 0.65));
+}
+
+.hud-minimap-wrap canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.spectator-bar {
+  position: fixed;
+  left: 50%;
+  bottom: max(22px, env(safe-area-inset-bottom));
+  transform: translateX(-50%) skewX(-10deg);
+  z-index: 16;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  background: rgba(7, 9, 13, 0.9);
+  border: 1px solid rgba(56, 217, 245, 0.55);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55);
+}
+
+.spectator-bar > * {
+  transform: skewX(10deg);
+}
+
+#spectator-target-label {
+  font-family: "Barlow Condensed", "Inter", sans-serif;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #e8f8ff;
+  min-width: 136px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+  .hud-minimap-wrap {
+    top: 52px;
+    right: max(12px, env(safe-area-inset-right));
+    width: 96px;
+    height: 96px;
+  }
+  .match-chat {
+    left: max(12px, env(safe-area-inset-left));
+    bottom: auto;
+    top: 54px;
+    width: min(240px, 38vw);
+  }
+  .match-chat .chat-log {
+    max-height: 68px;
+  }
+  .spectator-bar {
+    bottom: max(10px, env(safe-area-inset-bottom));
+    padding: 4px 10px;
+  }
+}
+
 /* ---------- Google Sign-In, Player ID, Avatar & Online Friends Badge ---------- */
 
 .nav-online-badge {

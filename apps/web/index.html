@@ -78,6 +78,20 @@
         <button type="button" data-vehicle="viper"><span><em class="key-num">1</em> VIPER</span></button>
         <button type="button" data-vehicle="bruiser" class="active"><span><em class="key-num">2</em> BRUISER</span></button>
         <button type="button" data-vehicle="titan"><span><em class="key-num">3</em> TITAN</span></button>
+        <button type="button" data-vehicle="raptor"><span><em class="key-num">4</em> RAPTOR</span></button>
+        <button type="button" data-vehicle="phantom"><span><em class="key-num">5</em> PHANTOM</span></button>
+        <button type="button" data-vehicle="havoc"><span><em class="key-num">6</em> HAVOC</span></button>
+        <button type="button" data-vehicle="warden"><span><em class="key-num">7</em> WARDEN</span></button>
+      </div>
+
+      <div class="hud-minimap-wrap" aria-label="Arena radar">
+        <canvas id="hud-minimap" width="136" height="136"></canvas>
+      </div>
+
+      <div class="spectator-bar hidden" id="spectator-bar" role="group" aria-label="Spectator controls">
+        <button type="button" id="btn-spec-prev" class="mini-btn">‹ PREV</button>
+        <span id="spectator-target-label">SPECTATING</span>
+        <button type="button" id="btn-spec-next" class="mini-btn">NEXT ›</button>
       </div>
 
       <div class="kill-feed-stack" id="hud-killfeed"></div>
@@ -181,7 +195,7 @@
           <div class="hud-keybinds">
             <div><kbd>WASD</kbd> Drive · <kbd>SPACE</kbd> Drift · <kbd>SHIFT</kbd> Boost</div>
             <div><kbd>LMB/J</kbd> Cannon · <kbd>RMB/E</kbd> Special · <kbd>Q</kbd> Ability</div>
-            <div><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> Class · <kbd>M</kbd> Mute · <kbd>ESC</kbd> Pause</div>
+            <div><kbd>1–7</kbd> Class · <kbd>M</kbd> Mute · <kbd>ESC</kbd> Pause</div>
           </div>
           <div class="arena-meta" id="hud-arena-meta"></div>
         </div>

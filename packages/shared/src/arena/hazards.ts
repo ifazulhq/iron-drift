@@ -1,6 +1,8 @@
 import { ARENA_CONSTANTS, PHYSICS_CONSTANTS } from "../constants/index.js";
 import { resolveStaticObstacle } from "../physics/collision.js";
 import type { CollisionEvent, VehicleSimState } from "../physics/types.js";
+import type { ArenaId } from "../types/index.js";
+import { getArenaConfig } from "./arenas.js";
 import {
   FOUNDRY_PIT_LAYOUT,
   getBiomeExtraObstacles,
@@ -23,18 +25,60 @@ export interface FurnaceStatus {
 const CYCLE_SEC = ARENA_CONSTANTS.FURNACE_CYCLE_SECONDS; // 45
 const ACTIVE_SEC = ARENA_CONSTANTS.FURNACE_ACTIVE_SECONDS; // 10
 const WARNING_SEC = ARENA_CONSTANTS.FURNACE_WARNING_SECONDS; // 4
-const WARNING_START = CYCLE_SEC - ACTIVE_SEC - WARNING_SEC; // 31
-const ACTIVE_START = CYCLE_SEC - ACTIVE_SEC; // 35
+
+export interface FurnaceConfig {
+  readonly cycleSec?: number;
+  readonly activeSec?: number;
+  readonly warningSec?: number;
+  readonly dps?: number;
+}
+
+export function getArenaHazardConfig(arenaId: ArenaId): Required<FurnaceConfig> {
+  const cfg = getArenaConfig(arenaId);
+  const warningSec = Math.min(ARENA_CONSTANTS.FURNACE_WARNING_SECONDS, Math.max(2, cfg.hazardCycleSec - cfg.hazardActiveSec - 4));
+  return {
+    cycleSec: cfg.hazardCycleSec,
+    activeSec: cfg.hazardActiveSec,
+    warningSec,
+    dps: cfg.hazardDps
+  };
+}
 
 /**
- * Deterministic central furnace hazard state machine shared by client & server.
- * 45s cycle: 31s IDLE -> 4s WARNING -> 10s ACTIVE (30 DPS).
+ * Deterministic central hazard state machine shared by client & server.
+ * Defaults to Foundry Pit 45s cycle (31s IDLE -> 4s WARNING -> 10s ACTIVE, 30 DPS)
+ * and accepts per-arena cycle/active/DPS overrides via `getArenaHazardConfig(arenaId)`.
  */
 export class FurnaceStateMachine {
+  private readonly cycleSec: number;
+  private readonly activeSec: number;
+  private readonly warningSec: number;
+  private readonly warningStart: number;
+  private readonly activeStart: number;
+  private readonly dps: number;
   private cycleTime = 0;
+
+  constructor(config?: FurnaceConfig) {
+    this.cycleSec = config?.cycleSec && config.cycleSec > 0 ? config.cycleSec : CYCLE_SEC;
+    this.activeSec =
+      config?.activeSec && config.activeSec > 0 && config.activeSec < this.cycleSec
+        ? config.activeSec
+        : ACTIVE_SEC;
+    this.warningSec =
+      config?.warningSec && config.warningSec > 0 && config.warningSec < this.cycleSec - this.activeSec
+        ? config.warningSec
+        : WARNING_SEC;
+    this.activeStart = this.cycleSec - this.activeSec;
+    this.warningStart = Math.max(0, this.activeStart - this.warningSec);
+    this.dps = config?.dps && config.dps > 0 ? config.dps : ARENA_CONSTANTS.FURNACE_DPS;
+  }
 
   get currentTime(): number {
     return this.cycleTime;
+  }
+
+  get hazardDps(): number {
+    return this.dps;
   }
 
   reset(): void {
@@ -42,45 +86,45 @@ export class FurnaceStateMachine {
   }
 
   /**
-   * Jumps immediately to the start of the 4s warning window (useful for testing/demos).
+   * Jumps immediately to the start of the warning window (useful for testing/demos).
    */
   triggerWarningNow(): void {
-    this.cycleTime = WARNING_START;
+    this.cycleTime = this.warningStart;
   }
 
   update(dt: number): FurnaceStatus {
     if (dt > 0 && Number.isFinite(dt)) {
-      this.cycleTime = (this.cycleTime + dt) % CYCLE_SEC;
+      this.cycleTime = (this.cycleTime + dt) % this.cycleSec;
     }
     return this.getStatus();
   }
 
   getStatus(): FurnaceStatus {
     const t = this.cycleTime;
-    if (t >= ACTIVE_START) {
+    if (t >= this.activeStart) {
       return {
         phase: "ACTIVE",
         cycleTime: t,
         timeUntilActive: 0,
-        timeRemainingInPhase: CYCLE_SEC - t,
+        timeRemainingInPhase: this.cycleSec - t,
         intensity: 1
       };
     }
-    if (t >= WARNING_START) {
-      const progress = (t - WARNING_START) / WARNING_SEC;
+    if (t >= this.warningStart) {
+      const progress = (t - this.warningStart) / this.warningSec;
       return {
         phase: "WARNING",
         cycleTime: t,
-        timeUntilActive: ACTIVE_START - t,
-        timeRemainingInPhase: ACTIVE_START - t,
+        timeUntilActive: this.activeStart - t,
+        timeRemainingInPhase: this.activeStart - t,
         intensity: 0.25 + 0.75 * progress
       };
     }
     return {
       phase: "IDLE",
       cycleTime: t,
-      timeUntilActive: ACTIVE_START - t,
-      timeRemainingInPhase: WARNING_START - t,
+      timeUntilActive: this.activeStart - t,
+      timeRemainingInPhase: this.warningStart - t,
       intensity: 0
     };
   }
@@ -94,13 +138,13 @@ export class FurnaceStateMachine {
   }
 
   computeDamage(state: VehicleSimState, dt: number): number {
-    if (dt <= 0 || this.cycleTime < ACTIVE_START) {
+    if (dt <= 0 || this.cycleTime < this.activeStart) {
       return 0;
     }
     if (!this.isVehicleInsideHazard(state)) {
       return 0;
     }
-    return ARENA_CONSTANTS.FURNACE_DPS * dt;
+    return this.dps * dt;
   }
 }
 

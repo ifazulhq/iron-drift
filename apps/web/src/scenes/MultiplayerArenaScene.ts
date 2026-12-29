@@ -18,6 +18,7 @@ import {
   pruneKillFeed,
   resolveFoundryCollisions,
   resolveMovingObstacleCollisions,
+  sanitizeLoadout,
   stepVehicleSimulation,
   validateArenaId,
   validateGameMode,
@@ -75,6 +76,7 @@ import {
 import { VehicleAudio } from "../audio/VehicleAudio";
 import { CombatAudio } from "../audio/CombatAudio";
 import { CombatVfxPool, getWeaponVisualAccentHex } from "../combat/CombatVfxPool";
+import type { MinimapSnapshot } from "../ui/MinimapRenderer";
 import {
   NetworkClient,
   type ConnectionStatus,
@@ -152,6 +154,7 @@ export interface MultiplayerTelemetry {
   readonly muted: boolean;
   readonly fps: number;
   readonly rendererType: string;
+  readonly minimap: MinimapSnapshot;
 }
 
 const CAMERA_BOUNDS: ArenaBounds = {
@@ -166,6 +169,7 @@ interface RemoteVisualRig {
   visual: VehicleVisual;
   simState: VehicleSimState;
   alive: boolean;
+  lastLoadoutJson: string;
 }
 
 export class MultiplayerArenaScene {
@@ -593,8 +597,15 @@ export class MultiplayerArenaScene {
       roomId: roomId || undefined,
       roomCode,
       playerId: this.persistentPlayerId,
-      targetPlayers: isPrivate ? this.targetPlayers : undefined
+      targetPlayers: isPrivate ? this.targetPlayers : undefined,
+      loadout: this.activeLoadout ?? undefined
     });
+  }
+
+  applyLoadout(loadout: VehicleLoadout): void {
+    this.activeLoadout = loadout;
+    this.localVisual.applyLoadout({ ...loadout, vehicleId: this.localConfig.id });
+    this.net.sendUpdateLoadout({ ...loadout, vehicleId: this.localConfig.id });
   }
 
   cycleSpectateTarget(delta = 1): void {
@@ -983,11 +994,23 @@ export class MultiplayerArenaScene {
     }
   }
 
+  private applyRemoteLoadout(rig: RemoteVisualRig, rawJson: string | undefined): void {
+    if (!rawJson || rawJson === rig.lastLoadoutJson) return;
+    rig.lastLoadoutJson = rawJson;
+    try {
+      const parsed = JSON.parse(rawJson) as Partial<VehicleLoadout>;
+      rig.visual.applyLoadout(sanitizeLoadout({ ...parsed, vehicleId: rig.vehicleId }));
+    } catch {
+      // ignore malformed loadout string
+    }
+  }
+
   private ensureRemoteRig(p: NetPlayerSnapshot): void {
     const vId: VehicleId = validateVehicleId(p.vehicleId) ?? "bruiser";
     const existing = this.remoteRigs.get(p.sessionId);
     if (existing && existing.vehicleId === vId) {
       existing.alive = p.alive;
+      this.applyRemoteLoadout(existing, p.loadoutJson);
       return;
     }
     if (existing) existing.visual.destroy();
@@ -999,7 +1022,15 @@ export class MultiplayerArenaScene {
     visual.setVolumetricBeamsEnabled(isVisualFeatureEnabled(this.visualFeatures, 7));
     visual.setFresnelRimEnabled(isVisualFeatureEnabled(this.visualFeatures, 8), this.arenaId);
     const simState = createVehicleState(p.sessionId, cfg, p.x, p.y, p.z, p.yaw);
-    this.remoteRigs.set(p.sessionId, { vehicleId: vId, visual, simState, alive: p.alive });
+    const rig: RemoteVisualRig = {
+      vehicleId: vId,
+      visual,
+      simState,
+      alive: p.alive,
+      lastLoadoutJson: ""
+    };
+    this.applyRemoteLoadout(rig, p.loadoutJson);
+    this.remoteRigs.set(p.sessionId, rig);
   }
 
   private onUpdate(rawDt: number): void {
@@ -1254,7 +1285,30 @@ export class MultiplayerArenaScene {
           })),
         muted: this.vehicleAudio.isMuted,
         fps: this.currentFps,
-        rendererType: this.rendererType
+        rendererType: this.rendererType,
+        minimap: {
+          arenaId: this.arenaId,
+          furnacePhase: this.furnacePhase,
+          vehicles: this.latestPlayers.map((p) => {
+            const isLocal = p.sessionId === this.net.sessionId;
+            const cfg = getVehicleConfig(validateVehicleId(p.vehicleId) ?? "bruiser");
+            const rig = this.remoteRigs.get(p.sessionId);
+            return {
+              x: isLocal ? this.localPredicted.x : rig ? rig.simState.x : p.x,
+              z: isLocal ? this.localPredicted.z : rig ? rig.simState.z : p.z,
+              yaw: isLocal ? this.localPredicted.yaw : rig ? rig.simState.yaw : p.yaw,
+              team: p.team,
+              isLocal,
+              alive: p.alive,
+              hidden: !isLocal && p.abilityActive && cfg.signatureAbility === "cloak_shift"
+            };
+          }),
+          pickups: this.latestPickups.map((pk) => ({
+            x: pk.x,
+            z: pk.z,
+            available: pk.available
+          }))
+        }
       });
     }
   }

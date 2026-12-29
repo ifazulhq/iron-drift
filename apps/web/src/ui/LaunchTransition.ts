@@ -246,6 +246,17 @@ export class LaunchTransition {
   private readonly resizeHandler: () => void;
   private readonly reducedMotion: boolean;
   private runId = 0;
+  private audioCueHandler:
+    | ((cue: "countdown_tick" | "countdown_final" | "go" | "victory" | "gameover") => void)
+    | null = null;
+
+  setAudioCueHandler(
+    handler:
+      | ((cue: "countdown_tick" | "countdown_final" | "go" | "victory" | "gameover") => void)
+      | null
+  ): void {
+    this.audioCueHandler = handler;
+  }
 
   constructor(container: HTMLElement) {
     this.reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
@@ -558,11 +569,21 @@ export class LaunchTransition {
           this.shutterEl.classList.add("hidden");
         });
 
-        this.later(cdStart, () => this.show3dText("3", "digit"));
-        this.later(cdStart + digitStep, () => this.show3dText("2", "digit"));
-        this.later(cdStart + digitStep * 2, () => this.show3dText("1", "digit"));
+        this.later(cdStart, () => {
+          this.show3dText("3", "digit");
+          this.audioCueHandler?.("countdown_tick");
+        });
+        this.later(cdStart + digitStep, () => {
+          this.show3dText("2", "digit");
+          this.audioCueHandler?.("countdown_tick");
+        });
+        this.later(cdStart + digitStep * 2, () => {
+          this.show3dText("1", "digit");
+          this.audioCueHandler?.("countdown_final");
+        });
         this.later(cdStart + digitStep * 3, () => {
           this.show3dText("BEGIN", "begin");
+          this.audioCueHandler?.("go");
           // Hand input control right back as BEGIN surges into the screen
           this.root.classList.add("is-pass-through");
         });
@@ -579,7 +600,9 @@ export class LaunchTransition {
     this.root.classList.remove("hidden");
     this.root.classList.add("is-pass-through");
     this.shutterEl.classList.add("hidden");
-    this.show3dText(String(Math.max(1, digit)), "digit");
+    const clamped = Math.max(1, digit);
+    this.show3dText(String(clamped), "digit");
+    this.audioCueHandler?.(clamped === 1 ? "countdown_final" : "countdown_tick");
   }
 
   /** Trigger the top-dropping 3D BEGIN text synced directly to authoritative server ACTIVE start. */
@@ -589,6 +612,7 @@ export class LaunchTransition {
     this.root.classList.add("is-pass-through");
     this.shutterEl.classList.add("hidden");
     this.show3dText("BEGIN", "begin");
+    this.audioCueHandler?.("go");
     const hold = this.reducedMotion ? 420 : 960;
     this.later(hold, () => {
       this.stageEl.innerHTML = "";
@@ -607,6 +631,7 @@ export class LaunchTransition {
     this.runId++;
 
     const durationMs = this.reducedMotion ? 2200 : spec.durationMs;
+    this.audioCueHandler?.(spec.celebratory ? "victory" : "gameover");
     this.root.classList.remove("hidden", "is-pass-through");
     this.shutterEl.classList.add("hidden");
     this.finishScrimEl.classList.add("visible");

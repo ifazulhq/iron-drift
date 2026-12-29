@@ -5,6 +5,7 @@ export class PlayerSchema extends Schema {
   @type("string") sessionId: string = "";
   @type("string") displayName: string = "";
   @type("string") vehicleId: string = "bruiser";
+  @type("string") loadoutJson: string = "";
   @type("string") team: string = "none";
 
   @type("number") x: number = 0;

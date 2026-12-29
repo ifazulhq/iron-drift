@@ -31,6 +31,7 @@ import {
   createVehicleState,
   generateRoomCode,
   getArenaConfig,
+  getArenaHazardConfig,
   getModeRuleset,
   getVehicleConfig,
   resetCombatState,
@@ -39,6 +40,7 @@ import {
   resolveMovingObstacleCollisions,
   resolveVehicleCollision,
   sampleFoundryElevation,
+  sanitizeLoadout,
   selectFarthestSafeSpawn,
   stepCombatTimers,
   stepVehicleSimulation,
@@ -64,6 +66,7 @@ import {
   type VehicleCombatState,
   type VehicleDefinition,
   type VehicleInput,
+  type VehicleLoadout,
   type VehicleSimState,
   type WeaponHitEvent
 } from "@iron-drift/shared";
@@ -108,6 +111,7 @@ interface ServerPlayerRuntime {
   persistentPlayerId: string | null;
   displayName: string;
   config: VehicleDefinition;
+  loadout: VehicleLoadout;
   team: TeamId;
   physics: VehicleSimState;
   combat: VehicleCombatState;
@@ -186,6 +190,7 @@ export interface ArenaJoinOptions {
   roomCode?: unknown;
   playerId?: unknown;
   targetPlayers?: unknown;
+  loadout?: unknown;
 }
 
 /**
@@ -223,7 +228,7 @@ export class ArenaRoom extends Room<ArenaState> {
   private readonly weapons = new WeaponSystem();
   private readonly pickups = new PickupManager();
   private readonly boostPads = new BoostPadTracker();
-  private readonly furnace = new FurnaceStateMachine();
+  private furnace = new FurnaceStateMachine();
   private readonly cooldowns = new CollisionCooldownTracker();
   private readonly rateLimiter = new MessageRateLimiter();
   private readonly scratch = createSimulationScratch();
@@ -256,6 +261,7 @@ export class ArenaRoom extends Room<ArenaState> {
 
     this.lifecycle = new MatchLifecycleController(this.mode);
     this.dynamicEvents = new DynamicEventController(this.arenaId);
+    this.furnace = new FurnaceStateMachine(getArenaHazardConfig(this.arenaId));
     this.coreControl.reset();
     const arenaCfg = getArenaConfig(this.arenaId);
 
@@ -300,6 +306,10 @@ export class ArenaRoom extends Room<ArenaState> {
 
     this.onMessage(NET_MESSAGES.CHAT, (client, raw) => {
       this.handleChatMessage(client, raw);
+    });
+
+    this.onMessage(NET_MESSAGES.UPDATE_LOADOUT, (client, raw) => {
+      this.handleUpdateLoadout(client, raw);
     });
 
     this.onMessage(NET_MESSAGES.PING, (client, raw) => {
@@ -396,11 +406,18 @@ export class ArenaRoom extends Room<ArenaState> {
     const combat = createCombatState(client.sessionId, config.maxHp);
     combat.invulnTimer = MATCH_CONSTANTS.SPAWN_INVULNERABILITY_SECONDS;
 
+    const rawLoadout =
+      typeof options?.loadout === "object" && options.loadout !== null
+        ? (options.loadout as Partial<VehicleLoadout>)
+        : undefined;
+    const loadout = sanitizeLoadout({ ...rawLoadout, vehicleId: config.id });
+
     const runtime: ServerPlayerRuntime = {
       sessionId: client.sessionId,
       persistentPlayerId,
       displayName,
       config,
+      loadout,
       team,
       physics,
       combat,
@@ -789,12 +806,24 @@ export class ArenaRoom extends Room<ArenaState> {
 
     const nextCfg = getVehicleConfig(nextId);
     runtime.config = nextCfg;
+    runtime.loadout = { ...runtime.loadout, vehicleId: nextCfg.id };
     const { x, y, z, yaw, boost } = runtime.physics;
     runtime.physics = createVehicleState(client.sessionId, nextCfg, x, y, z, yaw);
     runtime.physics.boost = boost;
     runtime.combat.maxHp = nextCfg.maxHp;
     runtime.combat.hp = Math.min(runtime.combat.hp, nextCfg.maxHp);
     runtime.physics.hp = runtime.combat.hp;
+  }
+
+  private handleUpdateLoadout(client: Client, raw: unknown): void {
+    if (this.spectators.has(client.sessionId)) return;
+    if (!this.rateLimiter.allow(`${client.sessionId}:loadout`, 6, Date.now())) return;
+    const runtime = this.playersRuntime.get(client.sessionId);
+    if (!runtime || typeof raw !== "object" || raw === null) return;
+    runtime.loadout = sanitizeLoadout({
+      ...(raw as Partial<VehicleLoadout>),
+      vehicleId: runtime.config.id
+    });
   }
 
   private buildActorList(): CombatActor[] {
@@ -1284,6 +1313,10 @@ export class ArenaRoom extends Room<ArenaState> {
 
   private syncPlayerSchema(p: ServerPlayerRuntime, s: PlayerSchema): void {
     s.vehicleId = p.config.id;
+    const nextLoadoutJson = JSON.stringify(p.loadout);
+    if (s.loadoutJson !== nextLoadoutJson) {
+      s.loadoutJson = nextLoadoutJson;
+    }
     s.team = p.team;
     s.x = p.physics.x;
     s.y = p.physics.y;

@@ -14,7 +14,8 @@ import {
   type NetHitEvent,
   type ServerPongMessage,
   type VehicleId,
-  type VehicleInput
+  type VehicleInput,
+  type VehicleLoadout
 } from "@iron-drift/shared";
 
 export type ConnectionStatus =
@@ -28,6 +29,7 @@ export interface NetPlayerSnapshot {
   sessionId: string;
   displayName: string;
   vehicleId: string;
+  loadoutJson?: string;
   team: string;
   x: number;
   y: number;
@@ -185,6 +187,7 @@ export interface ConnectOptions {
   readonly roomCode?: string;
   readonly playerId?: string;
   readonly targetPlayers?: number;
+  readonly loadout?: VehicleLoadout;
 }
 
 const DEFAULT_WS_URL = `ws://localhost:${NETWORK_CONSTANTS.DEFAULT_SERVER_PORT}`;
@@ -347,7 +350,8 @@ export class NetworkClient {
           isRanked: Boolean(opts.isRanked),
           roomCode: normalizedCode,
           playerId: opts.playerId ?? "",
-          targetPlayers: opts.targetPlayers
+          targetPlayers: opts.targetPlayers,
+          loadout: opts.loadout
         };
         if (normalizedCode && !opts.roomId) {
           const lookup = await lookupRoomByCode(normalizedCode, resolveServerHttpUrl(this.wsUrl));
@@ -543,6 +547,11 @@ export class NetworkClient {
   sendSelectVehicle(vehicleId: VehicleId): void {
     if (!this.room || this.status !== "CONNECTED" || this.isSpectatorSession) return;
     this.room.send(NET_MESSAGES.SELECT_VEHICLE, { vehicleId });
+  }
+
+  sendUpdateLoadout(loadout: VehicleLoadout): void {
+    if (!this.room || this.status !== "CONNECTED" || this.isSpectatorSession) return;
+    this.room.send(NET_MESSAGES.UPDATE_LOADOUT, loadout);
   }
 
   sendReady(ready: boolean): void {

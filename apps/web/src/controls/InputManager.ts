@@ -65,6 +65,10 @@ export class InputManager {
         if (code === "Digit1") this.callbacks.onSelectVehicle?.(0);
         else if (code === "Digit2") this.callbacks.onSelectVehicle?.(1);
         else if (code === "Digit3") this.callbacks.onSelectVehicle?.(2);
+        else if (code === "Digit4") this.callbacks.onSelectVehicle?.(3);
+        else if (code === "Digit5") this.callbacks.onSelectVehicle?.(4);
+        else if (code === "Digit6") this.callbacks.onSelectVehicle?.(5);
+        else if (code === "Digit7") this.callbacks.onSelectVehicle?.(6);
         else if (code === "KeyR") this.callbacks.onReset?.();
         else if (code === "KeyM") this.callbacks.onToggleMute?.();
         else if (code === "KeyE") this.callbacks.onFireSpecial?.();

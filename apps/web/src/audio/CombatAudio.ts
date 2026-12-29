@@ -97,6 +97,50 @@ export class CombatAudio {
     this.tone("sine", 620, 980, 0.12, 0.12);
   }
 
+  playCountdownTick(isFinal = false): void {
+    if (isFinal) {
+      this.tone("triangle", 880, 820, 0.22, 0.18);
+      this.tone("sine", 220, 110, 0.18, 0.12);
+    } else {
+      this.tone("triangle", 640, 580, 0.16, 0.14);
+    }
+  }
+
+  playGoSting(): void {
+    this.tone("sawtooth", 440, 880, 0.34, 0.14);
+    this.tone("triangle", 554.37, 1108.73, 0.38, 0.12);
+    this.tone("sine", 659.25, 1318.51, 0.44, 0.15);
+  }
+
+  playVictoryFanfare(): void {
+    const notes: ReadonlyArray<[number, number]> = [
+      [523.25, 0],
+      [659.25, 0.12],
+      [783.99, 0.24],
+      [1046.5, 0.38]
+    ];
+    for (const [freq, delay] of notes) {
+      window.setTimeout(() => {
+        this.tone("triangle", freq, freq * 1.01, delay === 0.38 ? 0.65 : 0.22, 0.15);
+        this.tone("sine", freq * 0.5, freq * 0.5, 0.3, 0.08);
+      }, delay * 1000);
+    }
+  }
+
+  playGameOverSting(): void {
+    const notes: ReadonlyArray<[number, number]> = [
+      [392.0, 0],
+      [349.23, 0.16],
+      [311.13, 0.32],
+      [261.63, 0.5]
+    ];
+    for (const [freq, delay] of notes) {
+      window.setTimeout(() => {
+        this.tone("sawtooth", freq, freq * 0.96, delay === 0.5 ? 0.65 : 0.22, 0.1);
+      }, delay * 1000);
+    }
+  }
+
   destroy(): void {
     if (this.ctx) {
       void this.ctx.close();

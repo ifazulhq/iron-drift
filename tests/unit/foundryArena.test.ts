@@ -5,6 +5,7 @@ import {
   FOUNDRY_PIT_LAYOUT,
   FurnaceStateMachine,
   createVehicleState,
+  getArenaHazardConfig,
   getVehicleConfig,
   isInsideFoundryArena,
   resolveFoundryCollisions,
@@ -214,5 +215,25 @@ describe("Phase 2 — The Foundry Pit Arena", () => {
     const foundryClearCar = createVehicleState("bc", cfg, -53, 0, -23.6);
     foundryClearCar.vz = -15;
     expect(resolveFoundryCollisions(foundryClearCar, r, 1.0, 1 / 60, "foundry_pit")).toBeNull();
+  });
+
+  it("supports distinct per-arena hazard cycles and DPS from ARENA_CONFIGS", () => {
+    const cfg = getVehicleConfig("titan");
+    const onDeck = createVehicleState("t", cfg, 0, 2.5, 0);
+
+    const neon = new FurnaceStateMachine(getArenaHazardConfig("neon_district"));
+    neon.update(30); // 38 - 8 = 30s -> ACTIVE
+    expect(neon.getStatus().phase).toBe("ACTIVE");
+    expect(neon.computeDamage(onDeck, 1.0)).toBeCloseTo(24, 4);
+
+    const dust = new FurnaceStateMachine(getArenaHazardConfig("dust_devil"));
+    dust.update(31); // 42 - 11 = 31s -> ACTIVE
+    expect(dust.getStatus().phase).toBe("ACTIVE");
+    expect(dust.computeDamage(onDeck, 1.0)).toBeCloseTo(20, 4);
+
+    const frost = new FurnaceStateMachine(getArenaHazardConfig("frostbite"));
+    frost.update(31); // 40 - 9 = 31s -> ACTIVE
+    expect(frost.getStatus().phase).toBe("ACTIVE");
+    expect(frost.computeDamage(onDeck, 1.0)).toBeCloseTo(26, 4);
   });
 });

@@ -14,6 +14,7 @@ import {
   type VehicleId
 } from "@iron-drift/shared";
 import { MenuMusic } from "./audio/MenuMusic";
+import { CombatAudio } from "./audio/CombatAudio";
 import { GarageScene } from "./scenes/GarageScene";
 import {
   MultiplayerArenaScene,
@@ -31,6 +32,7 @@ import { SocialService } from "./services/SocialService";
 import { SettingsModal } from "./ui/SettingsModal";
 import { MainMenu } from "./ui/MainMenu";
 import { LaunchTransition, getFinishBannerSpec } from "./ui/LaunchTransition";
+import { MinimapRenderer } from "./ui/MinimapRenderer";
 import { TouchControls } from "./controls/TouchControls";
 
 type AppScreen = "menu" | "multiplayer" | "solo" | "vs_ai";
@@ -108,6 +110,12 @@ function bootstrap(): void {
   const fullscreenBtn = document.getElementById("btn-fullscreen");
   const pauseBtn = document.getElementById("btn-pause");
   const reconnectBtn = document.getElementById("btn-reconnect");
+  const minimapCanvas = document.getElementById("hud-minimap") as HTMLCanvasElement | null;
+  const minimap = minimapCanvas ? new MinimapRenderer(minimapCanvas) : null;
+  const spectatorBarEl = document.getElementById("spectator-bar");
+  const spectatorTargetLabelEl = document.getElementById("spectator-target-label");
+  const btnSpecPrev = document.getElementById("btn-spec-prev");
+  const btnSpecNext = document.getElementById("btn-spec-next");
 
   const lobbyOverlay = document.getElementById("lobby-overlay");
   const lobbyTitle = document.getElementById("lobby-title");
@@ -157,6 +165,9 @@ function bootstrap(): void {
     volume: settingsService.settings.masterVolume,
     muted: settingsService.settings.muted
   });
+  const uiStingerAudio = new CombatAudio();
+  uiStingerAudio.setMuted(settingsService.settings.muted);
+  uiStingerAudio.setVolume(settingsService.settings.masterVolume);
 
   let screen: AppScreen = "menu";
   let garageScene: GarageScene | null = null;
@@ -298,6 +309,13 @@ function bootstrap(): void {
 
   const settingsModal = new SettingsModal(document.body, settingsService, () => undefined);
   const launchTransition = new LaunchTransition(document.body);
+  launchTransition.setAudioCueHandler((cue) => {
+    if (cue === "countdown_tick") uiStingerAudio.playCountdownTick(false);
+    else if (cue === "countdown_final") uiStingerAudio.playCountdownTick(true);
+    else if (cue === "go") uiStingerAudio.playGoSting();
+    else if (cue === "victory") uiStingerAudio.playVictoryFanfare();
+    else if (cue === "gameover") uiStingerAudio.playGameOverSting();
+  });
   let lastMpPhase = "";
   let lastMpDigit = -1;
   let resultsSequenceState: "idle" | "playing" | "done" = "idle";
@@ -531,6 +549,8 @@ function bootstrap(): void {
       volume: s.masterVolume,
       muted: s.muted
     });
+    uiStingerAudio.setMuted(s.muted);
+    uiStingerAudio.setVolume(s.masterVolume);
     garageScene?.applySettings(s);
     mpScene?.applySettings(s);
     soloScene?.applySettings(s);
@@ -540,6 +560,7 @@ function bootstrap(): void {
   const unsubscribeLoadout = loadoutService.subscribe((loadout) => {
     garageScene?.applyLoadout(loadout);
     soloScene?.applyLoadout(loadout);
+    mpScene?.applyLoadout(loadout);
     mainMenu.updateLoadout(loadout);
   });
 
@@ -645,6 +666,11 @@ function bootstrap(): void {
             : t.connectionStatus;
     }
     if (reconnectBtn) reconnectBtn.style.display = t.connectionStatus === "CONNECTED" ? "none" : "inline-block";
+    if (spectatorBarEl) spectatorBarEl.classList.toggle("hidden", !t.isSpectator);
+    if (spectatorTargetLabelEl && t.isSpectator) {
+      spectatorTargetLabelEl.textContent = `SPECTATING · ${t.spectateTargetName || "ARENA"}`;
+    }
+    minimap?.render(t.minimap);
 
     const showLobby = !t.isSpectator && t.phase === "WAITING" && t.connectionStatus === "CONNECTED";
     if (lobbyOverlay) lobbyOverlay.classList.toggle("hidden", !showLobby);
@@ -981,6 +1007,8 @@ function bootstrap(): void {
     if (vignetteEl) vignetteEl.classList.toggle("visible", t.damageFlash);
     if (hitMarkerEl) hitMarkerEl.classList.toggle("visible", t.hitMarkerFlash);
     updateFurnace(t.arenaId, t.furnacePhase, t.furnaceCountdown);
+    spectatorBarEl?.classList.add("hidden");
+    minimap?.render(t.minimap);
     for (const btn of classButtons) {
       btn.classList.toggle("active", btn.dataset.vehicle === t.vehicleId);
     }
@@ -1122,6 +1150,8 @@ function bootstrap(): void {
   btnResultsMenu?.addEventListener("click", () => switchScreen("menu"));
 
   reconnectBtn?.addEventListener("click", () => mpScene?.reconnect());
+  btnSpecPrev?.addEventListener("click", () => mpScene?.cycleSpectateTarget(-1));
+  btnSpecNext?.addEventListener("click", () => mpScene?.cycleSpectateTarget(1));
   btnQueueFfa?.addEventListener("click", () => mpScene?.joinQueue("ffa", false));
   btnQueueTdm?.addEventListener("click", () => mpScene?.joinQueue("tdm", false));
   btnCreatePrivate?.addEventListener("click", () => mpScene?.joinQueue("ffa", true));
@@ -1174,6 +1204,7 @@ function bootstrap(): void {
       unsubscribeSettings();
       unsubscribeLoadout();
       menuMusic.destroy();
+      uiStingerAudio.destroy();
       launchTransition.destroy();
       mainMenu.destroy();
       settingsModal.destroy();
