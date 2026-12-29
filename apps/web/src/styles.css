@@ -1064,7 +1064,7 @@ button.active {
   opacity: 1;
 }
 
-/* Signature chamfered motorsport driver license badge (matches IRON DRIFT UI) */
+/* Crisp italic skewed rectangular driver license badge (matches HOME / MUSIC / PLAY buttons with uncut borders) */
 .menu-profile-badge {
   position: relative;
   display: flex;
@@ -1073,43 +1073,57 @@ button.active {
   flex-shrink: 0;
   cursor: pointer;
   overflow: hidden;
-  padding: 4px 12px 4px 7px;
+  padding: 4px 11px 4px 7px;
+  transform: skewX(-12deg);
+  border-radius: 2px;
   background:
-    linear-gradient(128deg, rgba(230, 25, 46, 0.22) 0%, rgba(16, 19, 28, 0.94) 36%, rgba(8, 10, 16, 0.97) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.16);
+    linear-gradient(135deg, rgba(230, 25, 46, 0.2) 0%, rgba(15, 18, 26, 0.94) 40%, rgba(7, 9, 14, 0.98) 100%);
+  border: 1px solid rgba(255, 36, 59, 0.65);
   border-left: 3px solid var(--id-primary-bright);
-  border-bottom: 2px solid rgba(255, 36, 59, 0.65);
-  clip-path: polygon(11px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 0 0 1px rgba(0, 0, 0, 0.72),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
     0 6px 20px rgba(0, 0, 0, 0.62),
-    0 0 18px rgba(230, 25, 46, 0.22);
+    0 0 16px rgba(230, 25, 46, 0.22);
   transition:
     transform 180ms var(--id-ease),
     border-color 180ms var(--id-ease),
     box-shadow 220ms var(--id-ease);
 }
 
+.menu-profile-badge > *:not(.profile-badge-sheen) {
+  transform: skewX(12deg);
+}
+
 .menu-profile-badge.is-google {
-  border-left-color: var(--id-secondary-bright);
-  border-bottom-color: rgba(255, 170, 29, 0.72);
+  border-color: rgba(255, 170, 29, 0.72);
+  border-left: 3px solid var(--id-secondary-bright);
   background:
-    linear-gradient(128deg, rgba(255, 159, 28, 0.2) 0%, rgba(22, 16, 26, 0.94) 34%, rgba(8, 10, 16, 0.97) 100%);
+    linear-gradient(135deg, rgba(255, 159, 28, 0.18) 0%, rgba(20, 15, 24, 0.94) 38%, rgba(7, 9, 14, 0.98) 100%);
   box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.72),
     inset 0 1px 0 rgba(255, 224, 150, 0.2),
     0 6px 22px rgba(0, 0, 0, 0.65),
-    0 0 18px rgba(255, 159, 28, 0.22);
+    0 0 18px rgba(255, 159, 28, 0.2);
 }
 
 .menu-profile-badge:hover,
-.menu-profile-badge:focus-visible {
+.menu-profile-badge:focus-visible,
+.menu-profile-badge.is-active {
   outline: none;
-  transform: translateY(-1px);
-  border-color: rgba(255, 170, 29, 0.68);
+  transform: skewX(-12deg) translateY(-1px);
+  border-color: rgba(255, 198, 92, 0.95);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    0 0 0 2px rgba(7, 9, 13, 0.72),
+    0 0 0 3px rgba(255, 36, 59, 0.75),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
     0 10px 26px rgba(0, 0, 0, 0.72),
     0 0 24px rgba(255, 36, 59, 0.42);
+}
+
+.menu-profile-badge.is-active {
+  border-left-color: #ffffff;
+  background: linear-gradient(135deg, rgba(230, 25, 46, 0.36) 0%, rgba(16, 19, 28, 0.96) 55%, rgba(7, 9, 14, 0.98) 100%);
 }
 
 .profile-badge-sheen {
@@ -1175,7 +1189,7 @@ button.active {
 
 .profile-lvl-pip {
   position: absolute;
-  right: -2px;
+  right: -3px;
   bottom: -2px;
   z-index: 2;
   min-width: 17px;
@@ -1184,9 +1198,10 @@ button.active {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  transform: skewX(-12deg);
+  border-radius: 1px;
   background: linear-gradient(180deg, #ffca52 0%, #e68200 100%);
   border: 1.5px solid #090c12;
-  clip-path: polygon(22% 0, 100% 0, 78% 100%, 0 100%);
   color: #0b0d12;
   font-family: "Barlow Condensed", "Oswald", sans-serif;
   font-size: 10.5px;
@@ -1574,6 +1589,70 @@ button.active {
   width: min(372px, 92vw);
 }
 
+/* Career Profile slides/pops open from the right right under the top-right driver badge (same pattern as Garage) */
+.career-panel {
+  margin-left: auto;
+  width: min(440px, 92vw);
+  border-left: 1px solid rgba(255, 255, 255, 0.14);
+  border-right: 3px solid var(--id-secondary-bright);
+  box-shadow: -8px 20px 52px rgba(0, 0, 0, 0.72), 0 0 28px rgba(255, 159, 28, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.google-auth-frame {
+  padding: 10px 12px 12px;
+  background: linear-gradient(135deg, rgba(230, 25, 46, 0.14) 0%, rgba(14, 16, 22, 0.96) 55%, rgba(9, 11, 16, 0.98) 100%);
+  border: 1px solid rgba(255, 36, 59, 0.52);
+  border-left: 3px solid var(--id-primary-bright);
+  border-radius: 2px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 6px 20px rgba(0, 0, 0, 0.52);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.google-auth-kicker {
+  width: 100%;
+  font-family: "Barlow Condensed", "Oswald", sans-serif;
+  font-size: 11px;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: 0.14em;
+  color: rgba(242, 246, 252, 0.85);
+}
+
+.google-auth-kicker span {
+  color: var(--id-primary-bright);
+  margin-right: 4px;
+}
+
+.google-linked-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 12px;
+  transform: skewX(-12deg);
+  font-family: "Barlow Condensed", "Oswald", sans-serif;
+  font-size: 11.5px;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: 0.1em;
+  background: rgba(44, 235, 122, 0.16);
+  border: 1px solid rgba(44, 235, 122, 0.72);
+  color: #9df7bf;
+}
+
+.google-signout-btn {
+  transform: skewX(-12deg);
+  border-color: rgba(255, 58, 76, 0.65);
+  color: #ffb8bf;
+}
+
+.google-signout-btn:hover {
+  border-color: var(--id-primary-bright);
+  background: rgba(230, 25, 46, 0.28);
+  color: #ffffff;
+}
+
 .cam-preset-row {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
@@ -1590,7 +1669,8 @@ button.active {
   .menu-panel {
     animation: panelSlideFuturistic 320ms var(--id-ease);
   }
-  .garage-panel {
+  .garage-panel,
+  .career-panel {
     animation: panelSlideRight 320ms var(--id-ease);
   }
   .menu-hero {
@@ -4706,7 +4786,15 @@ kbd {
 }
 
 .google-signin-mount {
-  min-height: 36px;
+  min-height: 44px;
+  width: 100%;
   display: flex;
   align-items: center;
+  justify-content: center;
+  background: #131314;
+  border: 1px solid rgba(255, 170, 29, 0.45);
+  border-radius: 2px;
+  padding: 2px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
 }

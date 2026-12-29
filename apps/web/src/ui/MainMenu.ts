@@ -182,7 +182,6 @@ export class MainMenu {
       <nav class="menu-nav-tabs" aria-label="Main navigation">
         <button type="button" data-tab="home" class="active"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3l9 8h-3v9h-5v-6h-2v6H6v-9H3l9-8z"/></svg><span>HOME</span></button>
         <button type="button" data-tab="loadout"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><polygon points="12,3 22,8.5 12,14 2,8.5"/><polyline points="2,13 12,18.5 22,13"/><polyline points="2,17.5 12,23 22,17.5"/></svg><span>LOADOUT</span></button>
-        <button type="button" data-tab="career"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"/><path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3"/></svg><span>CAREER</span></button>
         <button type="button" data-tab="leaderboard"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="12" width="4" height="9"/><rect x="10" y="5" width="4" height="16"/><rect x="17" y="9" width="4" height="12"/></svg><span>LEADERBOARD</span></button>
         <button type="button" data-tab="social"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.5"/><path d="M17.5 14a5 5 0 0 1 4.5 5"/></svg><span>SOCIAL</span><span class="nav-online-badge hidden" id="nav-social-online">0</span></button>
         <button type="button" data-tab="howto"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.7 2.2c-.8.4-1.2 1-1.2 1.8"/><circle cx="12" cy="17.2" r="0.6" fill="currentColor"/></svg><span>HOW TO PLAY</span></button>
@@ -261,11 +260,13 @@ export class MainMenu {
     container.appendChild(this.root);
 
     this.profileBadge = nav.querySelector("#menu-profile-badge") as HTMLDivElement;
-    this.profileBadge.addEventListener("click", () => this.setTab("career"));
+    this.profileBadge.addEventListener("click", () => {
+      this.setTab(this.activeTab === "career" ? "home" : "career");
+    });
     this.profileBadge.addEventListener("keydown", (e) => {
       if (e.key === "Enter" || e.key === " ") {
         e.preventDefault();
-        this.setTab("career");
+        this.setTab(this.activeTab === "career" ? "home" : "career");
       }
     });
     this.musicBtn = nav.querySelector("#menu-btn-music") as HTMLButtonElement;
@@ -625,6 +626,7 @@ export class MainMenu {
     for (const btn of this.navButtons) {
       btn.classList.toggle("active", btn.dataset.tab === tab);
     }
+    this.profileBadge.classList.toggle("is-active", tab === "career");
     this.nameFeedback = "";
     this.socialFeedback = "";
     this.authFeedback = "";
@@ -1037,7 +1039,7 @@ export class MainMenu {
             <div class="howto-card">
               <div class="panel-label">9. GARAGE, PROGRESSION, SOCIAL &amp; SETTINGS</div>
               <ul class="howto-list">
-                <li><strong>Google Sign-In &amp; Player ID:</strong> Link your Google account in <strong>CAREER</strong> to pick a unique username, keep your XP/stats/friends, and share your copyable <code>ID-XXXXXX</code> tag (or play instantly as a Guest).</li>
+                <li><strong>Google Sign-In &amp; Player ID:</strong> Click your <strong>driver badge in the top-right corner</strong> to link Google, pick a unique username, keep your XP/stats/friends, and copy your <code>ID-XXXXXX</code> tag (or play instantly as a Guest).</li>
                 <li><strong>Live Friends &amp; Chat:</strong> Search friends by username or <code>ID-XXXXXX</code> in <strong>SOCIAL</strong> (live online status refreshes automatically). Press <kbd>T</kbd>/<kbd>Enter</kbd> in multiplayer matches for live <strong>ALL/TEAM</strong> chat (driving keys lock while typing!).</li>
                 <li><strong>Wait-in-Arena Lobby &amp; Overhead Names:</strong> Private rooms support <strong>START AT 2P..6P</strong> auto-start inside the live arena: <strong>GAME STARTS IN 10..4s → 3D 3 → 2 → 1 → BEGIN</strong>, with opponent usernames &amp; mini HP bars floating over cars (hidden while Phantom cloak is active).</li>
                 <li><strong>Graphics Presets &amp; Cosmetics:</strong> Switch <strong>Low / Medium / High / Ultra</strong>, <strong>Show Player Names</strong>, and <strong>Mute Match Chat</strong> in <strong>SETTINGS</strong>. All Garage cosmetics remain 100% fair and visual-only.</li>
@@ -1233,7 +1235,7 @@ export class MainMenu {
       const displayPlayerId = p?.publicPlayerId ?? (p?.id ? p.id : "OFFLINE");
       const googleClientId = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined)?.trim() ?? "";
       this.bodyEl.innerHTML = `
-        <section class="menu-panel">
+        <section class="menu-panel career-panel" role="region" aria-label="Career Profile">
           <div class="panel-title">CAREER PROFILE</div>
           <div class="panel-sub">${p?.persistent ? (p.isGuest ? "PERSISTENT GUEST ACCOUNT" : "VERIFIED GOOGLE ACCOUNT") : "EPHEMERAL LOCAL SESSION"}</div>
           <div class="loadout-card auth-card">
@@ -1246,8 +1248,11 @@ export class MainMenu {
             </div>
             ${
               p && !p.isGuest
-                ? `<div class="auth-card-row" style="margin-top:8px"><span class="mode-badge ai" style="border-color:#2ceb7a;color:#9df7bf">GOOGLE LINKED</span><button type="button" id="career-logout" class="mini-btn">SIGN OUT</button></div>`
-                : `<div id="google-signin-mount" class="google-signin-mount" style="margin-top:8px"></div>${
+                ? `<div class="auth-card-row" style="margin-top:10px"><span class="google-linked-pill">GOOGLE LINKED</span><button type="button" id="career-logout" class="mini-btn google-signout-btn">SIGN OUT</button></div>`
+                : `<div class="google-auth-frame" style="margin-top:10px">
+                     <div class="google-auth-kicker"><span>//</span> SAVE XP, RANK &amp; FRIENDS</div>
+                     <div id="google-signin-mount" class="google-signin-mount"></div>
+                   </div>${
                     !this.googleAuthReady || !googleClientId
                       ? `<div class="empty-note" style="margin-top:6px">Add <code>GOOGLE_CLIENT_ID</code> &amp; <code>VITE_GOOGLE_CLIENT_ID</code> in <code>.env</code> (see <code>.env.example</code>) to activate Google Sign-In.</div>`
                       : ""

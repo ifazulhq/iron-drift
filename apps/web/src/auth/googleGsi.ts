@@ -66,10 +66,10 @@ export async function renderGoogleSignInButton(
   });
   window.google.accounts.id.renderButton(container, {
     theme: "filled_black",
-    size: "medium",
+    size: "large",
     text: "continue_with",
     shape: "rectangular",
-    width: 240
+    width: 300
   });
   return true;
 }
