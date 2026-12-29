@@ -140,6 +140,7 @@ export class MainMenu {
   private searchQuery = "";
   private replayTimeSec = 0;
   private socialFeedback = "";
+  private activeRoomCode = "";
   private authFeedback = "";
   private googleAuthReady = false;
   private socialPollTimer: number | null = null;
@@ -801,6 +802,13 @@ export class MainMenu {
     }
   }
 
+  setActiveRoomCode(code: string): void {
+    this.activeRoomCode = code.trim().toUpperCase();
+    if (this.activeTab === "social") {
+      this.render();
+    }
+  }
+
   private drawReplayCanvas(canvas: HTMLCanvasElement, detail: ReplayDetailDto, timeSec: number): void {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
@@ -1424,6 +1432,7 @@ export class MainMenu {
           </div>`
         : "";
 
+    const inviteCode = this.activeRoomCode || party?.code || "";
     const friendsHtml =
       friends && friends.friends.length > 0
         ? friends.friends
@@ -1431,7 +1440,14 @@ export class MainMenu {
               (f) => `
                 <div class="result-row">
                   <span><span class="presence-dot ${f.presence.online ? "online" : ""}"></span>${f.displayName} <small>(${f.presence.activity.toUpperCase()})</small></span>
-                  <button type="button" data-remove-friend="${f.playerId}" class="mini-btn">REMOVE</button>
+                  <span class="inline-actions">
+                    ${
+                      f.presence.online && inviteCode
+                        ? `<button type="button" data-invite-friend="${inviteCode}" data-invite-name="${f.displayName.replace(/"/g, "&quot;")}" class="secondary-btn mini-btn">INVITE</button>`
+                        : ""
+                    }
+                    <button type="button" data-remove-friend="${f.playerId}" class="mini-btn">REMOVE</button>
+                  </span>
                 </div>`
             )
             .join("")
@@ -1643,6 +1659,18 @@ export class MainMenu {
       btn.addEventListener("click", () => {
         const id = btn.dataset.declineFriend;
         if (id) void this.callbacks.onRespondFriendRequest(id, "decline");
+      });
+    }
+    for (const btn of this.bodyEl.querySelectorAll<HTMLButtonElement>("[data-invite-friend]")) {
+      btn.addEventListener("click", () => {
+        const code = btn.dataset.inviteFriend;
+        const name = btn.dataset.inviteName ?? "friend";
+        if (!code) return;
+        const link = `${window.location.origin}${window.location.pathname}?join=${encodeURIComponent(code)}`;
+        void navigator.clipboard?.writeText(link).then(() => {
+          this.socialFeedback = `Invite link (${code}) copied for ${name}!`;
+          this.render();
+        });
       });
     }
     for (const btn of this.bodyEl.querySelectorAll<HTMLButtonElement>("[data-remove-friend]")) {

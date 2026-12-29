@@ -109,6 +109,8 @@ export interface ControlSettings {
   touchControlsMode: TouchControlsMode;
   graphicsPreset: GraphicsPreset;
   masterVolume: number; // 0.0 .. 1.0
+  musicVolume: number; // 0.0 .. 1.0
+  sfxVolume: number; // 0.0 .. 1.0
   muted: boolean;
   menuMusicEnabled: boolean;
   showPlayerNames: boolean;
@@ -124,6 +126,8 @@ export const DEFAULT_CONTROL_SETTINGS: Readonly<ControlSettings> = {
   touchControlsMode: "auto",
   graphicsPreset: "high",
   masterVolume: 0.7,
+  musicVolume: 0.7,
+  sfxVolume: 0.85,
   muted: false,
   menuMusicEnabled: true,
   showPlayerNames: true,
@@ -161,6 +165,8 @@ export function sanitizeControlSettings(raw: Partial<ControlSettings> | null | u
     touchControlsMode: touchMode,
     graphicsPreset: preset,
     masterVolume: clampNumber(src.masterVolume ?? DEFAULT_CONTROL_SETTINGS.masterVolume, 0.0, 1.0, 0.7),
+    musicVolume: clampNumber(src.musicVolume ?? DEFAULT_CONTROL_SETTINGS.musicVolume, 0.0, 1.0, 0.7),
+    sfxVolume: clampNumber(src.sfxVolume ?? DEFAULT_CONTROL_SETTINGS.sfxVolume, 0.0, 1.0, 0.85),
     muted: Boolean(src.muted),
     menuMusicEnabled:
       typeof src.menuMusicEnabled === "boolean"

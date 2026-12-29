@@ -4830,6 +4830,10 @@ kbd {
   }
 }
 
+#webgl-lost-overlay {
+  z-index: 95;
+}
+
 /* ---------- Google Sign-In, Player ID, Avatar & Online Friends Badge ---------- */
 
 .nav-online-badge {

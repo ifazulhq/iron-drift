@@ -785,9 +785,10 @@ export class FoundryCombatScene {
     for (const r of this.targetRigs) {
       r.visual.setGraphicsPreset(settings.graphicsPreset);
     }
+    const sfxVol = settings.masterVolume * settings.sfxVolume;
     this.combatAudio.setMuted(settings.muted);
-    this.combatAudio.setVolume(settings.masterVolume);
-    this.vehicleAudio.setVolume(settings.masterVolume);
+    this.combatAudio.setVolume(sfxVol);
+    this.vehicleAudio.setVolume(sfxVol);
     if (this.vehicleAudio.isMuted !== settings.muted) {
       this.vehicleAudio.toggleMute();
     }

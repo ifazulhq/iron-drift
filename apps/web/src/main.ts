@@ -110,6 +110,16 @@ function bootstrap(): void {
   const fullscreenBtn = document.getElementById("btn-fullscreen");
   const pauseBtn = document.getElementById("btn-pause");
   const reconnectBtn = document.getElementById("btn-reconnect");
+  const webglLostOverlay = document.getElementById("webgl-lost-overlay");
+  const webglReloadBtn = document.getElementById("btn-webgl-reload");
+  canvas.addEventListener("webglcontextlost", (event) => {
+    event.preventDefault();
+    webglLostOverlay?.classList.remove("hidden");
+  });
+  canvas.addEventListener("webglcontextrestored", () => {
+    webglLostOverlay?.classList.add("hidden");
+  });
+  webglReloadBtn?.addEventListener("click", () => window.location.reload());
   const minimapCanvas = document.getElementById("hud-minimap") as HTMLCanvasElement | null;
   const minimap = minimapCanvas ? new MinimapRenderer(minimapCanvas) : null;
   const spectatorBarEl = document.getElementById("spectator-bar");
@@ -162,12 +172,12 @@ function bootstrap(): void {
   const socialService = new SocialService();
   const menuMusic = new MenuMusic({
     enabled: settingsService.settings.menuMusicEnabled,
-    volume: settingsService.settings.masterVolume,
+    volume: settingsService.settings.masterVolume * settingsService.settings.musicVolume,
     muted: settingsService.settings.muted
   });
   const uiStingerAudio = new CombatAudio();
   uiStingerAudio.setMuted(settingsService.settings.muted);
-  uiStingerAudio.setVolume(settingsService.settings.masterVolume);
+  uiStingerAudio.setVolume(settingsService.settings.masterVolume * settingsService.settings.sfxVolume);
 
   let screen: AppScreen = "menu";
   let garageScene: GarageScene | null = null;
@@ -546,11 +556,11 @@ function bootstrap(): void {
     if (screen !== "menu") touchControls.applySettings(s);
     menuMusic.updateSettings({
       enabled: s.menuMusicEnabled,
-      volume: s.masterVolume,
+      volume: s.masterVolume * s.musicVolume,
       muted: s.muted
     });
     uiStingerAudio.setMuted(s.muted);
-    uiStingerAudio.setVolume(s.masterVolume);
+    uiStingerAudio.setVolume(s.masterVolume * s.sfxVolume);
     garageScene?.applySettings(s);
     mpScene?.applySettings(s);
     soloScene?.applySettings(s);
@@ -675,6 +685,7 @@ function bootstrap(): void {
     const showLobby = !t.isSpectator && t.phase === "WAITING" && t.connectionStatus === "CONNECTED";
     if (lobbyOverlay) lobbyOverlay.classList.toggle("hidden", !showLobby);
     currentRoomCode = t.isPrivate && t.roomCode ? t.roomCode : "";
+    mainMenu.setActiveRoomCode(currentRoomCode);
     if (showLobby) {
       if (lobbyTitle) {
         lobbyTitle.textContent = t.isPrivate ? `PRIVATE ROOM · ${t.roomCode}` : "MATCHMAKING LOBBY";

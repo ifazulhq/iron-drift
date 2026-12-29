@@ -28,6 +28,16 @@ export function buildSettingsGridHtml(prefix: string): string {
         <input type="range" id="${prefix}-vol" min="0" max="1" step="0.05" />
         <span class="setting-val" id="${prefix}-val-vol">70%</span>
       </label>
+      <label class="setting-row">
+        <span>MUSIC VOLUME</span>
+        <input type="range" id="${prefix}-music-vol" min="0" max="1" step="0.05" />
+        <span class="setting-val" id="${prefix}-val-music-vol">70%</span>
+      </label>
+      <label class="setting-row">
+        <span>SFX VOLUME</span>
+        <input type="range" id="${prefix}-sfx-vol" min="0" max="1" step="0.05" />
+        <span class="setting-val" id="${prefix}-val-sfx-vol">85%</span>
+      </label>
       <label class="setting-row toggle">
         <span>LEFT-HANDED LAYOUT</span>
         <input type="checkbox" id="${prefix}-left" />
@@ -85,6 +95,8 @@ export function bindSettingsGrid(
   const scaleInput = root.querySelector(`#${prefix}-scale`) as HTMLInputElement;
   const opacityInput = root.querySelector(`#${prefix}-opacity`) as HTMLInputElement;
   const volInput = root.querySelector(`#${prefix}-vol`) as HTMLInputElement;
+  const musicVolInput = root.querySelector(`#${prefix}-music-vol`) as HTMLInputElement;
+  const sfxVolInput = root.querySelector(`#${prefix}-sfx-vol`) as HTMLInputElement;
   const leftHandedInput = root.querySelector(`#${prefix}-left`) as HTMLInputElement;
   const autoAccelInput = root.querySelector(`#${prefix}-auto`) as HTMLInputElement;
   const muteInput = root.querySelector(`#${prefix}-mute`) as HTMLInputElement;
@@ -98,6 +110,8 @@ export function bindSettingsGrid(
   const scaleVal = root.querySelector(`#${prefix}-val-scale`) as HTMLSpanElement;
   const opacityVal = root.querySelector(`#${prefix}-val-opacity`) as HTMLSpanElement;
   const volVal = root.querySelector(`#${prefix}-val-vol`) as HTMLSpanElement;
+  const musicVolVal = root.querySelector(`#${prefix}-val-music-vol`) as HTMLSpanElement;
+  const sfxVolVal = root.querySelector(`#${prefix}-val-sfx-vol`) as HTMLSpanElement;
 
   sensInput.addEventListener("input", () => {
     service.update({ controlSensitivity: Number.parseFloat(sensInput.value) });
@@ -110,6 +124,12 @@ export function bindSettingsGrid(
   });
   volInput.addEventListener("input", () => {
     service.update({ masterVolume: Number.parseFloat(volInput.value) });
+  });
+  musicVolInput.addEventListener("input", () => {
+    service.update({ musicVolume: Number.parseFloat(musicVolInput.value) });
+  });
+  sfxVolInput.addEventListener("input", () => {
+    service.update({ sfxVolume: Number.parseFloat(sfxVolInput.value) });
   });
   leftHandedInput.addEventListener("change", () => {
     service.update({ leftHanded: leftHandedInput.checked });
@@ -141,6 +161,8 @@ export function bindSettingsGrid(
     scaleInput.value = String(s.buttonScale);
     opacityInput.value = String(s.buttonOpacity);
     volInput.value = String(s.masterVolume);
+    musicVolInput.value = String(s.musicVolume);
+    sfxVolInput.value = String(s.sfxVolume);
     leftHandedInput.checked = s.leftHanded;
     autoAccelInput.checked = s.autoAccelerate;
     muteInput.checked = s.muted;
@@ -154,6 +176,8 @@ export function bindSettingsGrid(
     scaleVal.textContent = `${Math.round(s.buttonScale * 100)}%`;
     opacityVal.textContent = `${Math.round(s.buttonOpacity * 100)}%`;
     volVal.textContent = `${Math.round(s.masterVolume * 100)}%`;
+    musicVolVal.textContent = `${Math.round(s.musicVolume * 100)}%`;
+    sfxVolVal.textContent = `${Math.round(s.sfxVolume * 100)}%`;
   };
 
   return service.subscribe(sync);

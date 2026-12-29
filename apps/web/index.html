@@ -4,6 +4,15 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#07090d" />
+    <meta name="description" content="Survive. Destroy. Dominate. Realistic 3D multiplayer vehicular arena combat in your browser." />
+    <meta property="og:title" content="IRON DRIFT — 3D Multiplayer Vehicular Combat" />
+    <meta property="og:description" content="Survive. Destroy. Dominate. Drift, ram, and blast through 4 photorealistic arenas in real-time 6-player multiplayer or offline VS AI." />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="/icons/icon-512.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="IRON DRIFT — 3D Multiplayer Vehicular Combat" />
+    <meta name="twitter:description" content="Survive. Destroy. Dominate. Drift, ram, and blast through 4 photorealistic arenas in real-time 6-player multiplayer or offline VS AI." />
+    <meta name="twitter:image" content="/icons/icon-512.png" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link rel="manifest" href="/manifest.webmanifest" />
@@ -14,6 +23,16 @@
   </head>
   <body>
     <canvas id="game-canvas" aria-label="IRON DRIFT 3D Viewport"></canvas>
+    <div class="phase-overlay hidden" id="webgl-lost-overlay" role="alertdialog" aria-modal="true" aria-labelledby="webgl-lost-title">
+      <div class="phase-card pause-card">
+        <div class="phase-title" id="webgl-lost-title">GRAPHICS CONTEXT LOST</div>
+        <div class="phase-subtitle">WAITING FOR GPU RECOVERY</div>
+        <p class="rotate-note">Your browser reset the WebGL 2 graphics device. Recovery usually takes a moment — or reload to jump right back in.</p>
+        <div class="pause-actions">
+          <button type="button" id="btn-webgl-reload" class="primary-btn">RELOAD GAME</button>
+        </div>
+      </div>
+    </div>
     <div id="damage-vignette" aria-hidden="true"></div>
     <div id="reticle" aria-hidden="true">
       <span class="ret-tick ret-t"></span>
