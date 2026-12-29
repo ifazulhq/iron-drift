@@ -8,7 +8,9 @@ Realistic 3D multiplayer vehicular arena combat built for desktop and mobile bro
 
 ## Play Live
 
-> Live frontend URL will be linked here after Vercel deployment completes.
+**Live URL:** https://iron-drift-nine.vercel.app
+
+[![Play IRON DRIFT Live](https://img.shields.io/badge/PLAY_LIVE-iron--drift--nine.vercel.app-FF243B?style=for-the-badge)](https://iron-drift-nine.vercel.app)
 
 - **Works out of the box on Vercel:** BootSplash & 3D Garage showroom, full vehicle customization, **Solo Practice**, and complete 6-car **Offline VS AI** across all **4 arenas** and **5 game modes**.
 - **Online Multiplayer, Google Sign-In, Leaderboards & Friends:** Requires the stateful Colyseus WebSocket server (`apps/server`) + PostgreSQL 16 running on a container/VPS host (e.g. Railway, Render, Fly.io, or Docker Compose). See [Deployment](#deployment) below.
